@@ -105,7 +105,10 @@ var (
 func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.preparar()
 	ruta := prefijoVersion.ReplaceAllString(r.URL.Path, "")
-	err := s.decidir(w, r, ruta)
+	err := versionAdmitida(r.URL.Path)
+	if err == nil {
+		err = s.decidir(w, r, ruta)
+	}
 	if err == nil || err == errRespondido {
 		return
 	}
@@ -154,6 +157,11 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 			(m == http.MethodPost && (accion == "start" || accion == "stop" || accion == "wait" || accion == "kill"))
 		if !permitido {
 			return rechazar("%s on a container is not allowed", strings.TrimSpace(m+" "+accion))
+		}
+		if m == http.MethodPost || m == http.MethodDelete {
+			if err := sinCuerpo(r); err != nil {
+				return err
+			}
 		}
 		if err := s.esNuestro(r.Context(), g[1], w); err != nil {
 			return err
@@ -301,6 +309,9 @@ func leerJSON(r *http.Request) (map[string]any, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, rechazar("the request body is not JSON")
 	}
+	if err := sinClavesAmbiguas(m, ""); err != nil {
+		return nil, err
+	}
 	r.Body = io.NopCloser(bytes.NewReader(b))
 	r.ContentLength = int64(len(b))
 	return m, nil
@@ -442,7 +453,8 @@ func (s *Servidor) Aislamiento(ctx context.Context) (Aislamiento, error) {
 		return *s.aislamiento, nil
 	}
 	var info struct {
-		Runtimes map[string]any `json:"Runtimes"`
+		Runtimes        map[string]any `json:"Runtimes"`
+		SecurityOptions []string       `json:"SecurityOptions"`
 	}
 	if _, err := s.pedir(ctx, http.MethodGet, "/info", &info); err != nil {
 		return Aislamiento{}, err
@@ -451,7 +463,7 @@ func (s *Servidor) Aislamiento(ctx context.Context) (Aislamiento, error) {
 	for k := range info.Runtimes {
 		rts = append(rts, k)
 	}
-	a := Decidir(rts, s.UsarRunsc, s.AppArmor)
+	a := Decidir(rts, s.UsarRunsc, TieneSeccomp(info.SecurityOptions), s.AppArmor)
 	s.aislamiento, s.cuando = &a, time.Now()
 	return a, nil
 }

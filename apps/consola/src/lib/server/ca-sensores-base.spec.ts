@@ -164,6 +164,31 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.CLAVE_SECRETOS)(
 			expect(await ca.renovarConCsr(id('e'), 'basura', h2)).toMatchObject({ estado: 400 });
 		});
 
+		it('un primer certificado que el sensor no llegó a guardar no lo deja sin ninguno', async () => {
+			/* KEBAPS, 0.33.3: la consola firmó el primero y el sensor nunca lo presentó. */
+			await alta('p');
+			const perdido = await ca.renovarConCsr(id('p'), await csr(), '');
+			const hp = huellaDe((perdido as { certificado: string }).certificado);
+			/* Recién firmado, aún puede estar guardándolo: no se firma otro. */
+			expect(await ca.renovarConCsr(id('p'), await csr(), '')).toMatchObject({ estado: 409 });
+			const luego = new Date(Date.now() + ca.PERDIDO_TRAS + 60_000);
+			/* Quien llega con él lo tiene: no está perdido. */
+			expect(await ca.renovarConCsr(id('p'), await csr(), hp, luego)).toMatchObject({
+				estado: 409
+			});
+			/* Sin él, pasado el plazo, se firma otro, y con ese entra. */
+			const r = await ca.renovarConCsr(id('p'), await csr(), '', luego);
+			expect('certificado' in r).toBe(true);
+			const hn = huellaDe((r as { certificado: string }).certificado);
+			expect(await entra('p', peticion(hn))).toBe(true);
+			/* Ya usado: sin presentarlo no hay otro, aunque pase el plazo. */
+			const mas = new Date(Date.now() + 2 * ca.PERDIDO_TRAS);
+			expect(await ca.renovarConCsr(id('p'), await csr(), '', mas)).toMatchObject({
+				estado: 403
+			});
+			expect(await entra('p', peticion(hp))).toBe(false);
+		});
+
 		it('al retirar un sensor su certificado deja de valer', async () => {
 			await alta('f');
 			const pem = (await ca.certificadoParaInstalador(id('f')))!;

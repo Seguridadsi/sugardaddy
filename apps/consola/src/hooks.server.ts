@@ -7,7 +7,9 @@ import { configuradoEnEntorno } from '$lib/server/auth/entra';
 import { leer, traeSesion } from '$lib/server/auth/sesion';
 import { altaAutomatica, latir } from '$lib/server/canal';
 import { partnerAlDia } from '$lib/server/catalogo-partner';
-import { renovar } from '$lib/server/registro';
+import { listasPorRegistro, renovar } from '$lib/server/registro';
+import { cargarGuardadas, porRegistro } from '$lib/server/agentes-ataque/sincronizar';
+import { confianza } from '$lib/server/claves';
 import { purgar } from '$lib/server/conservacion';
 import { sellar } from '$lib/server/auditoria-cadena';
 import { rellenarSiHaceFalta } from '$lib/server/credenciales';
@@ -22,6 +24,7 @@ import {
 import { normalizarIp } from '$lib/server/pruebas';
 import { ponerCabeceras } from '$lib/server/cabeceras';
 import { csrfRechaza } from '$lib/server/csrf';
+import { extremo, vieneDeCaddy } from '$lib/server/proxy-caddy';
 import { vigilarSoporte } from '$lib/server/soporte';
 import { vigilarMantenimiento } from '$lib/server/mantenimiento';
 import { vigilarColocaciones } from '$lib/server/colocaciones-vigia';
@@ -29,6 +32,7 @@ import { grabar } from '$lib/server/soporte-registro';
 import { desactivarInactivas } from '$lib/server/revision-accesos';
 import { separacionCredenciales } from '$lib/server/banca';
 import { separarCredenciales } from '$lib/permisos';
+import { tarea } from '$lib/server/tareas';
 
 /*
  * El latido hacia el panel central sale del servidor de la consola, no del
@@ -42,9 +46,11 @@ export const init: ServerInit = () => {
 	 */
 	const cp = globalThis as { __partner?: ReturnType<typeof setInterval> };
 	clearInterval(cp.__partner);
-	const partner = () => void partnerAlDia().catch((e) => console.error('[partner]', e));
+	const partner = tarea('partner', 60_000, partnerAlDia);
 	partner();
 	cp.__partner = setInterval(partner, 60_000);
+	/* Las listas de ThreatDefence que se bajaron antes de este arranque, si son más nuevas. */
+	void cargarGuardadas().catch((e) => console.error('[agentes-ataque]', e));
 	const g = globalThis as { __latido?: ReturnType<typeof setInterval> };
 	if (g.__latido) clearInterval(g.__latido);
 	g.__latido = setInterval(() => void latir(), CADA);
@@ -61,23 +67,30 @@ export const init: ServerInit = () => {
 	 * Cada hora, los eventos y la auditoría que pasan de su plazo de conservación y,
 	 * después, el sello de la cabeza de la auditoría (auditoria-cadena.ts).
 	 */
-	const borrar = () =>
-		void purgar()
-			.catch((e) => console.error('[conservacion]', e))
-			.then(() => sellar())
-			.catch((e) => console.error('[auditoria] seal', e));
+	const borrar = tarea('conservacion', 60 * 60_000, async () => {
+		/* El sello va aunque falle el borrado, como antes; el fallo cuenta igual. */
+		const purgado = await purgar().then(
+			() => null,
+			(e: unknown) => e
+		);
+		await sellar();
+		if (purgado) throw purgado;
+	});
 	const h = globalThis as { __conservacion?: ReturnType<typeof setInterval> };
 	if (h.__conservacion) clearInterval(h.__conservacion);
 	h.__conservacion = setInterval(borrar, 60 * 60_000);
 	h.__conservacion.unref?.();
 	borrar();
 	/* Aviso de versión nueva (solo nodos sin gestión): mira el repo público cada tanto. */
-	const comprobar = () => {
+	const comprobar = tarea('actualizaciones', 6 * 60 * 60_000, async () => {
 		/* Y, en Community con actualización automática, la versión firmada: si toca, queda pendiente. */
-		void comprobarVersiones().catch((e) => console.error('[actualizaciones]', e));
+		const versiones = comprobarVersiones();
 		/* Registro de Community: renueva su licencia cuando le toca. Falla cerrado y aparte. */
 		void renovar().catch((e) => console.error('[registro]', e));
-	};
+		/* Y las listas de ThreatDefence más nuevas, si las hay (304 si no). Nunca lanza. */
+		void porRegistro({ publicacion: confianza(), pedir: listasPorRegistro });
+		await versiones;
+	});
 	const a = globalThis as { __actualizaciones?: ReturnType<typeof setInterval> };
 	if (a.__actualizaciones) clearInterval(a.__actualizaciones);
 	a.__actualizaciones = setInterval(comprobar, 6 * 60 * 60_000);
@@ -85,8 +98,7 @@ export const init: ServerInit = () => {
 	setTimeout(comprobar, 20_000);
 	/* Webhook de eventos: cada medio minuto, dispara los nuevos a la URL del
 	 * cliente si está activo (best-effort; la fiabilidad la pone él). */
-	const enviarWebhook = () =>
-		void enviarWebhookPendientes().catch((e) => console.error('[webhook]', e));
+	const enviarWebhook = tarea('webhook', 30_000, enviarWebhookPendientes);
 	const w = globalThis as { __webhook?: ReturnType<typeof setInterval> };
 	if (w.__webhook) clearInterval(w.__webhook);
 	w.__webhook = setInterval(enviarWebhook, 30_000);
@@ -95,27 +107,25 @@ export const init: ServerInit = () => {
 	 * Inventario de colocaciones (D7): cada minuto, retirar lo caducado y, con un conector
 	 * (SharePoint y OneDrive, D3), colocar, retirar, rotar y comprobar lo suyo.
 	 */
-	const colocaciones = () =>
-		void vigilarColocaciones().catch((e) => console.error('[colocaciones]', e));
+	const colocaciones = tarea('colocaciones', 60_000, vigilarColocaciones);
 	const col = globalThis as { __colocaciones?: ReturnType<typeof setInterval> };
 	if (col.__colocaciones) clearInterval(col.__colocaciones);
 	col.__colocaciones = setInterval(colocaciones, 60_000);
 	col.__colocaciones.unref?.();
 	/* Ventanas de mantenimiento: cada minuto, el aviso de las que empiezan y el resumen de las que acaban. */
-	const mant = () => void vigilarMantenimiento().catch((e) => console.error('[mantenimiento]', e));
+	const mant = tarea('mantenimiento', 60_000, vigilarMantenimiento);
 	const mt = globalThis as { __mantenimiento?: ReturnType<typeof setInterval> };
 	if (mt.__mantenimiento) clearInterval(mt.__mantenimiento);
 	mt.__mantenimiento = setInterval(mant, 60_000);
 	mt.__mantenimiento.unref?.();
 	/* El acceso de soporte se cierra solo al caducar, aunque nadie tenga la consola abierta. */
-	const sop = () => void vigilarSoporte().catch((e) => console.error('[soporte]', e));
+	const sop = tarea('soporte', 60_000, vigilarSoporte);
 	const so = globalThis as { __soporte?: ReturnType<typeof setInterval> };
 	if (so.__soporte) clearInterval(so.__soporte);
 	so.__soporte = setInterval(sop, 60_000);
 	so.__soporte.unref?.();
 	/* Revisión de accesos: cada hora, las cuentas que pasan del plazo sin entrar se desactivan. */
-	const inactivas = () =>
-		void desactivarInactivas().catch((e) => console.error('[revision-accesos]', e));
+	const inactivas = tarea('accesos', 60 * 60_000, desactivarInactivas);
 	const ra = globalThis as { __revisionAccesos?: ReturnType<typeof setInterval> };
 	if (ra.__revisionAccesos) clearInterval(ra.__revisionAccesos);
 	ra.__revisionAccesos = setInterval(inactivas, 60 * 60_000);
@@ -135,6 +145,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	 * dicho en docs/diseno/acceso-consola.md.
 	 */
 	if (event.request.headers.has('x-forwarded-for')) {
+		/*
+		 * La cabecera solo vale si la pone Caddy (proxy-caddy.ts). En el nodo
+		 * (ADDRESS_HEADER puesto), la que llega por otra conexión se rechaza.
+		 */
+		const par = extremo(event.platform);
+		if (env.ADDRESS_HEADER && par && !(await vieneDeCaddy(par)))
+			return new Response(null, { status: 400 });
 		/* Sin base, cerrada: lo último conocido o la red de la máquina (accesoParaFiltrar). */
 		const acceso = await accesoParaFiltrar();
 		if (acceso.estado === 'restringida') {

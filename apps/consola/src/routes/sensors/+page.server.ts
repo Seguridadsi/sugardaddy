@@ -26,6 +26,8 @@ import { normalizarIp } from '$lib/server/pruebas';
 import { silenciosPorObjeto } from '$lib/server/alcance-ficha';
 import { coberturaDeAhora } from '$lib/server/mantenimiento';
 import { serieDe, ultimasMuestras } from '$lib/server/salud-maquina';
+import { estadoCanario } from '$lib/server/canario-estado';
+import { estadoTareas, queHace } from '$lib/server/tareas';
 import { db, schema as esquema } from '$lib/server/db';
 
 /*
@@ -48,7 +50,30 @@ async function salud(url: URL, ids: string[]) {
 			[...ultimas].map(([id, m]) => [id, { ...m, cuando: m.cuando.toISOString() }])
 		),
 		serie: sensor ? await serieDe(sensor, rango) : [],
-		nombresTrampa: Object.fromEntries(trampas.map((t) => [t.id, t.nombre]))
+		nombresTrampa: Object.fromEntries(trampas.map((t) => [t.id, t.nombre])),
+		/* La última comprobación de punta a punta de cada trampa (canario.ts). */
+		canario: Object.fromEntries(
+			(await estadoCanario()).map((c) => [
+				c.trampa,
+				{
+					cuando: c.cuando.toISOString(),
+					clave: c.clave,
+					texto: c.texto,
+					fallos: c.fallos,
+					ultimoOk: c.ultimoOk?.toISOString() ?? null,
+					segundos: c.segundos
+				}
+			])
+		),
+		/* Las tareas en segundo plano de esta consola (tareas.ts). Sin el error: va al registro. */
+		tareas: estadoTareas().map((t) => ({
+			nombre: t.nombre,
+			que: queHace(t.nombre),
+			cadaMs: t.cadaMs,
+			desde: t.desde,
+			ultimoOk: t.ultimoOk,
+			fallos: t.fallos
+		}))
 	};
 }
 

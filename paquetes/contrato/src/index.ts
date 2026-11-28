@@ -12,3 +12,4 @@ export * from './elector.ts';
 export * from './manual.ts';
 export * from './senal.ts';
 export * from './plantilla.ts';
+export * from './cumplimiento.ts';

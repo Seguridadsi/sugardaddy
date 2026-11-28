@@ -49,6 +49,7 @@ describe.skipIf(!hayBase)('la lista común con tope diario', () => {
 		await retirarListaGlobal();
 		await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'lista-comun-cupo'));
 		await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'lista-comun-tope'));
+		await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'cortafuegos-anfitrion'));
 	};
 	beforeEach(limpiar);
 	afterAll(limpiar);
@@ -103,6 +104,20 @@ describe.skipIf(!hayBase)('la lista común con tope diario', () => {
 		await aplicarLista(panel.publica, firmada(nuevas), 'prueba', DIA1);
 		expect(await edl()).not.toEqual(expect.arrayContaining(['185.220.101.1']));
 		expect((await listaComunEnEspera()).entradas).toHaveLength(4);
+	});
+
+	it('un destino propio del cliente (aquí, uno escrito a mano) no entra ni espera', async () => {
+		await db.insert(s.ajustes).values({
+			clave: 'cortafuegos-anfitrion',
+			valor: {
+				ssh: { puerto: 22, redes: [] },
+				salida: { restringida: true, destinos: ['185.220.101.1:6514'] }
+			}
+		});
+		await aplicarLista(panel.publica, firmada(['185.220.101.1', '185.220.101.2']), 'prueba', DIA1);
+		expect(await edl()).toContain('185.220.101.2');
+		expect(await edl()).not.toContain('185.220.101.1');
+		expect((await listaComunEnEspera()).entradas).toEqual([]);
 	});
 
 	it('lo de una nube o el CGNAT no entra ni espera', async () => {

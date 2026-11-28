@@ -62,6 +62,14 @@
 				<dt>Location</dt>
 				<dd class="mono">{t.ubicacion}</dd>
 			{/if}
+			{#if t.plantilla}
+				<dt>Template</dt>
+				<dd>
+					<a href="{resolve('/decoys')}?template={encodeURIComponent(t.plantilla.id)}"
+						>{t.plantilla.nombre}</a
+					>
+				</dd>
+			{/if}
 		</dl>
 
 		{#if t.puertos.length}
@@ -108,7 +116,14 @@
 			<LogoTrampa pictograma={detalle.familia} grande />
 			<div>
 				<h2>{detalle.nombre}</h2>
-				<p class="sub">{detalle.trampas.length} honeypots of this type</p>
+				<p class="sub">
+					{detalle.trampas.length}
+					{detalle.grupo === 'plantilla'
+						? detalle.trampas[0]?.plantilla
+							? 'honeypots from this template'
+							: 'honeypots not deployed from a template'
+						: 'honeypots of this type'}
+				</p>
 			</div>
 		</header>
 		{@render listaTrampas(detalle.trampas)}

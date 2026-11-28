@@ -13,7 +13,11 @@ package actualizador
 //     del nodo, lanza en la máquina (systemd-run, fuera de Docker: actualizar Docker
 //     reinicia sus contenedores, también este) el guion que baja esos paquetes,
 //     comprueba su sha256 con lo firmado y los instala. En una máquina del cliente
-//     solo se avisa: su Docker es suyo.
+//     solo se avisa: su Docker es suyo;
+//  4. si la máquina no tiene programadas las copias de cada noche del nodo (un nodo
+//     instalado antes de que instalar.sh las encendiera por defecto), las programa
+//     como instalar.sh. Lo que ya haya (temporizador o cron, encendido o no) no se
+//     toca, y con SUGARDADDY_COPIAS=no en el .env del nodo tampoco.
 //
 // Nunca cambia nada más ni lee nada que no sea eso.
 
@@ -141,6 +145,10 @@ type HechosMaquina struct {
 		Estado  string `json:"estado"` // puesta, no-instalado, fallo
 		Detalle string `json:"detalle,omitempty"`
 	} `json:"auditd"`
+	Copias struct {
+		Estado  string `json:"estado"` // programada (en esta vuelta), puesta, apagada, no-aplica, fallo
+		Detalle string `json:"detalle,omitempty"`
+	} `json:"copias"`
 	Docker struct {
 		Version       string `json:"version,omitempty"`
 		Actualizacion string `json:"actualizacion"` // no-aplica, al-dia, lanzada, en-marcha, fallo, espera
@@ -216,7 +224,88 @@ func (m Maquina) Mirar(nodo string, motor *MotorFijado) HechosMaquina {
 	h.SSH.Usuarios = m.usuariosSSH()
 	h.Auditd.Estado, h.Auditd.Detalle = m.auditd(nodo, m.casas())
 	h.Docker.Version, h.Docker.Actualizacion, h.Docker.Detalle = m.docker(h.Appliance, motor)
+	h.Copias.Estado, h.Copias.Detalle = m.copias(nodo)
 	return h
+}
+
+const (
+	rutaServicioCopias = "/etc/systemd/system/sugardaddy-copias.service"
+	rutaTimerCopias    = "/etc/systemd/system/sugardaddy-copias.timer"
+	rutaCronCopias     = "/etc/cron.d/sugardaddy-copias"
+	CopiasApagadas     = "apagada"
+	CopiasProgramadas  = "programada"
+)
+
+// UnidadesCopias son el servicio y el temporizador de las copias de cada noche y la
+// línea de cron de las máquinas sin systemd, letra por letra los de instalar.sh (con
+// $DIR ya sustituido por la carpeta del nodo).
+func UnidadesCopias(dir string) (servicio, timer, cron string) {
+	servicio = `# Copia de seguridad del nodo de Sugardaddy (copia.sh). La programa instalar.sh.
+[Unit]
+Description=Sugardaddy node backup
+Wants=docker.service
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart="` + dir + `/copia.sh"
+Nice=10
+IOSchedulingClass=idle
+`
+	timer = `[Unit]
+Description=Sugardaddy node backup, every night
+[Timer]
+OnCalendar=*-*-* 03:15:00
+# Si la máquina estaba apagada a esa hora, en cuanto arranca.
+Persistent=true
+RandomizedDelaySec=30min
+[Install]
+WantedBy=timers.target
+`
+	cron = "# Copia de seguridad del nodo de Sugardaddy. La programa instalar.sh.\nSHELL=/bin/bash\n15 3 * * * root \"" + dir + "/copia.sh\" >> \"" + dir + "/copias/copia.log\" 2>&1\n"
+	return servicio, timer, cron
+}
+
+func (m Maquina) existe(p string) bool {
+	_, err := os.Lstat(m.ruta(p))
+	return err == nil
+}
+
+// copias programa las copias de cada noche si la máquina no las tiene (punto 4).
+func (m Maquina) copias(nodo string) (string, string) {
+	if !RutaDatosValida(nodo) || !m.existe(filepath.Join(nodo, "copia.sh")) {
+		return PiezaNoAplica, "this machine has no node backup script"
+	}
+	if env, _ := LeerEnv(m.ruta(filepath.Join(nodo, ".env"))); env["SUGARDADDY_COPIAS"] == "0" || env["SUGARDADDY_COPIAS"] == "no" {
+		return CopiasApagadas, "SUGARDADDY_COPIAS=no: the nightly backups are off on purpose"
+	}
+	if m.existe(rutaTimerCopias) || m.existe(rutaCronCopias) {
+		return PiezaPuesta, ""
+	}
+	servicio, timer, cron := UnidadesCopias(nodo)
+	switch {
+	case m.esCarpeta(rutaSystemdVivo) && m.Hay("systemctl"):
+		for _, f := range []struct{ ruta, texto string }{{rutaServicioCopias, servicio}, {rutaTimerCopias, timer}} {
+			if _, err := m.escribirSiCambia(f.ruta, []byte(f.texto), 0o644); err != nil {
+				return PiezaFallo, "backup units: " + err.Error()
+			}
+		}
+		if out, err := m.Ejecutar("systemctl", "daemon-reload"); err != nil {
+			return PiezaFallo, "systemctl daemon-reload: " + err.Error() + " " + recortarSalida(out)
+		}
+		if out, err := m.Ejecutar("systemctl", "enable", "--now", "sugardaddy-copias.timer"); err != nil {
+			return PiezaFallo, "systemctl enable sugardaddy-copias.timer: " + err.Error() + " " + recortarSalida(out)
+		}
+		return CopiasProgramadas, "the machine had no nightly backups: scheduled them (sugardaddy-copias.timer)"
+	case m.esCarpeta("/etc/cron.d"):
+		if err := os.MkdirAll(m.ruta(filepath.Join(nodo, "copias")), 0o700); err != nil {
+			return PiezaFallo, "backup folder: " + err.Error()
+		}
+		if _, err := m.escribirSiCambia(rutaCronCopias, []byte(cron), 0o644); err != nil {
+			return PiezaFallo, "backup cron: " + err.Error()
+		}
+		return CopiasProgramadas, "the machine had no nightly backups: scheduled them (" + rutaCronCopias + ")"
+	}
+	return PiezaNoAplica, "this machine has neither systemd nor cron"
 }
 
 func (m Maquina) sshActivo() bool {

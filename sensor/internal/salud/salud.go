@@ -38,6 +38,8 @@ type Muestra struct {
 	// entregar y desde cuándo. Cuando lo trae, la consola compara además
 	// Cuando con su reloj.
 	Cola *Cola `json:"cola,omitempty"`
+	// Los trabajos del sensor (procesos.go): cuándo salió bien cada uno.
+	Procesos map[string]Proceso `json:"procesos,omitempty"`
 }
 
 // Cola: bytes por entregar, su tope, segundos que lleva sin quedar al día
@@ -65,6 +67,9 @@ type Trampa struct {
 	Reinicios int    `json:"reinicios"`
 	// Desde cuándo corre el contenedor principal (RFC 3339), si corre.
 	Desde string `json:"desde,omitempty"`
+	// El sistema mató alguno de sus contenedores por falta de memoria la
+	// última vez que paró (OOMKilled del motor).
+	SinMemoria bool `json:"sinMemoria,omitempty"`
 }
 
 // TiemposCPU: los contadores de la línea «cpu» de /proc/stat.
@@ -177,6 +182,8 @@ type Contenedor struct {
 	Reinicios int
 	Desde     time.Time
 	Saludable string // healthy, unhealthy, starting o vacío si no tiene comprobación
+	// OOMKilled: lo mató el sistema por falta de memoria.
+	SinMemoria bool
 }
 
 // Agrupar junta los contenedores por trampa, en orden de id.
@@ -194,6 +201,7 @@ func Agrupar(cs []Contenedor) []Trampa {
 			orden = append(orden, c.Trampa)
 		}
 		t.Reinicios += c.Reinicios
+		t.SinMemoria = t.SinMemoria || c.SinMemoria
 		estado := c.Estado
 		if estado == "running" && c.Saludable == "unhealthy" {
 			estado = "unhealthy"

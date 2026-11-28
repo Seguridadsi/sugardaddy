@@ -31,6 +31,7 @@ export const GET = async ({ url, locals }) => {
 	const origen = url.searchParams.get('origen')?.trim() || undefined;
 	/* Usuario EXACTO (sin trim: se guarda verbatim), como en la página de Eventos. */
 	const usuario = url.searchParams.get('usuario') || undefined;
+	const atacante = url.searchParams.get('atacante')?.slice(0, 120) || undefined;
 	const q = url.searchParams.get('q')?.trim() || undefined;
 	const pedidoT = url.searchParams.get('triaje');
 	const triaje: FiltroTriaje | undefined =
@@ -41,7 +42,16 @@ export const GET = async ({ url, locals }) => {
 	const nombres = await nombresTrampas();
 	const pedidoE = url.searchParams.get('escaner');
 	const escaner = pedidoE === 'solo' || pedidoE === 'sin' ? (pedidoE as FiltroEscaner) : undefined;
-	const filas = await eventosPlanos({ desde, trampa, origen, usuario, q, triaje, escaner });
+	const filas = await eventosPlanos({
+		desde,
+		trampa,
+		origen,
+		usuario,
+		atacante,
+		q,
+		triaje,
+		escaner
+	});
 
 	/* La misma geo que ya se ve en pantalla, de las bases locales: la IP no sale
 	 * del nodo. Una por IP (se reúsa entre eventos del mismo origen). */

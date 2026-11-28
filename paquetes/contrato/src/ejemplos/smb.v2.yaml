@@ -120,7 +120,7 @@ senal:
       dominio: Domain
       password: Password (if sent in plaintext)
       ntlm_version: NTLM type
-      ntlm_hash: NetNTLM hash (hex)
+      ntlm_hash: NetNTLM hash of the computer account (hex)
       reto: Server challenge (hex)
       recurso: Shared resource
       fichero: File
@@ -138,7 +138,7 @@ senal:
       ips_distintas: Distinct IPs silenced
       periodo_s: In the last (s)
       tope_bytes: Daily limit (bytes)
-      motivo: Muted because
+      motivo: Reason
       error: Log error
       smb.session.connect: Connection
       smb.session.negotiate: SMB negotiation
@@ -221,7 +221,7 @@ vias:
         # modulos/comun/glutton) desde el commit fijado de glutton y con
         # sugardaddy.patch. Los ceros los cambia por el digest de verdad
         # herramientas/publicar-trampa.sh smb; el banco de pruebas usa la local.
-        imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd7@sha256:6a107cb5e6681147a9df03a8b8d15e6e07c24cc941152a5edcc9452982905ff2
+        imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd9@sha256:4e43f98349d689cd1782ba92e3850c1cef9a3422149120e8b881d2c26fc268bc
         puertos:
           - { interno: 1445, expuesto: '${puertoSmb}', protocolo: tcp }
         entorno:

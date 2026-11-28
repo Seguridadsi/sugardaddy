@@ -51,6 +51,14 @@ Fixes ship in the **latest published version**, and we keep publishing them
 for a security support period of at least **5 years**. The latest version can
 always be installed over an older one: leave the updater on to receive them.
 
+## Software bill of materials (SBOM) and VEX
+
+Every published version has a Release named `sbom-v<version>` in this
+repository with a CycloneDX SBOM of each of its images and a VEX (OpenVEX)
+listing the advisories we reviewed and that do not affect us, with the reason
+for each. Feed the VEX to your scanner to filter them out. The same SBOM is
+also attached to each image in the registry as a signed attestation.
+
 ## What is not a vulnerability
 
 The decoys are built to look vulnerable: a decoy accepting weak

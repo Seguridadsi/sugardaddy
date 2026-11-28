@@ -8,6 +8,7 @@
  * cuenta cómo ha ido. Todo vive en el ajuste «ca-nodo».
  */
 import { X509Certificate, createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
@@ -82,6 +83,166 @@ export function conRestriccionesCriticas(pem: string | null): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/*
+ * Si los nameConstraints de la raíz dejan firmar un certificado para la dirección de la
+ * consola: el mismo criterio que `ca.Cubre` del actualizador (sensor/internal/canodo), que
+ * firma una hoja con la intermedia y la verifica con Go. Aquí no está la intermedia, así
+ * que se miran las restricciones de la raíz como lo hace la verificación (RFC 5280): una
+ * dirección del tipo que sea (nombre o IP) no puede caer en ninguna excluida y, si hay
+ * permitidas de su tipo, tiene que caer en una. Un nombre DNS cubre sus subdominios.
+ */
+export function cubreDireccion(pem: string | null, direccion: string | null): boolean {
+	if (!pem || !direccion) return false;
+	const d = direccionConsola(direccion);
+	if (!d) return false;
+	let nc: { permitidas: Subarbol[]; excluidas: Subarbol[] } | null;
+	try {
+		nc = leerRestricciones(new X509Certificate(pem).raw);
+	} catch {
+		return false;
+	}
+	if (!nc) return false;
+	const delTipo = (l: Subarbol[]) => l.filter((x) => x.tipo === d.tipo);
+	const casa = (x: Subarbol) =>
+		d.tipo === 'dns'
+			? x.tipo === 'dns' && casaNombre(d.nombre, x.nombre)
+			: x.tipo === 'ip' && casaIp(d.ip, x.ip);
+	if (delTipo(nc.excluidas).some(casa)) return false;
+	const permitidas = delTipo(nc.permitidas);
+	return !permitidas.length || permitidas.some(casa);
+}
+
+export const NO_CUBRE = (direccion: string | null) =>
+	`the prepared root does not cover the console address${direccion ? ` ${direccion}` : ''}, so it is not offered for installation. Run the installer again with the right address`;
+
+type Subarbol =
+	{ tipo: 'dns'; nombre: string; ip?: never } | { tipo: 'ip'; ip: Buffer; nombre?: never };
+type Direccion =
+	{ tipo: 'dns'; nombre: string; ip?: never } | { tipo: 'ip'; ip: Buffer; nombre?: never };
+
+/* Como `direccion` en canodo.go: una IP (la v4 dentro de una v6 cuenta como v4) o un nombre. */
+const NOMBRE_VALIDO = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+function direccionConsola(texto: string): Direccion | null {
+	const t = texto.trim();
+	const ip = bytesDeIp(t);
+	if (ip) return { tipo: 'ip', ip };
+	const n = t.toLowerCase().replace(/\.$/, '');
+	return n.length && n.length <= 253 && NOMBRE_VALIDO.test(n) ? { tipo: 'dns', nombre: n } : null;
+}
+
+function bytesDeIp(t: string): Buffer | null {
+	const v = isIP(t);
+	if (v === 4) return Buffer.from(t.split('.').map(Number));
+	if (v !== 6) return null;
+	let texto = t;
+	let cola: number[] = [];
+	const v4 = texto.match(/:(\d+\.\d+\.\d+\.\d+)$/);
+	if (v4) {
+		const b = v4[1].split('.').map(Number);
+		cola = [(b[0] << 8) | b[1], (b[2] << 8) | b[3]];
+		texto = texto.slice(0, -v4[1].length) + '0';
+	}
+	const [izq, der] = texto.split('::');
+	const grupos = (x: string | undefined) => (x ? x.split(':').map((g) => parseInt(g, 16)) : []);
+	const a = grupos(izq);
+	const b = der === undefined ? [] : grupos(der);
+	if (cola.length) b.length ? b.splice(-1, 1, ...cola) : a.splice(-1, 1, ...cola);
+	const todos = der === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill(0), ...b];
+	if (todos.length !== 8) return null;
+	const buf = Buffer.alloc(16);
+	todos.forEach((g, i) => buf.writeUInt16BE(g, i * 2));
+	/* ::ffff:a.b.c.d es una v4, como net.IP.To4 en Go. */
+	return buf.subarray(0, 10).every((x) => x === 0) && buf[10] === 0xff && buf[11] === 0xff
+		? buf.subarray(12)
+		: buf;
+}
+
+/* Como matchDomainConstraint de Go: «.x» solo subdominios; «x», x y sus subdominios. */
+function casaNombre(nombre: string, restriccion: string): boolean {
+	const r = restriccion.toLowerCase();
+	if (!r) return true;
+	if (r.startsWith('.')) return nombre.endsWith(r) && nombre.length > r.length;
+	return nombre === r || nombre.endsWith(`.${r}`);
+}
+
+/* La restricción de IP es dirección ‖ máscara, de la misma familia. */
+function casaIp(ip: Buffer, restriccion: Buffer): boolean {
+	if (restriccion.length !== ip.length * 2) return false;
+	for (let i = 0; i < ip.length; i++) {
+		const m = restriccion[ip.length + i];
+		if ((ip[i] & m) !== (restriccion[i] & m)) return false;
+	}
+	return true;
+}
+
+/* Un TLV de DER: etiqueta, dónde empieza el contenido y dónde acaba. */
+function tlv(b: Buffer, i: number, fin = b.length) {
+	if (i + 2 > fin) throw new Error('DER truncated');
+	const etiqueta = b[i];
+	let largo = b[i + 1];
+	let inicio = i + 2;
+	if (largo & 0x80) {
+		const n = largo & 0x7f;
+		if (n < 1 || n > 4 || inicio + n > fin) throw new Error('DER length');
+		largo = 0;
+		for (let k = 0; k < n; k++) largo = largo * 256 + b[inicio + k];
+		inicio += n;
+	}
+	if (inicio + largo > fin) throw new Error('DER truncated');
+	return { etiqueta, inicio, fin: inicio + largo };
+}
+
+const hijos = (b: Buffer, desde: number, hasta: number) => {
+	const l: ReturnType<typeof tlv>[] = [];
+	for (let i = desde; i < hasta;) {
+		const t = tlv(b, i, hasta);
+		l.push(t);
+		i = t.fin;
+	}
+	return l;
+};
+
+/*
+ * Los subárboles de nameConstraints de un certificado (null si no los tiene): de los
+ * dNSName ([2]) y los iPAddress ([7]). Los demás tipos no limitan una dirección de
+ * consola y se ignoran, como hace Go con un nombre o una IP.
+ */
+function leerRestricciones(der: Buffer): { permitidas: Subarbol[]; excluidas: Subarbol[] } | null {
+	/* Certificate → TBSCertificate → [3] extensions → SEQUENCE OF Extension. */
+	const cert = tlv(der, 0);
+	const tbs = tlv(der, cert.inicio, cert.fin);
+	const ext = hijos(der, tbs.inicio, tbs.fin).find((t) => t.etiqueta === 0xa3);
+	if (!ext) return null;
+	const lista = tlv(der, ext.inicio, ext.fin);
+	for (const e of hijos(der, lista.inicio, lista.fin)) {
+		const [oid, ...resto] = hijos(der, e.inicio, e.fin);
+		if (
+			oid.etiqueta !== 0x06 ||
+			!der.subarray(oid.inicio - 2, oid.fin).equals(OID_NAME_CONSTRAINTS)
+		)
+			continue;
+		const valor = resto.find((t) => t.etiqueta === 0x04);
+		if (!valor) return null;
+		const nc = tlv(der, valor.inicio, valor.fin);
+		const r = { permitidas: [] as Subarbol[], excluidas: [] as Subarbol[] };
+		for (const grupo of hijos(der, nc.inicio, nc.fin)) {
+			const destino =
+				grupo.etiqueta === 0xa0 ? r.permitidas : grupo.etiqueta === 0xa1 ? r.excluidas : null;
+			if (!destino) continue;
+			for (const sub of hijos(der, grupo.inicio, grupo.fin)) {
+				const [nombre] = hijos(der, sub.inicio, sub.fin);
+				if (!nombre) continue;
+				const contenido = der.subarray(nombre.inicio, nombre.fin);
+				if (nombre.etiqueta === 0x82)
+					destino.push({ tipo: 'dns', nombre: contenido.toString('ascii') });
+				else if (nombre.etiqueta === 0x87) destino.push({ tipo: 'ip', ip: Buffer.from(contenido) });
+			}
+		}
+		return r;
+	}
+	return null;
 }
 
 export const SIN_RESTRICCIONES =
@@ -184,8 +345,14 @@ export async function informeDelNodo(b: unknown): Promise<boolean> {
 				: []
 		};
 	}
-	/* Una raíz preparada sin restricciones de nombre no se ofrece: queda como error del nodo. */
+	/*
+	 * Una raíz preparada sin restricciones de nombre críticas, o que no cubre la dirección de
+	 * la consola, no se ofrece: queda como error del nodo.
+	 */
+	const direccion = texto(i.direccion, 260) || null;
 	const sinRestricciones = modo === 'caddy' && !!raiz && !conRestriccionesCriticas(raiz);
+	const noCubre =
+		modo === 'caddy' && !!raiz && !sinRestricciones && !cubreDireccion(raiz, direccion);
 	const auditoria: { quien: string; accion: string; detalle: Record<string, unknown> }[] = [];
 	await cambiar((antes) => {
 		let aprobada = antes?.aprobada ?? null;
@@ -214,7 +381,8 @@ export async function informeDelNodo(b: unknown): Promise<boolean> {
 			(modo !== 'caddy' ||
 				!mismaHuella(aprobada.huella, huella) ||
 				texto(i.error) ||
-				sinRestricciones)
+				sinRestricciones ||
+				noCubre)
 		)
 			aprobada = null;
 		/* Con la CA de Caddy, la raíz que usa hoy es la que habrá que quitar después. */
@@ -226,8 +394,10 @@ export async function informeDelNodo(b: unknown): Promise<boolean> {
 			modo,
 			raiz,
 			huella,
-			direccion: texto(i.direccion, 260) || null,
-			error: texto(i.error) || (sinRestricciones ? SIN_RESTRICCIONES : null),
+			direccion,
+			error:
+				texto(i.error) ||
+				(sinRestricciones ? SIN_RESTRICCIONES : noCubre ? NO_CUBRE(direccion) : null),
 			informado: new Date().toISOString(),
 			aprobada,
 			resultado: resultado ?? antes?.resultado ?? null,

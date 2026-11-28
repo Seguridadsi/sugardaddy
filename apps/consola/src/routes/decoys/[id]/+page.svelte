@@ -121,6 +121,14 @@
 	</p>
 {/if}
 {#if hecho}<p class="ok" role="status">{hecho}</p>{/if}
+{#if page.url.searchParams.get('reapuntada')}
+	{@const vieja = page.url.searchParams.get('reapuntada') ?? ''}
+	<p class="ok" role="status">
+		This is the new one, pointing to "{data.objetivo?.nombre ?? 'the other honeypot'}". Deploy it
+		with these steps, then take down the old one with
+		<a href={resolve('/decoys/[id]', { id: vieja })}>its removal steps</a>.
+	</p>
+{/if}
 {#if aviso}<p class="error" role="alert">{aviso}</p>{/if}
 
 <Pestanas pestanas={PESTANAS} actual={pestana} etiqueta="Honeypot sections" />
@@ -228,6 +236,38 @@
 					{/each}
 				</select>
 				<button class="boton">Move</button>
+			</form>
+		</section>
+	{/if}
+
+	<!--
+	A qué trampa apunta lo sembrado (reapuntar.ts): una credencial que lleva a un
+	RDP se puede llevar a otro, por ejemplo del expuesto a internet al interno.
+-->
+	{#if opera && data.tipo === 'manual' && data.objetivo && data.otrosObjetivos.length}
+		<section class="panel entornobloque" aria-label="Honeypot it points to">
+			<h2>Honeypot it points to</h2>
+			<p class="ayuda">
+				Now "{data.objetivo.nombre}".
+				{#if data.trampa.colocacion === 'por-colocar'}
+					Change it here and its steps are generated again.
+				{:else}
+					If you change it, Sugardaddy prepares a new one pointing to the other honeypot and gives
+					you the steps to remove this one: deploy the new one, then remove this one.
+				{/if}
+			</p>
+			<form method="POST" action="?/apuntar" use:enhance class="sitio">
+				<select name="objetivo" aria-label="Honeypot it points to" required>
+					<option value="" selected disabled>Choose a honeypot</option>
+					{#each data.otrosObjetivos as o (o.id)}
+						<option value={o.id} disabled={!!o.motivo}
+							>{o.nombre}{o.destino ? ` · on ${o.destino}` : ''}{o.externa
+								? ' · faces the internet'
+								: ''}{o.motivo ? ` (${o.motivo})` : ''}</option
+						>
+					{/each}
+				</select>
+				<button class="boton">Point to it</button>
 			</form>
 		</section>
 	{/if}
@@ -424,7 +464,34 @@
 	{@const colocacion = data.trampa.colocacion}
 	<div hidden={pestana !== 'status'}>
 		<section class="panel ahora" aria-label="What to do now">
-			{#if colocacion === 'retirando'}
+			{#if data.intune && colocacion === 'retirando'}
+				<h2>Removing it from the Intune devices</h2>
+				{#if e?.codigo === 'intune.limpiando'}
+					<p>
+						Intune runs the cleanup script on each device of the group: it deletes the file only if
+						it still points to this honeypot. When the cleanup period of the Intune connection ends,
+						Sugardaddy deletes the script and this honeypot.
+					</p>
+				{:else}
+					<p>
+						Sugardaddy replaces the Intune script with the cleanup script. Intune does not undo a
+						deleted script, so it is deleted only after the cleanup period.
+					</p>
+				{/if}
+			{:else if data.intune && colocacion === 'por-colocar'}
+				<h2>Sending it to Intune</h2>
+				<p>
+					Sugardaddy creates a Windows platform script in Intune and assigns it to the Entra group.
+					Each device runs it when a user signs in, and adds its name to the beacon address, so an
+					alert says which device it came from.
+				</p>
+			{:else if data.intune}
+				<h2>It is in Intune</h2>
+				<p>
+					To take it down, click "Remove": Sugardaddy sends the cleanup script to the same devices
+					and deletes the Intune script after the cleanup period.
+				</p>
+			{:else if colocacion === 'retirando'}
 				<h2>Removing it from SharePoint or OneDrive</h2>
 				{#if e?.codigo === 'conector.cambiada'}
 					<p>

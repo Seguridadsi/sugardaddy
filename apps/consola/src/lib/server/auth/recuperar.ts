@@ -32,6 +32,7 @@ import {
 	revocarTokensApiDe
 } from './local';
 import type { Identidad } from './entra';
+import { queToca } from './segundo-factor';
 
 export const MINUTOS_CODIGO = 15;
 const INTENTOS = 5;
@@ -171,6 +172,8 @@ export async function pedirCodigo(usuario: string, ip?: string | null): Promise<
 export type Canje = { ok: true; id: string; identidad: Identidad } | { ok: false; error: string };
 
 const NO_VALE = 'The code is not valid or has expired. Request another.';
+const SIN_FACTOR =
+	'This account has no second factor yet, so a code alone cannot reset its password. Ask an administrator to reset it.';
 
 /* Canjea el código: si vale, pone la contraseña nueva y cierra todos los códigos abiertos del usuario. */
 export async function canjearCodigo(
@@ -234,6 +237,20 @@ export async function canjearCodigo(
 		.update(rc)
 		.set({ cerrada: new Date() })
 		.where(and(eq(rc.usuarioId, u.id), isNull(rc.cerrada)));
+
+	/*
+	 * Con el segundo factor exigido y la cuenta aún sin ninguno, el código del correo
+	 * sería el único factor: cambiaría la contraseña y el siguiente paso dejaría dar de
+	 * alta un factor nuevo, el de quien tenga el buzón (auditoría 2026-11-26, ZC-4).
+	 * Esa cuenta la restablece un administrador. El código ya está gastado.
+	 */
+	if ((await queToca(u.id)) === 'alta') {
+		await auditar('anonymous', 'recovery code refused', {
+			usuario: nombre,
+			motivo: 'the account has no second factor yet'
+		});
+		return { ok: false, error: SIN_FACTOR };
+	}
 
 	/* cambiarClave ya cierra todas sus sesiones. */
 	const r = await cambiarClave(u.id, nueva);

@@ -29,7 +29,7 @@ func (d *dockerFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/containers/json"):
 		w.WriteHeader(204)
 	case r.URL.Path == "/info":
-		_, _ = io.WriteString(w, `{"Runtimes":{"runc":{}}}`)
+		_, _ = io.WriteString(w, `{"Runtimes":{"runc":{}},"SecurityOptions":["name=seccomp,profile=builtin"]}`)
 	case strings.HasSuffix(r.URL.Path, "/containers/sd-local-cache-1/json"):
 		_, _ = io.WriteString(w, `{"Config":{"Labels":{"sugardaddy.trampa":"cache-1","sugardaddy.sensor":"local"}}}`)
 	case strings.HasSuffix(r.URL.Path, "/containers/sugardaddy-consola-1/json"):

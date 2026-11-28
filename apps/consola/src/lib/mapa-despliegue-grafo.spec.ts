@@ -34,6 +34,7 @@ const trampa = (i: number, c: Partial<TrampaMapa> = {}): TrampaMapa => ({
 	objetivo: null,
 	pictograma: TIPOS[i % TIPOS.length],
 	procedencia: null,
+	plantilla: null,
 	...c
 });
 const trampas = (n: number) => Array.from({ length: n }, (_, i) => trampa(i));
@@ -203,6 +204,42 @@ describe('armarGrafo', () => {
 		const g = armarGrafo({ idCentro: 'c', trampas: lista, centro: CENTRO_SENSOR });
 		expect(g.nodos.filter((n) => n.tipo === 'familia').map((n) => n.id)).toEqual(['f:c:web']);
 		expect(g.aristas.some((a) => a.de === 'c' && a.a === 't:t50')).toBe(true);
+	});
+
+	it('por plantilla: un grupo por plantilla y otro con las que no salieron de ninguna', () => {
+		const ms = { id: 'ms', nombre: 'Microsoft internal' };
+		const linux = { id: 'linux', nombre: 'Linux servers' };
+		const lista = [
+			...trampas(3).map((t) => ({ ...t, plantilla: ms })),
+			...[3, 4].map((i) => trampa(i, { plantilla: linux })),
+			trampa(5),
+			trampa(6)
+		];
+		const g = armarGrafo({
+			idCentro: 'c',
+			trampas: lista,
+			centro: CENTRO_SENSOR,
+			agrupar: 'plantilla'
+		});
+		const familias = g.nodos.flatMap((n) => (n.tipo === 'familia' ? [n] : []));
+		/* Aunque son pocas (una estrella por tipo), por plantilla salen los grupos. */
+		expect(familias.map((f) => [f.id, f.nombre, f.trampas.length])).toEqual([
+			['f:c:p:ms', 'Microsoft internal', 3],
+			['f:c:p:', 'No template', 2],
+			['f:c:p:linux', 'Linux servers', 2]
+		]);
+		for (const f of familias) {
+			expect(f.familia).toBeNull();
+			for (const t of f.trampas)
+				expect(g.aristas.some((a) => a.de === f.id && a.a === `t:${t.id}`)).toBe(true);
+		}
+		expect(pisados(g)).toEqual([]);
+	});
+
+	it('por plantilla, si ninguna salió de una, queda como por tipo', () => {
+		const por = (agrupar: 'tipo' | 'plantilla') =>
+			armarGrafo({ idCentro: 'c', trampas: trampas(5), centro: CENTRO_SENSOR, agrupar });
+		expect(por('plantilla')).toEqual(por('tipo'));
 	});
 
 	it('una trampa sin tipo también se coloca', () => {

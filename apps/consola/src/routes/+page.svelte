@@ -10,6 +10,7 @@
 	import { textoGeo } from '$lib/formato';
 	import { dondeVisible, estaPuesta, haceCuanto, nombreTipo } from '$lib/formato';
 	import { AVISO_IP_MOTOR } from '$lib/capacidades';
+	import { diaCorto } from '$lib/fechas-pantalla';
 
 	let { data } = $props();
 
@@ -22,8 +23,12 @@
 		activos: false,
 		origenes: false,
 		trampas: false,
-		primeros: false
+		primeros: false,
+		agentes: false
 	});
+
+	const plural = (n: number, uno: string, varios: string) =>
+		`${n.toLocaleString('en-GB')} ${n === 1 ? uno : varios}`;
 
 	const roles = $derived(data.usuario?.roles ?? []);
 	const puedeDesplegar = $derived(puede(roles, 'desplegar'));
@@ -208,6 +213,50 @@
 		</section>
 	</div>
 </div>
+
+<div class="seccion">
+	<h2>AI attack agents <small>Last {data.diasAgentes} days</small></h2>
+	<BotonPlegar id="resumen-agentes" titulo="AI attack agents" bind:plegado={plegado.agentes} />
+</div>
+{#if !plegado.agentes}
+	<section class="panel">
+		{#if data.agentes.length === 0}
+			<p class="vacio-agentes">
+				No AI attack agent has touched your honeypots in the last {data.diasAgentes} days. Agents are
+				recognised by what they send and how they behave; it is a hint, not proof.
+			</p>
+		{:else}
+			<ul class="agentes">
+				{#each data.agentes as a (a.nombre)}
+					<li>
+						<div class="agente-nombre">
+							<b>{a.nombre}</b>
+							<a href="/events?atacante={encodeURIComponent(a.nombre)}">View events</a>
+						</div>
+						<p>
+							{plural(a.eventos, 'event', 'events')} · {plural(
+								a.ips,
+								'source IP',
+								'source IPs'
+							)}{#if a.consolas}
+								· <span
+									class="consola"
+									title="The source IP hosts the control console of an AI attack framework"
+									>attack console on {plural(a.consolas, 'IP', 'IPs')}</span
+								>{/if}
+						</p>
+						<p class="agente-trampas">
+							{a.trampas.map((x) => x.nombre).join(', ')}
+						</p>
+						<p class="agente-cuando">
+							First seen {diaCorto(a.primero)} · last seen {haceCuanto(a.ultimo, data.ahora)}
+						</p>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
 
 <div class="seccion">
 	<h2>Sources</h2>
@@ -541,6 +590,69 @@
 
 	.seccion h2 {
 		font-size: 18px;
+		font-weight: 600;
+	}
+
+	.seccion h2 small {
+		margin-left: 6px;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--ink-2);
+	}
+
+	.vacio-agentes {
+		margin: 0;
+		padding: 14px 17px;
+		font-size: 13.5px;
+		color: var(--ink-2);
+	}
+
+	.agentes {
+		list-style: none;
+		margin: 0;
+		padding: 4px 0;
+	}
+
+	.agentes li {
+		padding: 10px 17px;
+		border-bottom: 1px solid var(--line);
+		font-size: 13.5px;
+	}
+
+	.agentes li:last-child {
+		border-bottom: 0;
+	}
+
+	.agentes p {
+		margin: 3px 0 0;
+		color: var(--ink-2);
+		overflow-wrap: anywhere;
+	}
+
+	.agente-nombre {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.agente-nombre b {
+		overflow-wrap: anywhere;
+	}
+
+	.agente-nombre a {
+		flex: none;
+		font-size: 13px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.agente-cuando {
+		font-size: 12.5px;
+	}
+
+	.consola {
+		color: var(--crit);
 		font-weight: 600;
 	}
 

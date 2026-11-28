@@ -8,8 +8,8 @@ it the moment it happens. These are **high-confidence alerts**.
 The **Community** edition is free. You install it yourself, on your own network, and **everything
 stays in-house**: events, IPs and what the attacker tries never leave your node.
 The console, the sensor, the updater and the SSH decoy (Cowrie) are open source
-and require no registration. With your confirmed email you enable, at no cost, more decoys
-(closed-source) and automatic updates.
+and require no registration. With one click in your console, at no cost and with no email,
+you enable more decoys (closed-source) and automatic updates.
 
 ![The Sugardaddy console showing events from an SSH decoy](docs/img/console-events.png)
 
@@ -66,9 +66,9 @@ Linux machine or VM with regular Docker.
 the SSH decoy and viewing events in your console's web UI.
 
 **Community with registration (free):** additionally, the registration decoys and
-automatic updates. You enable them under **Settings → Free registration**: you enter your
-email, confirm it, receive an activation code and paste it there. The license
-lasts a year and the node renews it itself. The newsletter box is separate and optional.
+automatic updates. You enable them under **Settings → Free registration**: accept the terms and
+click **Activate free honeypots**. No email is needed. The license lasts a year and the node
+renews it itself. Your email is optional: add it there if you want version notices and news.
 
 **In Sugardaddy Cloud (not included here):** alerts to your email, Teams, Slack, webhook or SIEM
 (syslog CEF/LEEF, Microsoft Sentinel); the advanced decoys (databases,
@@ -81,8 +81,8 @@ Cloud, with no reinstalling. [Talk to SeguridadSI](https://www.seguridadsi.com).
 
 Each decoy runs in its own compartment **with no internet access**. What the
 intruder does is stored **on your node** and goes no further. Without registration, Sugardaddy Community
-sends nothing to SeguridadSI. If you register, SeguridadSI receives your email and the node's name
-and version, and the node occasionally asks to renew its license;
+sends nothing to SeguridadSI. If you activate the free decoys, SeguridadSI receives the node's name
+and version (and your email, only if you add it), and the node occasionally asks to renew its license;
 never events, IPs or anything that happens on your decoys.
 
 ## Security notes
@@ -148,7 +148,7 @@ the backups folder in place.
 
 ## License
 
-The code in this repository is released under **AGPL-3.0** (see [LICENSE](LICENSE)). The
+The code in this repository is released under **AGPL-3.0-only** (SPDX: `AGPL-3.0-only`; see [LICENSE](LICENSE)). The
 images of the registration decoys are closed-source and are not covered by that license. The
 name "Sugardaddy", the logo and the bee are trademarks of SeguridadSI and are not covered either.
 

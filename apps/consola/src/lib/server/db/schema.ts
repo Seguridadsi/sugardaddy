@@ -46,21 +46,27 @@ const creado = () => timestamp('creado', { withTimezone: true }).notNull().defau
 export type CortafuegosNube = { proveedor: 'azure'; nsg: string };
 
 /*
- * La conexión de un destino de tipo tenant con su nube (D3): hoy solo Microsoft
- * Graph, para colocar ficheros cebo en SharePoint y OneDrive con Sites.Selected
- * (lib/server/conectores/graph.ts). El secreto va cifrado con la clave del nodo
- * (secretos.ts, contexto «conexion:<destino>»), nunca en claro. «estado» es lo
- * que vio la última prueba: de él sale el hecho conexion.graph.estado del
- * destino, que exige la vía graph@1.
+ * La conexión de un destino de tipo tenant con su nube. Dos, cada una con su aplicación de
+ * Entra y en su columna:
+ * - graph (destinos.conexion, D3): Microsoft Graph con Sites.Selected, para colocar ficheros
+ *   cebo en SharePoint y OneDrive (lib/server/conectores/graph.ts);
+ * - intune (destinos.conexion_intune, docs/diseno/intune.md): Graph con
+ *   DeviceManagementScripts.ReadWrite.All y Group.Read.All, para repartir trampas por
+ *   Intune a los equipos Windows (lib/server/conectores/intune-graph.ts). limpiezaDias es
+ *   cuánto corre el script de limpieza antes de borrarlo (7 si no se dice).
+ * El secreto va cifrado con la clave del nodo (secretos.ts, contexto «conexion:<destino>» o
+ * «conexion-intune:<destino>»), nunca en claro. «estado» es lo que vio la última prueba: de
+ * él salen los hechos conexion.graph.estado y conexion.intune.estado del destino.
  */
 export type ConexionDestino = {
-	tipo: 'graph';
+	tipo: 'graph' | 'intune';
 	tenant: string;
 	aplicacion: string;
 	secreto: string;
 	estado: 'activa' | 'fallo' | 'sin-probar';
 	error?: string;
 	comprobada?: string;
+	limpiezaDias?: number;
 };
 
 export const sensores = pgTable('sensores', {
@@ -208,6 +214,8 @@ export const destinos = pgTable(
 		 * Una consola anterior ni la lee: sus INSERT no la mencionan.
 		 */
 		conexion: jsonb('conexion').$type<ConexionDestino>(),
+		/* La de Intune (tipo intune), aparte: otra aplicación, otro secreto. Nula si no la tiene. */
+		conexionIntune: jsonb('conexion_intune').$type<ConexionDestino>(),
 		activo: boolean('activo').notNull().default(true),
 		creado: creado()
 	},
@@ -406,6 +414,13 @@ export const eventos = pgTable(
 		 */
 		prueba: boolean('prueba').notNull().default(false),
 		/*
+		 * De las pruebas, la del canario (canario.ts): la comprobación de punta a punta que
+		 * hace la consola sola, cada pocas horas. Se guarda como las demás pruebas, pero no
+		 * sale en la lista de eventos salvo que se pida: ahí sería ruido. La consola anterior
+		 * no la escribe: false.
+		 */
+		canario: boolean('canario').notNull().default(false),
+		/*
 		 * Lo que suma este evento a su origen para abrir un incidente
 		 * (incidentes-motor.ts): los puntos de su acción según su trampa,
 		 * multiplicados por su ubicación. Los de antes, 0.
@@ -426,10 +441,31 @@ export const eventos = pgTable(
 		 * consola anterior no lo escribe: null.
 		 */
 		retenidoMs: bigint('retenido_ms', { mode: 'number' }),
-		bytesEnviados: bigint('bytes_enviados', { mode: 'number' })
+		bytesEnviados: bigint('bytes_enviados', { mode: 'number' }),
+		/*
+		 * Lo apartó la consola al recibirlo (origenes.ts, sinConocidos): «pentest», llegó
+		 * dentro de una ventana de modo pentest; «conocido», de un origen conocido. No
+		 * avisa ni abre incidente; en el contrato v1 sale como expected_test o benign_infra.
+		 * Es un hecho de la recepción, aparte del triaje (que una persona puede cambiar). La
+		 * consola anterior no lo escribe: null.
+		 */
+		apartado: text('apartado', { enum: ['pentest', 'conocido'] }),
+		/*
+		 * Quién hay al otro lado ($lib/atacante.ts, de quienEs): la clase (ia, ataque,
+		 * barrido, programa, persona, navegador) y el nombre (ARTEX, sqlmap…). Se calcula al
+		 * recibir, del detalle, que escribió el atacante: es una pista, no una prueba. Sirve
+		 * para contar los agentes de IA y filtrar la lista. La línea firmada no se toca. Nulo:
+		 * no se reconoce, o es de antes de la 0076 (entonces se calcula al leer).
+		 */
+		atacanteClase: text('atacante_clase'),
+		atacante: text('atacante')
 	},
 	(t) => [
 		uniqueIndex('eventos_hash').on(t.hash),
+		/* Los agentes de IA de Inicio y el filtro por atacante: pocas filas, solo las de IA. */
+		index('eventos_atacante_ia')
+			.on(t.atacante, t.cuando)
+			.where(sql`${t.atacanteClase} = 'ia'`),
 		index('eventos_cuando').on(t.cuando),
 		index('eventos_trampa').on(t.trampa),
 		index('eventos_contrasena_huella')
@@ -611,9 +647,28 @@ export const balizas = pgTable(
 		 * firmado (hasta entonces la tarea vieja sigue avisando sin firmar).
 		 */
 		firmaExigida: boolean('firma_exigida').notNull().default(false),
+		/*
+		 * La rotación de una trampa a mano (D7, docs/diseno/inventario-colocaciones.md): nula
+		 * en la baliza vigente, la única que ve el resto de la consola; «nueva», la acuñada para
+		 * sustituirla mientras el cliente no confirma el cambio; «anterior», la sustituida, que
+		 * sigue avisando hasta «retirar_el» (su gracia) y entonces se borra. Las dos se
+		 * reconocen por su token como cualquier otra.
+		 */
+		rotacion: text('rotacion', { enum: ['nueva', 'anterior'] }),
+		retirarEl: timestamp('retirar_el', { withTimezone: true }),
 		creado: creado()
 	},
-	(t) => [uniqueIndex('balizas_trampa').on(t.trampa), index('balizas_sensor').on(t.sensor)]
+	(t) => [
+		/* Una vigente por trampa; y como mucho una nueva y una anterior. */
+		uniqueIndex('balizas_trampa')
+			.on(t.trampa)
+			.where(sql`${t.rotacion} IS NULL`),
+		uniqueIndex('balizas_trampa_rotacion')
+			.on(t.trampa, t.rotacion)
+			.where(sql`${t.rotacion} IS NOT NULL`),
+		check('balizas_rotacion', sql`${t.rotacion} IS NULL OR ${t.rotacion} IN ('nueva','anterior')`),
+		index('balizas_sensor').on(t.sensor)
+	]
 );
 
 export const ESTADOS_COLOCACION = [
@@ -634,6 +689,16 @@ export type ReferenciaColocacion = {
 	/* El cTag con que se subió: retirar o rotar solo si el contenido sigue siendo el nuestro. */
 	ctag?: string;
 	web?: string;
+	/*
+	 * intune@1: el script de plataforma creado en Intune, el grupo de Entra al que se asignó
+	 * (id y nombre), el sha256 del script de colocar y, al retirar, cuándo se cambió por el
+	 * de limpieza (ISO): pasado el plazo de la conexión, se borra.
+	 */
+	script?: string;
+	grupo?: string;
+	grupoNombre?: string;
+	sha256Script?: string;
+	limpieza?: string;
 };
 
 /*
@@ -679,8 +744,17 @@ export const colocaciones = pgTable(
 		vista: timestamp('vista', { withTimezone: true }),
 		sustituye: text('sustituye'),
 		retirada: timestamp('retirada', { withTimezone: true }),
-		/* manual, caducada, rotada, trampa-retirada. */
+		/* manual, caducada, rotada, trampa-retirada, rotacion-cancelada. */
 		retiradaPor: text('retirada_por'),
+		/*
+		 * La rotación de una trampa a mano (D7): en la colocación nueva, los pasos que la
+		 * ponen en lugar de la que sustituye (con la baliza nueva), hasta cuándo sigue
+		 * avisando el token de la anterior una vez confirmada, y quién la confirmó
+		 * («usuario», con «Ya la he sustituido»; «senal», el primer aviso del token nuevo).
+		 */
+		pasos: jsonb('pasos').$type<PasosGenerados>(),
+		graciaHasta: timestamp('gracia_hasta', { withTimezone: true }),
+		confirmadaPor: text('confirmada_por', { enum: ['usuario', 'senal'] }),
 		creado: creado()
 	},
 	(t) => [
@@ -1153,7 +1227,12 @@ export type SaludTrampaMuestra = {
 	estado: string;
 	reinicios: number;
 	desde?: string;
+	/* El sistema mató alguno de sus contenedores por falta de memoria (OOMKilled). */
+	sinMemoria?: boolean;
 };
+
+/* Un trabajo del sensor (plan, despliegue, estado): segundos desde que salió bien y fallos seguidos. */
+export type SaludProcesoMuestra = { hace: number; fallos: number };
 
 export const saludMuestras = pgTable(
 	'salud_muestras',
@@ -1179,10 +1258,31 @@ export const saludMuestras = pgTable(
 		colaPendiente: bigint('cola_pendiente', { mode: 'number' }),
 		colaSinEntregar: integer('cola_sin_entregar'),
 		colaDescartando: boolean('cola_descartando'),
-		reloj: integer('reloj')
+		reloj: integer('reloj'),
+		/* Los trabajos del sensor (docs/diseno/salud.md, «Procesos»). Un sensor anterior no los manda. */
+		procesos: jsonb('procesos').$type<Record<string, SaludProcesoMuestra>>()
 	},
 	(t) => [index('salud_muestras_sensor_cuando').on(t.sensor, t.cuando)]
 );
+
+/*
+ * El canario (canario.ts, docs/diseno/salud.md): la última comprobación de punta a
+ * punta de cada trampa que se puede tocar sola. «clave» es la de «Prueba mi detección»
+ * (ok, no-llego, manual, no-se-puede, error); «fallos», cuántas veces seguidas no llegó
+ * su evento. Se borra con su trampa.
+ */
+export const canario = pgTable('canario', {
+	trampa: text('trampa')
+		.primaryKey()
+		.references(() => trampas.id, { onDelete: 'cascade' }),
+	cuando: timestamp('cuando', { withTimezone: true }).notNull(),
+	clave: text('clave').notNull(),
+	texto: text('texto').notNull(),
+	fallos: integer('fallos').notNull().default(0),
+	/* La última vez que llegó, y lo que tardó en segundos. */
+	ultimoOk: timestamp('ultimo_ok', { withTimezone: true }),
+	segundos: integer('segundos')
+});
 
 /* Ajustes sueltos del nodo, como la compartición de indicadores. */
 export const ajustes = pgTable('ajustes', {
@@ -1907,7 +2007,7 @@ export const tokensApi = pgTable(
 		nombre: text('nombre').notNull(),
 		hash: text('hash').notNull(),
 		prefijo: text('prefijo').notNull(),
-		/* Hoy solo «read». Una lista para que un alcance nuevo no pida otra migración. */
+		/* read, propose y write (tokens.ts). Una lista para que un alcance nuevo no pida otra migración. */
 		alcance: jsonb('alcance').$type<string[]>().notNull().default(['read']),
 		creadorOid: text('creador_oid').notNull(),
 		creadorNombre: text('creador_nombre').notNull(),
@@ -1923,6 +2023,11 @@ export const tokensApi = pgTable(
 			.default('personal'),
 		/* Solo cuentas de servicio: las IP o redes (CIDR) desde las que vale. Nula: desde cualquiera. */
 		redes: jsonb('redes').$type<string[]>(),
+		/*
+		 * Las herramientas del MCP (y sus rutas de /api/v1) a las que llega, dentro
+		 * de su alcance: lib/server/api/herramientas.ts. Nula: todas las de su alcance.
+		 */
+		herramientas: jsonb('herramientas').$type<string[]>(),
 		/* La IP de su último uso, para la lista. */
 		ultimaIp: text('ultima_ip'),
 		/*
@@ -2003,4 +2108,84 @@ export const peticionesApi = pgTable(
 		resultado: jsonb('resultado').$type<ResultadoPieza[]>()
 	},
 	(t) => [index('peticiones_api_token').on(t.tokenId, t.estado)]
+);
+
+/*
+ * Los móviles emparejados con la app de Sugardaddy (docs/diseno/app-movil.md),
+ * para mandarles el aviso push de una alerta. Pieza de Cloud, como tokens_api:
+ * cada uno va atado al token personal con que se emparejó y cae con él (borrado
+ * en cascada si la fila del token se borra; al revocarlo se borran a mano, y un
+ * token revocado o caducado no recibe push aunque quede alguno).
+ *
+ * «push_token» es el de APNs (hex) o FCM: lo da el sistema del móvil, es único y
+ * por él se actualiza un dispositivo que se vuelve a registrar. «etiqueta» es
+ * opaca (16 hex al azar): viaja con cada push para que la app sepa de qué
+ * consola es sin que la central ni Apple o Google vean el nombre del cliente.
+ * «severidad_minima» en el valor de la API (low…critical), como la pide la app.
+ */
+export const dispositivosMovil = pgTable(
+	'dispositivos_movil',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		tokenId: uuid('token_id')
+			.notNull()
+			.references(() => tokensApi.id, { onDelete: 'cascade' }),
+		plataforma: text('plataforma', { enum: ['ios', 'android'] }).notNull(),
+		pushToken: text('push_token').notNull(),
+		nombre: text('nombre').notNull(),
+		severidadMinima: text('severidad_minima', {
+			enum: ['low', 'medium', 'high', 'critical']
+		})
+			.notNull()
+			.default('high'),
+		etiqueta: text('etiqueta').notNull(),
+		creado: creado(),
+		/* El último push que la central dio por enviado, y los fallos seguidos desde entonces. */
+		ultimoEnvio: timestamp('ultimo_envio', { withTimezone: true }),
+		fallos: integer('fallos').notNull().default(0),
+		/*
+		 * Cuándo la central aceptó la huella de su push_token (api/push.ts): solo manda a
+		 * los móviles que registró este nodo. null: aún no, y se registra antes de mandarle nada.
+		 */
+		enCentral: timestamp('en_central', { withTimezone: true })
+	},
+	(t) => [
+		uniqueIndex('dispositivos_movil_push_token').on(t.pushToken),
+		index('dispositivos_movil_token').on(t.tokenId)
+	]
+);
+
+/*
+ * Los códigos de emparejar la app móvil (api/movil.ts): la pestaña «Mobile app» enseña
+ * uno en un QR y la app lo canjea por un token personal (POST /api/v1/mobile/pairing/
+ * claim). De un solo uso y de 5 minutos; solo se guarda su sha256. El token se crea al
+ * canjearlo, a nombre de quien generó el código y con las reglas de crearToken
+ * comprobadas en ese momento: un código que nadie canjea no deja nada vivo.
+ *
+ * Al canjearlo se apuntan el dispositivo, su plataforma, la IP y el token creado (si
+ * se pudo crear: «token_id» null con «canjeado» puesto es un canje rechazado).
+ */
+export const codigosMovil = pgTable(
+	'codigos_movil',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		hash: text('hash').notNull(),
+		creadorOid: text('creador_oid').notNull(),
+		creadorNombre: text('creador_nombre').notNull(),
+		creadorCorreo: text('creador_correo').notNull(),
+		/* Los roles de quien lo generó, para crearToken; en el canje se mira además que sigue valiendo. */
+		creadorRoles: text('creador_roles').array().notNull(),
+		creado: creado(),
+		caduca: timestamp('caduca', { withTimezone: true }).notNull(),
+		canjeado: timestamp('canjeado', { withTimezone: true }),
+		dispositivo: text('dispositivo'),
+		plataforma: text('plataforma'),
+		ipCanje: text('ip_canje'),
+		tokenId: uuid('token_id').references(() => tokensApi.id, { onDelete: 'set null' })
+	},
+	(t) => [
+		uniqueIndex('codigos_movil_hash').on(t.hash),
+		index('codigos_movil_creador').on(t.creadorOid, t.creado),
+		index('codigos_movil_token').on(t.tokenId)
+	]
 );

@@ -138,7 +138,7 @@ func TestAplicarAislaYAcotaYLimpia(t *testing.T) {
 	m := &motorFalso{redes: map[string]map[string]any{}}
 	d := preparar(t, m)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0"}
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t2", "r/nueva@sha256:2")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t2", "r/nueva@sha256:3200000000000000000000000000000000000000000000000000000000000000")}}
 	if _, err := Aplicar(context.Background(), d, o, p); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestSinImagenNuevaLaTrampaSigueComoEstaba(t *testing.T) {
 	d := preparar(t, m)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0"}
 	// t1 cambia de imagen (su huella ya no cuadra) y la nueva no se puede descargar.
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/rota@sha256:3"), trampa("vieja", "r/x@sha256:4")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/rota@sha256:3300000000000000000000000000000000000000000000000000000000000000"), trampa("vieja", "r/x@sha256:3400000000000000000000000000000000000000000000000000000000000000")}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +193,7 @@ func TestSinRedAisladaSeRetiraIgualYLoQueFuncionaSigue(t *testing.T) {
 	m := &motorFalso{redes: map[string]map[string]any{}, sinSubredes: true}
 	d := preparar(t, m)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0"}
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000")}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err != nil {
 		t.Fatal(err)
@@ -263,8 +263,8 @@ func TestLaSondaAvisaSiLasTrampasSeVen(t *testing.T) {
 		srv := &http.Server{Handler: motorfalso.Envolver(motorfalso.Docker24, motorSinAislamiento(llega, &creados, &llamadas))}
 		go func() { _ = srv.Serve(l) }()
 		d := docker.Nuevo(sock)
-		o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0", ImagenSonda: "r/sensor@sha256:5"}
-		p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("a", "r/x@sha256:1"), trampa("b", "r/x@sha256:1")}}
+		o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0", ImagenSonda: "r/sensor@sha256:3500000000000000000000000000000000000000000000000000000000000000"}
+		p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("a", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000"), trampa("b", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}}
 		estados, err := Aplicar(context.Background(), d, o, p)
 		srv.Close()
 		os.RemoveAll(base)
@@ -273,7 +273,7 @@ func TestLaSondaAvisaSiLasTrampasSeVen(t *testing.T) {
 		}
 		var escucha, llama map[string]any
 		for _, c := range creados {
-			if c["Image"] != "r/sensor@sha256:5" {
+			if c["Image"] != "r/sensor@sha256:3500000000000000000000000000000000000000000000000000000000000000" {
 				continue
 			}
 			switch c["Cmd"].([]any)[0] {
@@ -303,7 +303,7 @@ func TestUnaRetiradaQueFallaNoParaLoDemas(t *testing.T) {
 	m := &motorFalso{redes: map[string]map[string]any{}, noSeBorra: true}
 	d := preparar(t, m)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0"}
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t2", "r/nueva@sha256:2")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t2", "r/nueva@sha256:3200000000000000000000000000000000000000000000000000000000000000")}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err == nil {
 		t.Fatal("el fallo al retirar se devuelve")
@@ -322,7 +322,7 @@ func TestUnaTrampaParadaNoSeArrancaYSeDicePorQue(t *testing.T) {
 	aviso := "cuota superada (registros.sin-perforar): sus registros pasan de 512 MB"
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0", Paradas: map[string]string{"t1": aviso}}
 	// t1 está en marcha y además ha cambiado (su huella ya no cuadra): ni así se rehace.
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3"), trampa("t2", "r/x@sha256:3")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000"), trampa("t2", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000")}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err != nil {
 		t.Fatal(err)
@@ -403,7 +403,7 @@ func TestUnFalloGeneralDelMotorLlegaACadaTrampa(t *testing.T) {
 		t.Run(c.nombre, func(t *testing.T) {
 			d := servirMotor(t, c.motor)
 			o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0"}
-			p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1"), trampa("t2", "r/y@sha256:2")}}
+			p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000"), trampa("t2", "r/y@sha256:3200000000000000000000000000000000000000000000000000000000000000")}}
 			estados, err := Aplicar(context.Background(), d, o, p)
 			var em *docker.ErrMotor
 			if !errors.As(err, &em) || em.Codigo != c.codigo {
@@ -427,7 +427,7 @@ func TestUnFalloGeneralDelMotorNoTapaUnaParada(t *testing.T) {
 	d := servirMotor(t, nil)
 	aviso := "cuota superada (registros.sin-perforar): sus registros pasan de 512 MB"
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0", Paradas: map[string]string{"t1": aviso}}
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1"), trampa("t2", "r/y@sha256:2")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000"), trampa("t2", "r/y@sha256:3200000000000000000000000000000000000000000000000000000000000000")}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	var em *docker.ErrMotor
 	if !errors.As(err, &em) || em.Codigo != docker.MotorInalcanzable {
@@ -457,11 +457,11 @@ func TestCatalogoIdYSalida(t *testing.T) {
 		}
 		return ""
 	}}
-	conSalida := trampa("t4", "r/x@sha256:3")
+	conSalida := trampa("t4", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000")
 	conSalida.Manifiesto.Aislamiento.Salida = true
 	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{
-		trampa("t1", "r/x@sha256:3"), trampa("t2", "r/x@sha256:3"), trampa("t3", "r/x@sha256:3"),
-		trampa("../x", "r/x@sha256:3"), conSalida,
+		trampa("t1", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000"), trampa("t2", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000"), trampa("t3", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000"),
+		trampa("../x", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000"), conSalida,
 	}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err != nil {
@@ -500,7 +500,7 @@ func TestCatalogoRechazadoNoEscribeFicheros(t *testing.T) {
 	m := &motorFalso{redes: map[string]map[string]any{}}
 	d := preparar(t, m)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0", Catalogo: func(plan.TrampaPlan) string { return "not in the signed catalog" }}
-	tr := trampa("t1", "r/x@sha256:3")
+	tr := trampa("t1", "r/x@sha256:3300000000000000000000000000000000000000000000000000000000000000")
 	tr.Manifiesto.Contenedor.Ficheros = append(tr.Manifiesto.Contenedor.Ficheros, struct {
 		Destino   string `json:"destino"`
 		Contenido string `json:"contenido"`
@@ -523,13 +523,13 @@ func TestImagenRetiradaNiSeArrancaNiSigue(t *testing.T) {
 	m := &motorFalso{redes: map[string]map[string]any{}}
 	d := preparar(t, m)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0", Retirada: func(imagen string) string {
-		if strings.HasSuffix(imagen, "@sha256:retirada") {
+		if strings.HasSuffix(imagen, "@sha256:7265746972616461000000000000000000000000000000000000000000000000") {
 			return "its image has been retired by SeguridadSI"
 		}
 		return ""
 	}}
 	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{
-		trampa("t1", "r/x@sha256:retirada"), trampa("t2", "r/x@sha256:retirada"), trampa("t3", "r/x@sha256:buena"),
+		trampa("t1", "r/x@sha256:7265746972616461000000000000000000000000000000000000000000000000"), trampa("t2", "r/x@sha256:7265746972616461000000000000000000000000000000000000000000000000"), trampa("t3", "r/x@sha256:6275656e61000000000000000000000000000000000000000000000000000000"),
 	}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err != nil {
@@ -564,7 +564,7 @@ func TestPartnerCaducadoSeParaYNoArranca(t *testing.T) {
 		return ""
 	}}
 	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{
-		trampa("t1", "r/x@sha256:a"), trampa("t2", "r/x@sha256:a"), trampa("t3", "r/x@sha256:b"),
+		trampa("t1", "r/x@sha256:6100000000000000000000000000000000000000000000000000000000000000"), trampa("t2", "r/x@sha256:6100000000000000000000000000000000000000000000000000000000000000"), trampa("t3", "r/x@sha256:6200000000000000000000000000000000000000000000000000000000000000"),
 	}}
 	estados, err := Aplicar(context.Background(), d, o, p)
 	if err != nil {

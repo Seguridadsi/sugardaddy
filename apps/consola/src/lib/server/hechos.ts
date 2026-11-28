@@ -51,7 +51,7 @@ export function ipDeLaMaquina(direcciones: unknown, red: string | null): string 
  */
 export function hechosDe(
 	destino: Pick<typeof s.destinos.$inferSelect, 'descripcion'> &
-		Partial<Pick<typeof s.destinos.$inferSelect, 'conexion'>>,
+		Partial<Pick<typeof s.destinos.$inferSelect, 'conexion' | 'conexionIntune'>>,
 	sensor: SensorDeHechos | null
 ): Hechos {
 	const hechos = fusionar(
@@ -65,6 +65,12 @@ export function hechosDe(
 	 */
 	if (destino.conexion?.tipo === 'graph')
 		hechos['conexion.graph.estado'] = { valor: destino.conexion.estado, fuente: 'consola' };
+	/* La de Intune (intune@1), aparte: su propia aplicación y su propia prueba. */
+	if (destino.conexionIntune?.tipo === 'intune')
+		hechos['conexion.intune.estado'] = {
+			valor: destino.conexionIntune.estado,
+			fuente: 'consola'
+		};
 	if (!sensor || Object.hasOwn(hechos, 'destino.direccion')) return hechos;
 	const contadas = hechos['red.direcciones'];
 	const ip = ipDeLaMaquina(contadas?.valor, sensor.red);

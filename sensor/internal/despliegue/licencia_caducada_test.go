@@ -60,7 +60,7 @@ func sobreLicencia(caduca string) json.RawMessage {
 }
 
 func trampaDePago(id string) plan.TrampaPlan {
-	s := trampa(id, "r/pago@sha256:1")
+	s := trampa(id, "r/pago@sha256:3100000000000000000000000000000000000000000000000000000000000000")
 	si := true
 	s.Licencia = &si
 	return s
@@ -115,7 +115,7 @@ func TestCaducadaNoDespliegaNiCambiaLasDePago(t *testing.T) {
 	}
 	// Una gratis (licencia=false) sí se despliega.
 	m = &motorLicencia{}
-	gratis := trampa("t2", "r/gratis@sha256:2")
+	gratis := trampa("t2", "r/gratis@sha256:3200000000000000000000000000000000000000000000000000000000000000")
 	no := false
 	gratis.Licencia = &no
 	aplicarCon(t, m, o, "2027-01-01T00:00:00Z", gratis)

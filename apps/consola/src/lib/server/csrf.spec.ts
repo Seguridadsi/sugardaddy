@@ -2,6 +2,7 @@
  * La comprobación de origen de los formularios (csrf.ts): la de SvelteKit, con
  * el ACS de SAML como única ruta que acepta un POST de otro origen.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { csrfRechaza } from './csrf';
 
@@ -46,5 +47,33 @@ describe('csrf', () => {
 		expect(csrfRechaza(idp, URLC('/auth/saml/acs/'))).toBe(true);
 		expect(csrfRechaza(idp, URLC('/auth/saml/acsx'))).toBe(true);
 		expect(csrfRechaza(idp, URLC('/auth/saml/login'))).toBe(true);
+	});
+});
+
+/*
+ * AUTH-06 (auditoría del 2026-11-24): con `trustedOrigins: ['*']`, SvelteKit ya no
+ * mira el origen y csrf.ts es la única guarda. Que no se pierda ni se quede detrás
+ * de una ruta: el handle la llama antes de resolver nada, y la sesión sigue con
+ * SameSite=Lax (un POST de otro sitio no la lleva).
+ */
+describe('la guarda de CSRF no se pierde', () => {
+	const hooks = readFileSync(new URL('../../hooks.server.ts', import.meta.url), 'utf8');
+	const cuerpo = hooks.slice(hooks.indexOf('export const handle'));
+
+	it('el handle llama a csrfRechaza antes del primer resolve', () => {
+		const guarda = cuerpo.indexOf('csrfRechaza(event.request, event.url)');
+		expect(guarda).toBeGreaterThan(0);
+		expect(guarda).toBeLessThan(cuerpo.indexOf('resolve('));
+	});
+
+	it('trustedOrigins abierto solo con la guarda propia', () => {
+		const vite = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
+		if (vite.includes("trustedOrigins: ['*']")) expect(hooks).toContain('csrfRechaza');
+	});
+
+	it('la cookie de sesión no es SameSite=None', () => {
+		const sesion = readFileSync(new URL('./auth/sesion.ts', import.meta.url), 'utf8');
+		expect(sesion).toMatch(/sameSite: '(lax|strict)'/);
+		expect(sesion).not.toMatch(/sameSite: 'none'/);
 	});
 });

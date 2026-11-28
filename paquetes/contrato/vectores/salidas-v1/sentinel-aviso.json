@@ -1,0 +1,44 @@
+{
+	"TimeGenerated": "2026-10-19T09:50:00.000Z",
+	"Cuando": "2026-10-19T09:50:00.000Z",
+	"Clase": "aviso",
+	"IdMensaje": "a0000000-0000-4000-8000-000000000001",
+	"Codigo": "salud.sensor-sin-latido",
+	"Severidad": "alta",
+	"Titulo": "El sensor «Sensor de la oficina» no contesta",
+	"Nodo": "Nodo de Madrid",
+	"NodoId": "nodo-madrid",
+	"Texto": "No late desde hace más de 5 minutos.",
+	"SobreTipo": "sensor",
+	"SobreId": "sensor-oficina",
+	"SobreNombre": "Sensor de la oficina",
+	"Resuelto": false,
+	"SchemaVersion": "1.1",
+	"ContractV1": {
+		"schema": "sugardaddy.notice",
+		"schema_version": "1.1",
+		"kind": "notice",
+		"id": "a0000000-0000-4000-8000-000000000001",
+		"time": "2026-10-19T09:50:00.000Z",
+		"severity": "high",
+		"code": "salud.sensor-sin-latido",
+		"title": "El sensor «Sensor de la oficina» no contesta",
+		"text": "No late desde hace más de 5 minutos.",
+		"status": "open",
+		"subject": {
+			"type": "sensor",
+			"id": "sensor-oficina",
+			"name": "Sensor de la oficina"
+		},
+		"node": {
+			"id": "nodo-madrid",
+			"name": "Nodo de Madrid"
+		},
+		"data": {},
+		"producer": {
+			"vendor": "SeguridadSI",
+			"product": "Sugardaddy",
+			"version": "0.33.0"
+		}
+	}
+}

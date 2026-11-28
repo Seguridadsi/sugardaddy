@@ -38,6 +38,7 @@ import { operador } from './operador';
 import { cubreDominio } from './dominios';
 import { migrados } from './origenes-comun';
 import { ipsDelDespliegue } from './ips-propias';
+import { ipsDeDestinosPropios } from './destinos-propios';
 import { diaDe, repartirListaComun, topeDia, topeValido } from './lista-comun-frenos';
 import { tecnicasPorIp } from './tecnicas-indicador';
 import { geo } from './geo';
@@ -283,6 +284,14 @@ export async function aplicarLista(
 	if (v.legado) await alLegado?.();
 	const quien = await operador();
 	const intocables = await ipsDelDespliegue();
+	/*
+	 * Ni las IP de sus salidas, conectores y webhook: si no se pueden saber (la base, el
+	 * DNS), la lista entra igual, con lo que se sepa.
+	 */
+	const destinos = await ipsDeDestinosPropios().catch((e) => {
+		console.error('[lista-comun] own destinations:', e instanceof Error ? e.message : e);
+		return new Set<string>();
+	});
 	const { tope } = await topeListaComun();
 	const reparto = await db.transaction(async (tx) => {
 		const admitidas = new Set(
@@ -305,7 +314,8 @@ export async function aplicarLista(
 			admitidas,
 			esperaDesde,
 			cupo: Math.max(0, tope - usado),
-			intocables
+			intocables,
+			destinos
 		});
 		await tx
 			.delete(s.listas)

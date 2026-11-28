@@ -158,6 +158,9 @@ services:
       # La CA del proxy corporativo, si la hay (proxy/ca.crt). Una carpeta, que Docker crea
       # vacía en un nodo que no la tiene.
       - ./proxy:/proxy:ro
+      # Las copias de lo que el atacante dejó en una trampa (captura-almacen.ts):
+      # inertes, 0600, fuera de la web. Sin este volumen la consola no puede guardarlas.
+      - artefactos:/datos/artefactos
     tmpfs: [/tmp]
     # Sin puertos propios: se entra por https, a través de Caddy.
     # Puede salir a internet: es la que habla con el panel central y con las
@@ -426,6 +429,8 @@ volumes:
   motor: {}
   # La serie del catálogo de partner que ha aceptado sd-motor.
   estado-motor: {}
+  # Las copias de artefactos que guarda la consola.
+  artefactos: {}
   # Los certificados que emite Caddy y, en un nodo instalado antes de la CA
   # propia (docs/diseno/ca-nodo.md), la CA de Caddy, que se destruye al pasar
   # a la propia. Si se pierde esa CA, hay que volver a repartir su raíz.

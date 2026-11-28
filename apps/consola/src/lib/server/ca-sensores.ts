@@ -35,6 +35,13 @@ const DIA = 24 * 60 * 60_000;
 /* Vida de un certificado de sensor y cuándo se renueva (lo pide su actualizador). */
 export const VIDA_CERTIFICADO = 90 * DIA;
 export const RENOVAR_ANTES = 30 * DIA;
+/*
+ * Un certificado firmado que su sensor no ha presentado en este tiempo se da por
+ * perdido: el sensor no lo tiene (no llegó a escribirlo, o se borró su fichero).
+ * El actualizador lo vuelve a pedir cada hora; el que acaba de recibir uno lo
+ * presenta en segundos.
+ */
+export const PERDIDO_TRAS = 30 * 60_000;
 /* Las cabeceras que pone Caddy (Caddyfile, cabeceras-sensor): las de fuera las quita siempre. */
 export const CABECERA_MTLS = 'x-sugardaddy-mtls';
 export const CABECERA_HUELLA = 'x-sugardaddy-certificado';
@@ -242,7 +249,8 @@ export type ErrorCsr = { estado: number; mensaje: string };
 /*
  * Renovación (o el primero de un sensor de antes): el actualizador del sensor
  * manda una CSR con su clave nueva. Solo se firma si toca: sin certificado
- * actual, o con menos de RENOVAR_ANTES de vida. Si el actual ya se ha usado, la
+ * actual, con uno que el sensor nunca ha presentado (PERDIDO_TRAS) o con menos
+ * de RENOVAR_ANTES de vida. Si el actual ya se ha usado, la
  * petición tiene que llegar con él: un token robado no consigue certificado.
  */
 export async function renovarConCsr(
@@ -272,11 +280,29 @@ export async function renovarConCsr(
 			estado: 403,
 			mensaje: 'Renewing needs the current client certificate of this sensor'
 		};
-	if (actual && actual.hasta.getTime() - ahora.getTime() > RENOVAR_ANTES)
+	/*
+	 * Un actual que nadie ha presentado nunca, y que tampoco llega ahora, no lo tiene
+	 * el sensor: sin esto, un sensor que no llegó a guardar el primero se quedaba
+	 * para siempre con su token solo (409 hasta que el perdido caducara). No da nada
+	 * a un token robado: mientras el sensor no ha usado ninguno, el token solo ya
+	 * entra (en gracia), y en cuanto lo usa, renovar exige presentarlo (arriba).
+	 */
+	const perdido =
+		actual &&
+		!actual.visto &&
+		limpiarHuella(presentada) !== actual.huella &&
+		ahora.getTime() - actual.desde.getTime() > PERDIDO_TRAS;
+	if (actual && !perdido && actual.hasta.getTime() - ahora.getTime() > RENOVAR_ANTES)
 		return { estado: 409, mensaje: 'The current certificate is not due for renewal yet' };
 	if (!(await asegurarCaSensores()))
 		return { estado: 503, mensaje: 'This console cannot issue client certificates yet' };
-	return { certificado: await firmar(sensor, csr.publicKey, actual ? 'renewal' : 'first') };
+	return {
+		certificado: await firmar(
+			sensor,
+			csr.publicKey,
+			perdido ? 'never presented' : actual ? 'renewal' : 'first'
+		)
+	};
 }
 
 let politicaCache: { valor: Politica; hasta: number } | null = null;

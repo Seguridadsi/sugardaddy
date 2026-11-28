@@ -142,14 +142,28 @@ func (p PruebaRegistro) entrada() (EntradaRegistro, error) {
 // VersionEnRegistro: la entrada de la prueba es la de esta versión (el texto firmado) y su
 // ruta lleva a la raíz de la cabeza.
 func VersionEnRegistro(textoVersion string, c CabezaRegistro, p PruebaRegistro) bool {
+	return DocumentoEnRegistro(TipoVersion, textoVersion, c, p)
+}
+
+// Los tipos de entrada del registro.
+const (
+	TipoVersion         = "version"
+	TipoLicencia        = "licencia"
+	TipoDelegacion      = "delegacion"
+	TipoCatalogoPartner = "catalogo-partner"
+)
+
+// DocumentoEnRegistro: la entrada de la prueba es la de este documento firmado (su tipo y la
+// huella del texto que cubre la firma) y su ruta lleva a la raíz de la cabeza.
+func DocumentoEnRegistro(tipo, texto string, c CabezaRegistro, p PruebaRegistro) bool {
 	if !c.valida() || p.Tamano != c.Tamano {
 		return false
 	}
 	e, err := p.entrada()
-	if err != nil || e.Tipo != "version" || e.N != p.Indice {
+	if err != nil || e.Tipo != tipo || e.N != p.Indice {
 		return false
 	}
-	h := sha256.Sum256([]byte(textoVersion))
+	h := sha256.Sum256([]byte(texto))
 	if e.Huella != hex.EncodeToString(h[:]) {
 		return false
 	}
@@ -188,62 +202,74 @@ func (v *Vigia) ComprobarRegistro(ctx context.Context, edicion, textoVersion str
 }
 
 func (v *Vigia) comprobarRegistro(ctx context.Context, edicion, textoVersion, huella string, ahora time.Time) (string, string) {
-	if v.estatica == nil || ahora.Sub(v.estaticaVista) > 10*time.Minute {
-		_, _ = v.Vuelta(ctx, ahora)
-	}
-	m := v.estatica
-	if m == nil {
-		m = v.actual
-	}
+	m := v.marcaDelRegistro(ctx, ahora)
 	if m == nil || m.Marca.Registro == nil {
 		v.registro = ""
 		return RegistroSinRegistro, ""
 	}
-	cabeza := *m.Marca.Registro
-	if u, ok := m.Marca.Ultimas[edicion]; ok && u.Prueba != nil && VersionEnRegistro(textoVersion, cabeza, *u.Prueba) {
+	if u, ok := m.Marca.Ultimas[edicion]; ok && u.Prueba != nil && VersionEnRegistro(textoVersion, *m.Marca.Registro, *u.Prueba) {
 		v.registro = ""
 		return RegistroIncluida, ""
 	}
+	estado, motivo := v.buscarPrueba(ctx, TipoVersion, textoVersion, huella, m)
+	switch estado {
+	case RegistroIncluida:
+		v.registro = ""
+		return estado, ""
+	case RegistroAusente:
+		v.registro = "a version offered to this node (" + huella[:16] + ") is not in the public transparency log: it was not installed"
+	default:
+		v.registro = "could not check the transparency log: " + motivo
+	}
+	return estado, v.registro
+}
+
+// marcaDelRegistro es la marca cuya cabeza cuenta: la de la copia estática, bajada hace menos
+// de 10 minutos si se puede; si no, la más nueva que se tenga (del panel o guardada).
+func (v *Vigia) marcaDelRegistro(ctx context.Context, ahora time.Time) *MarcaVista {
+	if v.estatica == nil || ahora.Sub(v.estaticaVista) > 10*time.Minute {
+		_, _ = v.Vuelta(ctx, ahora)
+	}
+	if v.estatica != nil {
+		return v.estatica
+	}
+	return v.actual
+}
+
+// buscarPrueba baja <copia estática>/pruebas/<huella>.json y la comprueba contra la cabeza de
+// m. «ausente» solo si la copia estática responde que no está y la cabeza es suya: con la del
+// panel, la copia pública puede ir por detrás.
+func (v *Vigia) buscarPrueba(ctx context.Context, tipo, texto, huella string, m *MarcaVista) (string, string) {
+	cabeza := *m.Marca.Registro
 	if v.Estatica == "" || v.Fuera == nil {
-		return v.sinPrueba("no public copy of the transparency log is configured")
+		return RegistroSinPrueba, "no public copy of the transparency log is configured"
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.Estatica+"/pruebas/"+huella+".json", nil)
 	if err != nil {
-		return v.sinPrueba(err.Error())
+		return RegistroSinPrueba, err.Error()
 	}
 	resp, err := v.Fuera.Do(req)
 	if err != nil {
-		return v.sinPrueba("the public transparency log is not reachable: " + err.Error())
+		return RegistroSinPrueba, "the public transparency log is not reachable: " + err.Error()
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound && m.Origen == "estatica" {
-		return v.ausente(huella)
+		return RegistroAusente, ""
 	}
 	if resp.StatusCode != http.StatusOK {
-		return v.sinPrueba(fmt.Sprintf("the public transparency log responded %s", resp.Status))
+		return RegistroSinPrueba, fmt.Sprintf("the public transparency log responded %s", resp.Status)
 	}
 	var p PruebaRegistro
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if json.Unmarshal(b, &p) != nil {
-		return v.sinPrueba("the inclusion proof is not JSON")
+		return RegistroSinPrueba, "the inclusion proof is not JSON"
 	}
 	if p.Tamano != cabeza.Tamano {
 		// La copia pública va por delante o por detrás de la marca que se tiene: aún no se sabe.
-		return v.sinPrueba(fmt.Sprintf("the inclusion proof is for a log of %d entries and the timestamp says %d", p.Tamano, cabeza.Tamano))
+		return RegistroSinPrueba, fmt.Sprintf("the inclusion proof is for a log of %d entries and the timestamp says %d", p.Tamano, cabeza.Tamano)
 	}
-	if !VersionEnRegistro(textoVersion, cabeza, p) {
-		return v.ausente(huella)
+	if !DocumentoEnRegistro(tipo, texto, cabeza, p) {
+		return RegistroAusente, ""
 	}
-	v.registro = ""
 	return RegistroIncluida, ""
-}
-
-func (v *Vigia) sinPrueba(motivo string) (string, string) {
-	v.registro = "could not check the transparency log: " + motivo
-	return RegistroSinPrueba, v.registro
-}
-
-func (v *Vigia) ausente(huella string) (string, string) {
-	v.registro = "a version offered to this node (" + huella[:16] + ") is not in the public transparency log: it was not installed"
-	return RegistroAusente, v.registro
 }

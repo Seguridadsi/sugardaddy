@@ -10,6 +10,7 @@ import { silenciosPorObjeto } from '$lib/server/alcance-ficha';
 import { DIAS_RUIDO, ruidoPorTrampa } from '$lib/server/ruido';
 import { inventario } from '$lib/server/colocaciones';
 import { retirarPorConector } from '$lib/server/conector-ficheros';
+import { adondeMover, moverDependientes } from '$lib/server/reapuntar';
 
 /*
  * Las trampas ya puestas. El catálogo para añadir nuevas vive en /decoys/catalog.
@@ -84,7 +85,7 @@ export const actions = {
 			return {
 				mensaje:
 					x === 'retirada'
-						? 'Honeypot removed from SharePoint or OneDrive. Its events are kept.'
+						? 'Honeypot removed from the tenant. Its events are kept.'
 						: 'Sugardaddy is removing it through the tenant connection: its status says how it goes.'
 			};
 		}
@@ -92,6 +93,37 @@ export const actions = {
 			return {
 				mensaje:
 					'Now remove it from its target: the removal instructions are under "Steps". When nothing is left, click "I have removed it" there.'
+			};
+		if (r === 'no-existe') return fail(404, { mensaje: 'That honeypot does not exist.' });
+		/* Lo que apunta a ella se puede llevar a otra del mismo tipo y retirarla (reapuntar.ts). */
+		return fail(400, {
+			error: recibeSenalDe(r.dependientes),
+			mover: { id, dependientes: r.dependientes, opciones: await adondeMover(id) }
+		});
+	},
+	/*
+	 * Llevar a otra trampa todo lo que apunta a esta (por ejemplo, las credenciales
+	 * del RDP expuesto al RDP interno) y retirarla. Lo ya puesto se queda retirando
+	 * con sus pasos, y su gemela por poner con los suyos.
+	 */
+	moverYRetirar: async ({ request, locals }) => {
+		const u = exigir(locals, 'desplegar');
+		const f = await request.formData();
+		const id = String(f.get('id') ?? '');
+		const nuevo = String(f.get('objetivo') ?? '');
+		if (!id || !nuevo) return fail(400, { error: 'Choose the honeypot they should point to.' });
+		const m = await moverDependientes(u.correo, id, nuevo);
+		if (m.fallo) return fail(400, { error: `Could not move ${m.fallo}` });
+		const r = await retirarTrampa(u.correo, id);
+		const gemelas = m.movidas.filter((x) => x.gemela).length;
+		const pasos = gemelas
+			? ` ${gemelas === 1 ? 'One was' : `${gemelas} were`} already deployed: deploy the new ${gemelas === 1 ? 'one' : 'ones'} with ${gemelas === 1 ? 'its' : 'their'} steps and take down the old ${gemelas === 1 ? 'one' : 'ones'} with ${gemelas === 1 ? 'its' : 'their'} removal steps.`
+			: '';
+		if (r === 'retirada')
+			return { mensaje: `Moved ${m.movidas.length} and removed the honeypot.${pasos}` };
+		if (r === 'retirando' || r === 'retirando-conector')
+			return {
+				mensaje: `Moved ${m.movidas.length}. Now remove the honeypot from its target: its removal instructions are under "Steps".${pasos}`
 			};
 		if (r === 'no-existe') return fail(404, { mensaje: 'That honeypot does not exist.' });
 		return fail(400, { error: recibeSenalDe(r.dependientes) });

@@ -388,7 +388,8 @@ export async function trampasDelCliente(
 				colocacion: s.trampas.colocacion,
 				sensor: s.trampas.sensor,
 				senalTrampa: s.trampas.senalTrampa,
-				manual: s.trampas.manual
+				manual: s.trampas.manual,
+				entorno: s.trampas.entorno
 			},
 			destino: s.destinos,
 			sensor: s.sensores
@@ -407,6 +408,7 @@ export async function trampasDelCliente(
 			destino: d?.id ?? '',
 			destinoNombre: d?.nombre ?? '',
 			...(typeof direccion === 'string' ? { direccion } : {}),
+			...((t.entorno ?? x?.entorno) === 'perimetro-web' ? { externa: true } : {}),
 			marcas: []
 		};
 	}

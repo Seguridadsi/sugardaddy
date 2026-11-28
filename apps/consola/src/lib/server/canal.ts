@@ -74,6 +74,7 @@ import { estadoB2B } from './auth/b2b';
 import { selloParaLatido } from './auditoria-cadena';
 import { salidaParaLatido } from './salida';
 import { guardarTor, huellaTor, quitarTor } from './tor';
+import { porCanal } from './agentes-ataque/sincronizar';
 import {
 	guardarCatalogoPartner,
 	huellaCatalogoPartner,
@@ -802,16 +803,40 @@ async function latido(panel: string | null = null): Promise<Latido> {
 	};
 }
 
-async function enviar(c: Canal, ruta: string, cuerpo: string, espera = 15_000) {
+async function enviar(
+	c: Canal,
+	ruta: string,
+	cuerpo: string,
+	espera = 15_000,
+	metodo: 'POST' | 'DELETE' = 'POST'
+) {
 	return fetch(`${c.panel}${ruta}`, {
-		method: 'POST',
+		method: metodo,
 		headers: {
 			'content-type': 'application/json',
-			...firmarPeticion(c.clavePrivada, c.nodo, 'POST', ruta, cuerpo)
+			...firmarPeticion(c.clavePrivada, c.nodo, metodo, ruta, cuerpo)
 		},
 		body: cuerpo,
 		signal: AbortSignal.timeout(espera)
 	});
+}
+
+/*
+ * Una llamada firmada a /api/nodo/* de la central, para las piezas que no viven aquí (los
+ * avisos push de la app móvil y el alta y baja de sus móviles, lib/server/api/push*.ts, que
+ * Community no lleva; la firma cubre el método). null si
+ * este nodo no lo gestiona un panel o el cliente ha cortado el canal: entonces no se llama.
+ * Los fallos de red se lanzan: quien llama decide si reintenta.
+ */
+export async function llamarAlPanel(
+	ruta: string,
+	cuerpo: string,
+	espera = 15_000,
+	metodo: 'POST' | 'DELETE' = 'POST'
+): Promise<Response | null> {
+	const c = await leer();
+	if (!c || c.cortado) return null;
+	return enviar(c, ruta, cuerpo, espera, metodo);
 }
 
 /*
@@ -974,6 +999,14 @@ export async function latir() {
 		await guardarRevocaciones(v.estado.revocaciones);
 		if (v.estado.logo !== undefined) await sincronizarLogo(c, v.estado.logo);
 		if (v.estado.tor !== undefined) await sincronizarTor(c, v.estado.tor);
+		/* Las listas de ThreatDefence: nunca lanza, lo peor es quedarse con las que hay. */
+		if (v.estado.listasAgentes !== undefined)
+			await porCanal({
+				nodo: c.nodo,
+				info: v.estado.listasAgentes,
+				claves: clavesDelPanel(c),
+				pedir: () => enviar(c, '/api/nodo/listas-agentes', '{}', 60_000)
+			});
 		if (v.estado.catalogoPartner !== undefined)
 			await sincronizarCatalogoPartner(c, v.estado.catalogoPartner);
 		await intercambiarInteligencia(c);
@@ -1232,7 +1265,26 @@ async function publicarBalizasRele(c: Canal) {
  */
 const MAX_TANDAS_RELE = 50;
 
+/*
+ * El drenado no se solapa consigo mismo. Si procesar una tanda tarda más que el latido
+ * (una riada en una máquina cargada), el latido siguiente pediría la misma tanda antes
+ * de que esta se confirme: los eventos no se duplicarían (los frena la huella), pero lo
+ * descartado se contaría otra vez en la auditoría y la tanda se procesaría dos veces.
+ * Mientras uno drena, el otro no pide nada: lo que quede lo trae el latido siguiente.
+ */
+let drenandoRele = false;
+
 async function drenarBalizasRele(c: Canal) {
+	if (drenandoRele) return;
+	drenandoRele = true;
+	try {
+		await drenarTandasRele(c);
+	} finally {
+		drenandoRele = false;
+	}
+}
+
+async function drenarTandasRele(c: Canal) {
 	let ack: number[] = [];
 	for (let tanda = 0; tanda < MAX_TANDAS_RELE; tanda++) {
 		const r = await enviar(c, '/api/nodo/rele', JSON.stringify({ ack }));
@@ -1541,16 +1593,32 @@ export async function versionFirmadaDe(version: string): Promise<ReleaseFirmada 
 	}
 	const clave = confianza();
 	if (!clave) return null;
-	try {
-		const res = await fetch(URL_RELEASE_COMMUNITY, { signal: AbortSignal.timeout(10_000) });
-		if (!res.ok) return null;
-		const firmada = (await res.json()) as ReleaseFirmada;
-		const v = verificarRelease(clave, firmada);
-		return v.ok && v.release.version === version ? firmada : null;
-	} catch {
-		return null;
+	/*
+	 * Diez minutos de caché, salga bien o mal: antes cada petición de un sensor
+	 * era una salida nueva a internet (auditoría 2026-11-24). La versión pedida
+	 * se mira contra la guardada, sin volver a salir.
+	 */
+	if (!cacheCommunity || Date.now() - cacheCommunity.cuando > CACHE_COMMUNITY_MS) {
+		let firmada: ReleaseFirmada | null = null;
+		try {
+			const res = await fetch(URL_RELEASE_COMMUNITY, { signal: AbortSignal.timeout(10_000) });
+			if (res.ok) {
+				const leida = (await res.json()) as ReleaseFirmada;
+				if (verificarRelease(clave, leida).ok) firmada = leida;
+			}
+		} catch {
+			firmada = null;
+		}
+		cacheCommunity = { cuando: Date.now(), firmada };
 	}
+	const firmada = cacheCommunity.firmada;
+	if (!firmada) return null;
+	const v = verificarRelease(clave, firmada);
+	return v.ok && v.release.version === version ? firmada : null;
 }
+
+const CACHE_COMMUNITY_MS = 10 * 60_000;
+let cacheCommunity: { cuando: number; firmada: ReleaseFirmada | null } | null = null;
 
 /* La versión firmada en la que está el nodo: la que tienen que llevar sus sensores remotos. */
 export async function releaseDelNodo() {

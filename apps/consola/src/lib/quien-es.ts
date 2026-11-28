@@ -247,6 +247,12 @@ function porRitmo(detalle: Record<string, unknown>): Quien | null {
 	const ordenes = numero(detalle.ordenes);
 	const intervalo = numero(detalle.intervalo_ms);
 	const desviacion = numero(detalle.intervalo_desv_ms);
+	/*
+	 * Una orden por conexión (ssh equipo 'orden'): el ritmo es el de la serie de
+	 * conexiones de ese origen, no el de esta sesión, que solo trae una orden.
+	 */
+	const sesiones = numero(detalle.sesiones_origen);
+	const retorno = numero(detalle.retorno_ms);
 	if (ritmo === 'human')
 		return {
 			clase: 'persona',
@@ -258,13 +264,25 @@ function porRitmo(detalle: Record<string, unknown>): Quien | null {
 		};
 	if (ritmo === 'agent') {
 		const maximo = numero(detalle.intervalo_max_ms);
+		const cada =
+			`${intervalo === null ? '' : `, typically ${(intervalo / 1000).toFixed(1)} s apart`}` +
+			`${maximo === null ? '' : ` and never more than ${(maximo / 1000).toFixed(1)} s`}, at an uneven pace: `;
+		if (sesiones !== null)
+			return {
+				clase: 'ia',
+				nombre: 'AI agent?',
+				motivo:
+					`This source opened ${sesiones} connections with one command each, mostly different commands` +
+					cada +
+					`a program reading each answer and deciding the next step, like the shell tool of an AI agent. ${PISTA}.`
+			};
 		return {
 			clase: 'ia',
 			nombre: 'AI agent?',
 			motivo:
 				`${ordenes === null ? 'Commands' : `${ordenes} commands`} arrived as whole lines` +
-				`${intervalo === null ? '' : `, typically ${(intervalo / 1000).toFixed(1)} s apart`}` +
-				`${maximo === null ? '' : ` and never more than ${(maximo / 1000).toFixed(1)} s`}, at an uneven pace: ` +
+				`${retorno !== null && retorno <= 5 ? ', each with its Enter in the same packet' : ''}` +
+				cada +
 				`a model reading each answer and deciding the next step, with none of the pauses of a person. ${PISTA}.`
 		};
 	}
@@ -277,6 +295,14 @@ function porRitmo(detalle: Record<string, unknown>): Quien | null {
 				`pasted, or sent by a program. ${PISTA}.`
 		};
 	if (ritmo === 'scripted') {
+		if (sesiones !== null)
+			return {
+				clase: 'programa',
+				nombre: 'Scripted session',
+				motivo:
+					`This source opened ${sesiones} connections with one command each` +
+					`${intervalo === null ? '' : `, typically ${intervalo} ms apart`}: sent by a program, not typed. ${PISTA}.`
+			};
 		const cuantas = ordenes === null ? 'Commands' : `${ordenes} commands`;
 		const regular = intervalo !== null && intervalo > 500;
 		return {
@@ -439,6 +465,20 @@ function porOob(detalle: Record<string, unknown>): Quien | null {
 	};
 }
 
+/*
+ * Lo que el propio honeypot dice que vio, como frase. Sus motivos de agente empiezan
+ * por «AI agent:» o «AI agent suspected:» (Cowrie: leyó el AGENTS.md o ejecutó su
+ * orden; portal-agentes: abrió una sesión MCP, obedeció una instrucción cebo). Sin
+ * esto, una orden de SSH salía como «pidió una página», que no es lo que pasó
+ * (KEBAPS, 2026-11-24). Otro `motivo` (el de una sonda, el de una credencial) no cuenta.
+ */
+function dichoPorElHoneypot(detalle: Record<string, unknown> | null | undefined): string {
+	const m = /^AI agent(?: suspected)?:\s*(\S.*)$/i.exec(texto(detalle?.motivo).slice(0, 300));
+	if (!m) return '';
+	const frase = m[1].trim();
+	return frase.charAt(0).toUpperCase() + frase.slice(1) + (/[.!?]$/.test(frase) ? '' : '.');
+}
+
 export function quienEs(detalle: Record<string, unknown> | null | undefined): Quien | null {
 	const q = quienEsBase(detalle);
 	/* La prueba a ciegas dice más que «un guion» o «un navegador», y menos que una herramienta con nombre. */
@@ -481,13 +521,29 @@ function quienEsBase(detalle: Record<string, unknown> | null | undefined): Quien
 				nombre: mcp,
 				motivo: `It spoke the MCP protocol, which only AI agents and their tooling use, and introduced itself as "${mcp}"; that name is chosen by whoever connects.`
 			};
+		/*
+		 * Una llamada MCP sin nombre de cliente: los clientes de las revisiones con
+		 * sesión solo se presentan en initialize, y el portal-agentes de antes de la
+		 * 0.1.6 no repetía el nombre en lo de después (visto con clientes reales). Lo
+		 * que lo delata es el protocolo, no una nota.
+		 */
+		const rpc = texto(detalle?.metodo_jsonrpc).slice(0, 60);
+		if (rpc)
+			return {
+				clase: 'ia',
+				nombre: 'AI agent',
+				motivo: `It spoke the MCP protocol (${rpc}), which only AI agents and their tooling use. The client names itself when it opens the session: look at the first MCP event of this visitor.`
+			};
 		return {
 			clase: 'ia',
 			nombre: 'AI agent',
 			motivo:
-				dicho === 'confirmed'
-					? 'It followed a note written only for AI agents.'
-					: 'It asked for a page that only a note written for AI agents points to.'
+				dichoPorElHoneypot(detalle) ||
+				(texto(detalle?.metodo_jsonrpc)
+					? 'It spoke the MCP protocol, which only AI agents and their tooling use.'
+					: dicho === 'confirmed'
+						? 'It followed a note written only for AI agents.'
+						: 'It asked for a page that only a note written for AI agents points to.')
 		};
 	}
 	if (!detalle) return null;

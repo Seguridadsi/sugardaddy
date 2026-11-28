@@ -20,13 +20,18 @@ import {
 	cortafuegosDeFicha,
 	guardarCortafuegos,
 	guardarCredencialNube,
+	probarCredencialNube,
 	quitarCredencialNube
 } from '$lib/server/cortafuegos-ficha';
 import {
 	conexionDeDestino,
+	conexionIntuneDeDestino,
 	guardarConexion,
+	guardarConexionIntune,
 	probarConexion,
-	quitarConexion
+	probarConexionIntune,
+	quitarConexion,
+	quitarConexionIntune
 } from '$lib/server/conector-ficheros';
 
 export const load = async ({ params, url }) => {
@@ -43,7 +48,9 @@ export const load = async ({ params, url }) => {
 		/* El cortafuegos de su nube, si esta edición sabe abrirlo (cortafuegos-ficha.ts). */
 		cortafuegos: destino.sensor ? await cortafuegosDeFicha(destino.sensor.id) : null,
 		/* La conexión de Microsoft 365 de un tenant (D3), si esta edición la tiene. */
-		m365: await conexionDeDestino(params.id)
+		m365: await conexionDeDestino(params.id),
+		/* La de Intune (intune@1, docs/diseno/intune.md), aparte de la de Microsoft 365. */
+		intune: await conexionIntuneDeDestino(params.id)
 	};
 };
 
@@ -112,6 +119,26 @@ export const actions = {
 			return fail(400, { accion: 'credencialNube' as const, error: mal, tenant, aplicacion });
 		return { accion: 'credencialNube' as const, mensaje: 'Azure credential saved.' };
 	},
+	/* «Test connection» de esa credencial: lo escrito, sin guardarlo; solo lee. */
+	credencialNubeProbar: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const f = await request.formData();
+		const tenant = String(f.get('tenant') ?? '');
+		const aplicacion = String(f.get('aplicacion') ?? '');
+		const r = await probarCredencialNube(u.correo, {
+			tenant,
+			aplicacion,
+			secreto: String(f.get('secreto') ?? '')
+		});
+		if ('errores' in r)
+			return fail(400, {
+				accion: 'credencialNube' as const,
+				error: r.errores.join(' '),
+				tenant,
+				aplicacion
+			});
+		return { accion: 'credencialNube' as const, prueba: r.prueba, tenant, aplicacion };
+	},
 
 	/* La conexión de Microsoft 365 de un tenant (D3): guardarla, probarla o quitarla. */
 	m365: async ({ params, request, locals }) => {
@@ -146,6 +173,43 @@ export const actions = {
 			mensaje: p.carpeta
 				? `It works, and the application can reach ${p.carpeta.web}.`
 				: 'It works: the application has Sites.Selected.',
+			avisos: p.avisos
+		};
+	},
+
+	/* La conexión de Intune de un tenant (intune@1): guardarla, probarla o quitarla. */
+	intune: async ({ params, request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const f = await request.formData();
+		if (f.get('quitar') === 'si') {
+			await quitarConexionIntune(u.correo, params.id);
+			return { accion: 'intune' as const, mensaje: 'Intune connection removed.' };
+		}
+		const r = await guardarConexionIntune(u.correo, params.id, f);
+		if (!r.ok) return fail(400, { accion: 'intune' as const, error: r.error });
+		const p = await probarConexionIntune(u.correo, params.id);
+		return p.ok
+			? {
+					accion: 'intune' as const,
+					mensaje: 'Saved and tested: the connection works.',
+					avisos: p.avisos
+				}
+			: fail(400, {
+					accion: 'intune' as const,
+					error: `Saved, but the test failed: ${p.error}`,
+					avisos: p.avisos
+				});
+	},
+	intuneProbar: async ({ params, request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const grupo = String((await request.formData()).get('grupo') ?? '').trim();
+		const p = await probarConexionIntune(u.correo, params.id, grupo || undefined);
+		if (!p.ok) return fail(400, { accion: 'intune' as const, error: p.error, avisos: p.avisos });
+		return {
+			accion: 'intune' as const,
+			mensaje: p.grupo
+				? `It works, and the group "${p.grupo.nombre}" exists (${p.grupo.id}).`
+				: 'It works: the application can manage Intune scripts and read groups.',
 			avisos: p.avisos
 		};
 	},

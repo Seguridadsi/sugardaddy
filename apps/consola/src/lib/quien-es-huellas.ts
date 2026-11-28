@@ -248,6 +248,8 @@ export const HASSH: Record<string, HuellaSsh> = {
 	a704be057881f0b1d623cd263e477a8b: PARAMIKO,
 	'87e3d9ffee0540b0390f8a5b9c343c08': PARAMIKO,
 	a2de0f306611e0957be704f5b0e35a82: PARAMIKO,
+	/* Paramiko 5.1 (Python 3.13, Debian 13): visto en real contra Cowrie en KEBAPS el 2026-11-24. */
+	'4c94058d5e9e31659879f79fd5b46084': PARAMIKO,
 	/* AsyncSSH 2.24. */
 	c70169683f416ecb6afc5aed972ec23c: ASYNCSSH,
 	/* Twisted Conch 26.10. */

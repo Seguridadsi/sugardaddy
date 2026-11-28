@@ -13,6 +13,7 @@ import {
 	firmarLicencia,
 	firmarLicenciaDelegada,
 	generarClaves,
+	VERSION_TEXTOS_REGISTRO,
 	type Delegacion,
 	type Licencia,
 	type LicenciaFirmada
@@ -75,8 +76,16 @@ vi.mock('./consultas', () => ({
 
 const { autorizados, porQueNo } = await import('./catalogo');
 const { coberturaLicencia, modulosDeRegistro } = await import('./candado');
-const { activar, avisarContacto, canjear, estadoRegistro, pedirRegistro, renovar } =
-	await import('./registro');
+const {
+	activar,
+	activarGratis,
+	avisarContacto,
+	canjear,
+	estadoRegistro,
+	pedirRegistro,
+	renovar,
+	webRegistro
+} = await import('./registro');
 const canal = await import('./canal');
 
 const AHORA = Date.parse('2026-11-05T10:00:00Z');
@@ -133,7 +142,7 @@ describe('sin registro no se desbloquea nada', () => {
 		expect(cubre('smb')).toBe('registro.sin');
 		expect(cubre('mysql')).toBe('licencia.sin');
 		expect(porQueNo({ id: 'smb', incluida: false, licencia: cubre('smb') })).toBe(
-			'Free with your registration'
+			'Free with one click'
 		);
 		expect(porQueNo({ id: 'mysql', incluida: false, licencia: cubre('mysql') })).toBe(
 			'Included in Sugardaddy Cloud'
@@ -430,11 +439,19 @@ describe('el código del correo, sin enlace', () => {
 			correo: 'ana@ejemplo.es',
 			codigo: 'abcde-fghjk',
 			condiciones: true,
-			novedades: true
+			novedades: true,
+			/* La versión de los textos enseñados: el panel la guarda con la aceptación. */
+			textos: VERSION_TEXTOS_REGISTRO
 		});
 		const e = await estadoRegistro(AHORA);
 		expect(e.estado).toBe('vigente');
 		expect(e.pendiente).toBeNull();
+	});
+
+	it('enlaza las condiciones y la privacidad de la web del panel', () => {
+		const w = webRegistro();
+		expect(w?.condiciones).toMatch(/^https:\/\/[^/]+\/registration-terms$/);
+		expect(w?.privacidad).toMatch(/^https:\/\/[^/]+\/privacy$/);
 	});
 
 	it('sin aceptar las condiciones no manda nada', async () => {
@@ -475,5 +492,113 @@ describe('el código del correo, sin enlace', () => {
 		);
 		const red = await canjear('a@b.c', { codigo: 'X', condiciones: true, novedades: false }, AHORA);
 		expect(red).toMatchObject({ ok: false, error: expect.stringMatching(/Could not reach/) });
+	});
+});
+
+describe('sin correo (Kino, 2026-11-25)', () => {
+	const respuesta = (status: number, cuerpo: unknown = {}) =>
+		vi.fn(async () => new Response(JSON.stringify(cuerpo), { status }));
+	const anonimo = (f: LicenciaFirmada = firmada()) =>
+		codificarCodigo({ licencia: f, token: TOKEN, correo: null });
+
+	it('un clic con las condiciones: pide la licencia sin correo ni nombre y la activa', async () => {
+		const f = respuesta(200, { resultado: 'activado', codigo: anonimo() });
+		vi.stubGlobal('fetch', f);
+		const r = await activarGratis('admin@n.es', { condiciones: true }, AHORA);
+		expect(r).toMatchObject({ ok: true });
+		const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toMatch(/\/api\/registro\/anonimo$/);
+		/* Solo esto: ni correo, ni el nombre de la empresa, ni token si no había registro. */
+		expect(JSON.parse(init.body as string)).toEqual({
+			condiciones: true,
+			textos: VERSION_TEXTOS_REGISTRO,
+			nodo: 'n1',
+			version: '1.0.0'
+		});
+		const e = await estadoRegistro(AHORA);
+		expect(e).toMatchObject({ estado: 'vigente', correo: null });
+		expect(new Set(await modulosDeRegistro())).toEqual(new Set(MODULOS_REGISTRO));
+		/* Las actualizaciones automáticas van con el registro, también sin correo. */
+		expect(bd.ajustes.get('auto-actualizar')).toMatchObject({ activo: true, correo: null });
+		expect(JSON.stringify(bd.ajustes.get('registro'))).not.toContain(TOKEN);
+	});
+
+	it('sin aceptar las condiciones, sin clave o en Cloud no manda nada', async () => {
+		const f = respuesta(200, { codigo: anonimo() });
+		vi.stubGlobal('fetch', f);
+		expect((await activarGratis('a@b.c', { condiciones: false }, AHORA)).ok).toBe(false);
+		delete env.PUBLICACION_CLAVE_PUBLICA;
+		expect((await activarGratis('a@b.c', { condiciones: true }, AHORA)).ok).toBe(false);
+		env.PUBLICACION_CLAVE_PUBLICA = kino.publica;
+		env.EDICION = 'cloud';
+		expect((await activarGratis('a@b.c', { condiciones: true }, AHORA)).ok).toBe(false);
+		expect(f).not.toHaveBeenCalled();
+	});
+
+	it('lo que devuelva el panel se verifica: una licencia falsa no activa; 429 y sin red lo dicen', async () => {
+		const falsa = firmarLicenciaDelegada(otro.privada, licencia(), certificado());
+		vi.stubGlobal('fetch', respuesta(200, { codigo: anonimo(falsa) }));
+		expect((await activarGratis('a@b.c', { condiciones: true }, AHORA)).ok).toBe(false);
+		expect((await estadoRegistro(AHORA)).estado).toBe('sin');
+		vi.stubGlobal('fetch', respuesta(429, { resultado: 'limite' }));
+		expect(await activarGratis('a@b.c', { condiciones: true }, AHORA)).toMatchObject({
+			ok: false,
+			error: expect.stringMatching(/Too many/)
+		});
+		vi.stubGlobal('fetch', respuesta(503, { resultado: 'no-disponible' }));
+		expect(await activarGratis('a@b.c', { condiciones: true }, AHORA)).toMatchObject({
+			ok: false,
+			error: expect.stringMatching(/not available/)
+		});
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Promise.reject(new Error('sin red')))
+		);
+		expect(await activarGratis('a@b.c', { condiciones: true }, AHORA)).toMatchObject({
+			ok: false,
+			error: expect.stringMatching(/Could not reach/)
+		});
+	});
+
+	it('el correo, después: el canje manda el token del registro y respeta la actualización elegida', async () => {
+		vi.stubGlobal('fetch', respuesta(200, { codigo: anonimo() }));
+		expect((await activarGratis('admin@n.es', { condiciones: true }, AHORA)).ok).toBe(true);
+		/* La persona apaga la actualización automática; dar el correo no la vuelve a encender. */
+		bd.ajustes.set('auto-actualizar', {
+			decidido: true,
+			activo: false,
+			correo: null,
+			consentimiento: null
+		});
+		vi.stubGlobal('fetch', respuesta(202, { resultado: 'enviado' }));
+		expect(await pedirRegistro('ana@ejemplo.es', AHORA)).toBe('enviado');
+		const f = respuesta(200, { resultado: 'activado', codigo: codigo() });
+		vi.stubGlobal('fetch', f);
+		const r = await canjear(
+			'admin@n.es',
+			{ codigo: 'abcde-fghjk', condiciones: true, novedades: true },
+			AHORA
+		);
+		expect(r.ok).toBe(true);
+		const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+		expect(JSON.parse(init.body as string)).toMatchObject({
+			correo: 'ana@ejemplo.es',
+			token: TOKEN
+		});
+		expect((await estadoRegistro(AHORA)).correo).toBe('ana@ejemplo.es');
+		expect(bd.ajustes.get('auto-actualizar')).toMatchObject({
+			activo: false,
+			correo: 'ana@ejemplo.es'
+		});
+	});
+
+	it('reactivar con un registro ya hecho manda su token: el panel da el mismo registro', async () => {
+		vi.stubGlobal('fetch', respuesta(200, { codigo: anonimo() }));
+		expect((await activarGratis('admin@n.es', { condiciones: true }, AHORA)).ok).toBe(true);
+		const f = respuesta(200, { codigo: anonimo() });
+		vi.stubGlobal('fetch', f);
+		expect((await activarGratis('admin@n.es', { condiciones: true }, AHORA)).ok).toBe(true);
+		const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+		expect(JSON.parse(init.body as string).token).toBe(TOKEN);
 	});
 });

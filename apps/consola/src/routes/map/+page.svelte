@@ -17,6 +17,7 @@
 		filtrarMapa,
 		rutaCorta,
 		tituloZona,
+		type Agrupar,
 		type SensorMapa,
 		type SistemaMapa,
 		type ZonaMapa
@@ -48,6 +49,7 @@
 	const ACTUALIZAR_CADA = 30_000;
 	const CLAVE_PLEGADAS = 'sd.mapa.plegadas';
 	const CLAVE_VISTA = 'sd.mapa.vista';
+	const CLAVE_AGRUPAR = 'sd.mapa.agrupar';
 	/* Por debajo de este ancho el grafo no se lee bien: se empieza por la lista. */
 	const ANCHO_GRAFO = 900;
 
@@ -56,6 +58,8 @@
 	let editando = $state<string | null>(null);
 	let plegadas = $state<string[]>([]);
 	let vista = $state<'grafo' | 'lista'>('grafo');
+	/* Cómo se agrupan las trampas de un sitio en el grafo: por tipo o por plantilla. */
+	let agrupar = $state<Agrupar>('tipo');
 	let elegido = $state<string | null>(null);
 	let lienzo = $state<HTMLElement>();
 	let medidas = $state({ ancho: 0, alto: 0 });
@@ -65,6 +69,19 @@
 	/* Quien puede editar un destino, como su ficha. */
 	const opera = $derived(puede(data.usuario?.roles ?? [], 'desplegar'));
 	const filtrando = $derived(texto.trim() !== '' || soloProblemas);
+	/* Agrupar por plantilla solo se ofrece si alguna trampa salió de una (en Community, ninguna). */
+	const hayPlantillas = $derived(
+		data.mapa.zonas.some(
+			(z) =>
+				z.sistemas.some((y) => y.trampas.some((t) => t.plantilla)) ||
+				z.sensores.some(
+					(x) =>
+						x.trampas.some((t) => t.plantilla) ||
+						x.sistemas.some((y) => y.trampas.some((t) => t.plantilla))
+				)
+		)
+	);
+	const agrupacion = $derived<Agrupar>(hayPlantillas ? agrupar : 'tipo');
 	const visible = $derived(filtrarMapa(data.mapa, texto, soloProblemas));
 	const resumen = $derived(data.mapa.resumen);
 	const consola = $derived(data.mapa.consola);
@@ -227,6 +244,16 @@
 		}
 	}
 
+	function cambiarAgrupar(a: Agrupar) {
+		agrupar = a;
+		elegido = null;
+		try {
+			localStorage.setItem(CLAVE_AGRUPAR, a);
+		} catch {
+			/* Sin almacenamiento: se recuerda solo mientras dura la página. */
+		}
+	}
+
 	const alternarElegido = (id: string) => (elegido = elegido === id ? null : id);
 
 	/* Cada cambio en lo que se enseña mueve las tarjetas. */
@@ -235,6 +262,7 @@
 		void plegadas;
 		void editando;
 		void vista;
+		void agrupacion;
 		tick().then(medir);
 	});
 
@@ -253,6 +281,11 @@
 		}
 		if (guardada === 'grafo' || guardada === 'lista') vista = guardada;
 		else if (window.innerWidth < ANCHO_GRAFO) vista = 'lista';
+		try {
+			if (localStorage.getItem(CLAVE_AGRUPAR) === 'plantilla') agrupar = 'plantilla';
+		} catch {
+			/* Sin almacenamiento: por tipo. */
+		}
 		const observador = new ResizeObserver(medir);
 		if (lienzo) observador.observe(lienzo);
 		document.fonts?.ready.then(medir);
@@ -284,7 +317,7 @@
 		data-pildora={conLinea ? rutaCorta(y) : undefined}
 	>
 		<GrafoEquipo
-			grafo={grafoDeSistema(y)}
+			grafo={grafoDeSistema(y, agrupacion)}
 			{elegido}
 			onelegir={alternarElegido}
 			claseCentro="de-sitio"
@@ -370,6 +403,17 @@
 				>
 				<button aria-pressed={vista === 'lista'} onclick={() => cambiarVista('lista')}>List</button>
 			</div>
+			{#if hayPlantillas && vista === 'grafo'}
+				<div class="vistas" role="group" aria-label="Group honeypots by">
+					<button aria-pressed={agrupacion === 'tipo'} onclick={() => cambiarAgrupar('tipo')}
+						>By type</button
+					>
+					<button
+						aria-pressed={agrupacion === 'plantilla'}
+						onclick={() => cambiarAgrupar('plantilla')}>By template</button
+					>
+				</div>
+			{/if}
 			<input
 				type="search"
 				bind:value={texto}
@@ -545,7 +589,7 @@
 								<div class="grupo-sitios" data-grupo-sitios>
 									<div class="sitio" data-sitio-principal>
 										<GrafoEquipo
-											grafo={grafoDeSensor(x)}
+											grafo={grafoDeSensor(x, agrupacion)}
 											{elegido}
 											onelegir={alternarElegido}
 											rama={x.vivo ? 'ok' : 'mal'}

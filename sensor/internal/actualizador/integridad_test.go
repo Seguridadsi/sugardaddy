@@ -187,3 +187,17 @@ func TestSinVersionFirmadaNoHayConQueComparar(t *testing.T) {
 		t.Fatal("sin versión firmada no debería decir nada")
 	}
 }
+
+func TestVersionesEnvSinLaLineaDeSdMotorNoEsDesviacion(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "versiones.env")
+	img := "r/sensor@sha256:" + strings.Repeat("a", 64)
+	r := Release{Servicios: map[string]string{"sensor": img, "sd-motor": img}}
+	_ = os.WriteFile(ruta, []byte("SENSOR_IMAGEN="+img+"\n"), 0o644)
+	if ds := (&Integridad{}).versiones(r, ruta); len(ds) != 0 {
+		t.Fatalf("sd-motor corre con SENSOR_IMAGEN; sin su línea no hay desviación: %v", ds)
+	}
+	_ = os.WriteFile(ruta, []byte("SENSOR_IMAGEN="+img+"\nSD_MOTOR_IMAGEN=r/otra@sha256:"+strings.Repeat("c", 64)+"\n"), 0o644)
+	if ds := (&Integridad{}).versiones(r, ruta); !tieneTipo(ds, "versiones", "SD_MOTOR_IMAGEN") {
+		t.Fatalf("una línea de sd-motor que no cuadra sí es desviación: %v", ds)
+	}
+}

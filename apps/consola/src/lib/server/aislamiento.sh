@@ -75,10 +75,12 @@ ExecStart=/usr/local/lib/sugardaddy/sd-discos discos-anfitrion /var/lib/sugardad
 # Montar un fichero en loop y formatearlo pide CAP_SYS_ADMIN; dejar las carpetas a
 # quien las usa, CHOWN y FOWNER. Nada más. Sin red. Sin espacio de montaje propio
 # (ProtectSystem, PrivateTmp…): los discos que monta tienen que verse en la máquina.
+# Tampoco PrivateNetwork: en systemd 255 (Ubuntu 24.04) trae su propio espacio de
+# montaje y los discos se quedaban dentro. Sin red por las familias y las IP.
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
 AmbientCapabilities=
 NoNewPrivileges=yes
-PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes

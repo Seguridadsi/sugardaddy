@@ -38,7 +38,8 @@ export const CAMPOS: Record<TipoDestino, CampoDestino[]> = {
 	'paas-web': [],
 	hosting: [],
 	dominio: [],
-	tenant: [],
+	/* La máquina desde la que se pegan sus pasos (az, aws): las vías de los cebos de nube eligen por ella. */
+	tenant: ['so'],
 	saas: [],
 	otro: ['so', 'nota']
 };

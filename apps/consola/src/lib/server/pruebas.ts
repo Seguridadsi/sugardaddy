@@ -14,7 +14,7 @@
  * la prueba.
  */
 import { randomInt } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { normalizarIp } from './buscar-ip';
 import {
 	EJECUTORES,
@@ -50,6 +50,12 @@ import { db, schema as s } from './db';
 import { destinoDeTrampa, type Bd, type Tx } from './destinos';
 import { hechosDe } from './hechos';
 import { marcaDeToque } from './toques';
+
+/*
+ * Quién abre las pruebas del canario (canario.ts). Sus eventos se marcan aparte
+ * (eventos.canario) y la ficha de la trampa no las enseña como su última prueba.
+ */
+export const QUIEN_CANARIO = 'canary';
 
 /* Tras «hasta» aún cuenta lo que estaba de camino: 2 minutos (§8.3). */
 export const MARGEN_MS = 2 * 60_000;
@@ -379,6 +385,8 @@ export async function abrirPrueba(
 		estados?: Map<string, EstadoVisible>;
 		/* La toca el sensor, que marca su evento con el nonce: no hacen falta IPs. */
 		porToque?: boolean;
+		/* false: sin su línea de auditoría (el canario apunta una por vuelta, no una por trampa). */
+		auditar?: boolean;
 	} = {}
 ): Promise<AbrirPrueba> {
 	const [t] = await db.select().from(s.trampas).where(eq(s.trampas.id, id));
@@ -415,16 +423,17 @@ export async function abrirPrueba(
 				quien
 			})
 			.returning({ id: s.pruebas.id, hasta: s.pruebas.hasta });
-		await tx.insert(s.auditoria).values({
-			quien,
-			accion: 'test opened',
-			detalle: {
-				id: t.id,
-				prueba: p.id,
-				hasta: p.hasta.toISOString(),
-				...(marca ? { marca } : { ips: esperadas })
-			}
-		});
+		if (opciones.auditar !== false)
+			await tx.insert(s.auditoria).values({
+				quien,
+				accion: 'test opened',
+				detalle: {
+					id: t.id,
+					prueba: p.id,
+					hasta: p.hasta.toISOString(),
+					...(marca ? { marca } : { ips: esperadas })
+				}
+			});
 		return p.id;
 	});
 	return { abierta, nonce };
@@ -462,7 +471,8 @@ export async function pruebaDeTrampa(
 	const [p] = await db
 		.select()
 		.from(s.pruebas)
-		.where(eq(s.pruebas.trampa, t.id))
+		/* La del canario no: la ficha enseña la última que hizo una persona. */
+		.where(and(eq(s.pruebas.trampa, t.id), ne(s.pruebas.quien, QUIEN_CANARIO)))
 		.orderBy(desc(s.pruebas.desde))
 		.limit(1);
 	if (!p) return { como, ultima: null };
@@ -507,7 +517,7 @@ export async function nonceAbierto(id: string): Promise<string | null> {
 	const [p] = await db
 		.select({ nonce: s.pruebas.nonce })
 		.from(s.pruebas)
-		.leftJoin(s.balizas, eq(s.balizas.trampa, s.pruebas.trampa))
+		.leftJoin(s.balizas, and(eq(s.balizas.trampa, s.pruebas.trampa), isNull(s.balizas.rotacion)))
 		.where(
 			and(
 				eq(s.pruebas.trampa, id),
@@ -538,6 +548,8 @@ export type PruebaAbierta = {
 	desde: Date;
 	hasta: Date;
 	evento: string | null;
+	/* Quién la abrió: una persona o el canario (canario.ts). */
+	quien: string;
 };
 
 /*
@@ -556,6 +568,7 @@ export async function pruebasAbiertas(tx: Bd, sensor: string): Promise<PruebaAbi
 			desde: s.pruebas.desde,
 			hasta: s.pruebas.hasta,
 			evento: s.pruebas.evento,
+			quien: s.pruebas.quien,
 			senalTrampa: s.trampas.senalTrampa,
 			senal: sql<Marca | null>`${s.trampas.manual} -> 'marca'`
 		})
@@ -682,6 +695,51 @@ export function cercaDeUnaPrueba(
 			m.ip === ip &&
 			Math.abs(m.cuando - cuando) <= CERCA_DE_LA_PRUEBA_MS
 	);
+}
+
+/*
+ * Lo que llega ANTES que el evento con la marca (la comprobación de que se llega, la
+ * conexión) no puede reconocerse al llegar: aún no hay marca a la que estar cerca. Visto en
+ * vivo en KEBAPS (0.33.6, 2026-11-27): Test-NetConnection llegó en una entrega y el inicio
+ * de sesión con la marca en la siguiente, y la conexión abrió un incidente «interno». Así
+ * que, con una prueba con marca abierta en su trampa, un evento sin marca (que no sea un
+ * inicio de sesión: ese va por su credencial) espera ESPERA_DE_LA_MARCA_MS antes de pasar a
+ * incidentes, avisos y motor. Si en ese tiempo llega la marca, marcarVecinos lo ha dejado
+ * como prueba y ya no pasa; si no, pasa igual que cualquier otro, solo más tarde. Pura.
+ */
+export const ESPERA_DE_LA_MARCA_MS = CERCA_DE_LA_PRUEBA_MS + 15_000;
+export function aEsperaDeLaMarca(
+	e: Pick<Evento, 'trampa' | 'origen' | 'accion'>,
+	abiertas: PruebaAbierta[]
+): boolean {
+	if (e.accion === 'autenticacion' || !normalizarIp(e.origen?.ip)) return false;
+	return abiertas.some((p) => p.marca && p.de === e.trampa.id);
+}
+
+/*
+ * Al llegar un evento con la marca, los ya guardados sin marcar de su misma trampa e IP a
+ * menos de CERCA_DE_LA_PRUEBA_MS pasan a ser de la prueba (salvo un inicio de sesión). Da
+ * los ids que ha cambiado.
+ */
+export async function marcarVecinos(tx: Bd, marcados: Marcado[]): Promise<string[]> {
+	const ids: string[] = [];
+	for (const m of marcados) {
+		const filas = await tx
+			.update(s.eventos)
+			.set({ prueba: true })
+			.where(
+				and(
+					eq(s.eventos.trampa, m.trampa),
+					eq(s.eventos.ip, m.ip),
+					eq(s.eventos.prueba, false),
+					ne(s.eventos.accion, 'autenticacion'),
+					sql`${s.eventos.cuando} between ${new Date(m.cuando - CERCA_DE_LA_PRUEBA_MS).toISOString()}::timestamptz and ${new Date(m.cuando + CERCA_DE_LA_PRUEBA_MS).toISOString()}::timestamptz`
+				)
+			)
+			.returning({ id: s.eventos.id });
+		ids.push(...filas.map((f) => f.id));
+	}
+	return ids;
 }
 
 /*

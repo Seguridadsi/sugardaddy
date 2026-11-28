@@ -275,6 +275,11 @@ type Vigia struct {
 	// La última versión mirada en el registro y qué salió.
 	regHuella, regEstado, regDetalle string
 	regCuando                        time.Time
+	// Los documentos mirados en el registro (registro_documentos.go) y su aviso.
+	docs      map[string]docVisto
+	avisoDocs string
+	// SinInforme: no dice su estado a la consola (el sensor remoto solo la lee).
+	SinInforme bool
 }
 
 func (v *Vigia) log(m string, args ...any) {
@@ -383,7 +388,7 @@ func (v *Vigia) Vuelta(ctx context.Context, ahora time.Time) (EstadoMarca, error
 	}
 	v.actual = nueva
 	estado := EvaluarMarca(nueva, v.Edicion, VersionInstalada(v.Versiones), ahora)
-	estado.Registro = v.registro
+	estado.Registro = v.avisoRegistro()
 	return estado, v.informar(ctx, estado)
 }
 
@@ -393,12 +398,12 @@ func (v *Vigia) Actual() *MarcaVista { return v.actual }
 // Informar dice a la consola el estado de ahora (tras comprobar el registro de una versión).
 func (v *Vigia) Informar(ctx context.Context, ahora time.Time) error {
 	e := EvaluarMarca(v.actual, v.Edicion, VersionInstalada(v.Versiones), ahora)
-	e.Registro = v.registro
+	e.Registro = v.avisoRegistro()
 	return v.informar(ctx, e)
 }
 
 func (v *Vigia) informar(ctx context.Context, e EstadoMarca) error {
-	if v.Consola == "" {
+	if v.Consola == "" || v.SinInforme {
 		return nil
 	}
 	b, _ := json.Marshal(e)

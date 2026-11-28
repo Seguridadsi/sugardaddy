@@ -93,7 +93,7 @@ type consolaDePrueba struct {
 	plan string
 }
 
-const planDePrueba = `{"sensor":"s1","ultimoHash":"","admite":["origen.oculta"],"trampas":[{"id":"t1","manifiesto":{"id":"m","tipo":"contenedor","contenedor":{"imagen":"r/x@sha256:1","registros":"/log"},"aislamiento":{"cpu":0.5,"memoriaMb":64}}}]}`
+const planDePrueba = `{"sensor":"s1","ultimoHash":"","admite":["origen.oculta"],"trampas":[{"id":"t1","manifiesto":{"id":"m","tipo":"contenedor","contenedor":{"imagen":"r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000","registros":"/log"},"aislamiento":{"cpu":0.5,"memoriaMb":64}}}]}`
 
 func (c *consolaDePrueba) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
@@ -335,7 +335,7 @@ func TestInformaDeClone3(t *testing.T) {
 		return 1, ""
 	}}
 	s, c := sensorDePrueba(t, motorDePruebaCon(t, sondas, ""))
-	s.opc.ImagenSonda = "r/sensor@sha256:1"
+	s.opc.ImagenSonda = "r/sensor@sha256:3100000000000000000000000000000000000000000000000000000000000000"
 	s.actualizarPlan(context.Background())
 	_, _, hechos := c.ultimo(t)
 	if h := hechos["motor.clone3"]; h.Valor || h.Motivo != motor.Clone3Bloqueado {
@@ -365,7 +365,7 @@ func TestInformaDePuertosYDirecciones(t *testing.T) {
 		return motor.SalidaClone3Disponible, ""
 	}}
 	s, c := sensorDePrueba(t, motorDePruebaCon(t, sondas, ""))
-	s.opc.ImagenSonda = "r/sensor@sha256:1"
+	s.opc.ImagenSonda = "r/sensor@sha256:3100000000000000000000000000000000000000000000000000000000000000"
 	s.actualizarPlan(context.Background())
 	if got := c.listaDe(t, "puertos.ocupados"); strings.Join(got, ",") != "tcp/22" {
 		t.Fatalf("puertos.ocupados: %v", got)
@@ -395,7 +395,7 @@ func TestWSLMarcaLaIPDeWindows(t *testing.T) {
 		return motor.SalidaClone3Disponible, "clone3: function not implemented\n"
 	}}
 	s, c := sensorDePrueba(t, motorDePruebaCon(t, sondas, `{"OperatingSystem":"Ubuntu 22.04.3 LTS","KernelVersion":"5.15.153.1-microsoft-standard-WSL2"}`))
-	s.opc.ImagenSonda = "r/sensor@sha256:1"
+	s.opc.ImagenSonda = "r/sensor@sha256:3100000000000000000000000000000000000000000000000000000000000000"
 	s.actualizarPlan(context.Background())
 	_, m, hechos := c.ultimo(t)
 	if m.Modo != motor.ModoWSL || m.PuertaEnlace != "172.29.128.1" {

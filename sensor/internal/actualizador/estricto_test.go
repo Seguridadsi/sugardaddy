@@ -228,6 +228,51 @@ func TestEstrictoNodoSinConfirmarNoGuardaReglas(t *testing.T) {
 	}
 }
 
+// Una tabla que no se confirma no se vuelve a poner en la vuelta siguiente: espera
+// EsperaRevertida, y el doble con cada fallo seguido. Un ajuste nuevo se prueba ya.
+func TestEstrictoRevertidaEspera(t *testing.T) {
+	c := &consolaEstricta{}
+	c.cfg.Estricto = true
+	c.cfg.Consola.Estado = "abierta"
+	c.cfg.Salida.Restringida = true
+	c.cfg.Salida.Destinos = []string{"panel.example:443"}
+	c.cfg.Salida.Comprobar = []string{"panel.example:443"}
+	e, lanzados, _ := nodoEstricto(t, c)
+	e.Marcar = func(context.Context, string) error { return os.ErrDeadlineExceeded }
+	base := time.Now()
+	en := func(d time.Duration) { e.Ahora = func() time.Time { return base.Add(d) } }
+	en(0)
+	_ = e.Vuelta(context.Background())
+	if e.Estado() != cortafuegos.EstrictoRevertido || len(*lanzados) != 1 {
+		t.Fatalf("%s %d", e.Estado(), len(*lanzados))
+	}
+	en(30 * time.Second)
+	_ = e.Vuelta(context.Background())
+	if len(*lanzados) != 1 {
+		t.Fatal("a reverted table must not be put back on the next round")
+	}
+	en(EsperaRevertida + time.Second)
+	_ = e.Vuelta(context.Background())
+	if len(*lanzados) != 2 {
+		t.Fatal("after the wait it must be tried again")
+	}
+	/* Segundo fallo seguido: el doble. */
+	en(EsperaRevertida + time.Second + EsperaRevertida + time.Minute)
+	_ = e.Vuelta(context.Background())
+	if len(*lanzados) != 2 {
+		t.Fatal("the second wait must be twice as long")
+	}
+	/* Otro ajuste: se prueba enseguida. */
+	c.cfg.Salida.Destinos = []string{"panel.example:443", "10.0.0.5:6514"}
+	_ = e.Vuelta(context.Background())
+	if len(*lanzados) != 3 {
+		t.Fatal("a different table must be tried at once")
+	}
+	if e.espera() != EsperaRevertida {
+		t.Fatalf("a new table starts from the first wait, not %s", e.espera())
+	}
+}
+
 func TestEstrictoNodoApagadoYEmergencia(t *testing.T) {
 	c := &consolaEstricta{}
 	e, lanzados, d := nodoEstricto(t, c)

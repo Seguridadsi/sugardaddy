@@ -132,6 +132,8 @@ const SERVICIOS: Readonly<Record<string, string>> = {
 	'pasarela-openclaw:puerto': 'HTTP',
 	'plc-ab:puertoPlcAb': 'ENIP',
 	'portal-vpn:puerto': 'HTTPS',
+	'log4shell:puertoWeb': 'HTTP',
+	'log4shell:puertoLdap': 'LDAP',
 	'proxy-http:puertoProxy': 'Proxy',
 	'receptor-balizas:puertoBaliza': 'HTTP',
 	'retencion-ssh:puerto': 'SSH',
@@ -315,6 +317,8 @@ export interface TrampaEntrada {
 	donde: string;
 	senalTrampa: string | null;
 	eventos: number;
+	/* La plantilla de la que salió (trampas.plantilla). */
+	plantilla?: string | null;
 }
 
 export interface BalizaEntrada {
@@ -335,6 +339,8 @@ export interface EntradaMapa {
 	catalogo: Map<string, Honeycosa>;
 	/* El ajuste «rele»: el dominio del relé público, si este nodo lo tiene. */
 	rele: string | null;
+	/* El nombre de cada plantilla por su id; una ya borrada se queda con su id. */
+	plantillas?: Record<string, string>;
 }
 
 /* ---- Armar ---- */
@@ -461,7 +467,10 @@ export function armarMapa(entrada: EntradaMapa): Mapa {
 			recibeDe: recibeDe.get(t.id) ?? [],
 			objetivo: balizaDe.get(t.id)?.receptor ?? t.senalTrampa,
 			pictograma: tipoDeServicio(t.modulo),
-			procedencia: h?.procedencia ?? null
+			procedencia: h?.procedencia ?? null,
+			plantilla: t.plantilla
+				? { id: t.plantilla, nombre: e.plantillas?.[t.plantilla] ?? t.plantilla }
+				: null
 		};
 	};
 

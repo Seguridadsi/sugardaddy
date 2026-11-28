@@ -43,6 +43,7 @@ import (
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 	"github.com/kinomakino/sugardaddy/sensor/internal/red"
 	"github.com/kinomakino/sugardaddy/sensor/internal/relevo"
+	medirsalud "github.com/kinomakino/sugardaddy/sensor/internal/salud"
 	"github.com/kinomakino/sugardaddy/sensor/internal/seguidor"
 )
 
@@ -439,7 +440,9 @@ func (s *sensor) salud(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *sensor) correr(ctx context.Context) {
+	s.muestras.procesos.Empezar(time.Now(), medirsalud.ProcesoPlan, medirsalud.ProcesoDespliegue, medirsalud.ProcesoEstado)
 	proximoPlan, proximaPoda, proximaCuota := time.Time{}, time.Now().Add(cadaPoda), time.Time{}
+	proximoEspacio := time.Time{}
 	reloj := time.NewTicker(cadaLectura)
 	defer reloj.Stop()
 	for {
@@ -455,6 +458,10 @@ func (s *sensor) correr(ctx context.Context) {
 		if time.Now().After(proximaCuota) {
 			s.vigilarCuota(time.Now())
 			proximaCuota = time.Now().Add(cadaCuota)
+		}
+		if time.Now().After(proximoEspacio) {
+			s.vigilarEspacio()
+			proximoEspacio = time.Now().Add(cadaEspacio)
 		}
 		if time.Now().After(proximaPoda) {
 			s.podar(time.Now())
@@ -472,6 +479,7 @@ func (s *sensor) correr(ctx context.Context) {
 
 func (s *sensor) actualizarPlan(ctx context.Context) {
 	p, err := s.consola.Plan(ctx)
+	s.muestras.procesos.Apuntar(medirsalud.ProcesoPlan, err, time.Now())
 	if err != nil {
 		slog.Warn("could not request the plan; keeping the previous one", "err", err)
 		return
@@ -513,6 +521,7 @@ func (s *sensor) actualizarPlan(ctx context.Context) {
 	s.opc.Retirada = s.reglaDeRetiradas()
 	s.opc.Caducada = s.reglaDeCaducadas()
 	estados, err := despliegue.Aplicar(ctx, s.docker, s.opc, p)
+	s.muestras.procesos.Apuntar(medirsalud.ProcesoDespliegue, err, time.Now())
 	if err != nil {
 		slog.Error("deployment", "err", err)
 	}
@@ -522,8 +531,10 @@ func (s *sensor) actualizarPlan(ctx context.Context) {
 		// Nunca null: la consola lo rechazaría y no sabría nada del sensor.
 		estados = []despliegue.Estado{}
 	}
-	if err := s.consola.Informar(ctx, estados, s.motor, s.hechos()); err != nil {
-		slog.Warn("could not report the state", "err", err)
+	errInforme := s.consola.Informar(ctx, estados, s.motor, s.hechos())
+	s.muestras.procesos.Apuntar(medirsalud.ProcesoEstado, errInforme, time.Now())
+	if errInforme != nil {
+		slog.Warn("could not report the state", "err", errInforme)
 	}
 	s.muPlan.Lock()
 	s.plan = &p

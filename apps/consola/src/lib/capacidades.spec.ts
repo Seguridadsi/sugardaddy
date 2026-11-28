@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { avisosSensor, resumenMotor } from './capacidades';
 
 const motor = {
@@ -89,6 +91,23 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 		expect(a.texto).toMatch(/Update Docker/);
 	});
 
+	it('un motor sin seccomp es un error que dice por qué no se pone ninguna trampa', () => {
+		const [a] = avisosSensor({
+			motor,
+			hechos: {
+				'motor.aislamiento': { valor: 'runc-perfiles', motivo: 'aislamiento.sin-seccomp' }
+			}
+		});
+		expect(a).toMatchObject({ codigo: 'aislamiento.sin-seccomp', gravedad: 'error' });
+		expect(a.texto).toMatch(/name=seccomp/);
+		expect(
+			avisosSensor({
+				motor,
+				hechos: { 'motor.aislamiento': { valor: 'runc-perfiles', motivo: 'aislamiento.sin-runsc' } }
+			})
+		).toEqual([]);
+	});
+
 	it('con clone3 disponible no hay aviso', () => {
 		expect(
 			avisosSensor({
@@ -113,6 +132,26 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 		});
 		expect(b).toMatchObject({ codigo: 'disco.algo-nuevo', gravedad: 'aviso' });
 		expect(b.texto).toMatch(/helper that mounts the honeypot disks failed/);
+	});
+
+	it('cada código de disco del sensor tiene su texto (sensor/internal/discos)', () => {
+		const go = readFileSync(
+			fileURLToPath(new URL('../../../../sensor/internal/discos/discos.go', import.meta.url)),
+			'utf8'
+		);
+		const codigos = [...go.matchAll(/Codigo\w+\s*=\s*"(disco\.[a-z-]+)"/g)]
+			.map((m) => m[1])
+			.filter((c) => c !== 'disco.fijo');
+		expect(codigos).toContain('disco.sin-espacio');
+		const generico = avisosSensor({
+			motor,
+			hechos: { 'disco.trampas': { valor: false, motivo: 'disco.error' } }
+		})[0].texto;
+		expect(generico).toMatch(/sensor log/);
+		for (const c of codigos.filter((c) => c !== 'disco.error')) {
+			const [a] = avisosSensor({ motor, hechos: { 'disco.trampas': { valor: false, motivo: c } } });
+			expect(a.texto, c).not.toBe(generico);
+		}
 	});
 
 	it('con disco por trampa no hay aviso', () => {

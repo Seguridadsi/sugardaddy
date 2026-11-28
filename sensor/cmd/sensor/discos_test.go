@@ -16,7 +16,7 @@ func TestElHechoDeLosDiscos(t *testing.T) {
 	if _, ya := s.hechos()["disco.trampas"]; ya {
 		t.Fatal("sin gestor de discos, nada")
 	}
-	s.opc.Discos = &discos.Gestor{Datos: t.TempDir(), Imagen: "r/actualizador@sha256:1", Propagacion: func() bool { return false }}
+	s.opc.Discos = &discos.Gestor{Datos: t.TempDir(), Imagen: "r/actualizador@sha256:3100000000000000000000000000000000000000000000000000000000000000", Propagacion: func() bool { return false }}
 	if _, ya := s.hechos()["disco.trampas"]; ya {
 		t.Fatal("sin saberlo aún, nada")
 	}

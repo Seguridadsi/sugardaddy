@@ -123,8 +123,9 @@ steals a signing key.
     both are published in this repository (`transparencia/`), and a node refuses a version that is
     not in the log and warns when the timestamp expires or the latest version does not reach it.
 - **Partial:**
-  - The timestamp is issued with every version and refreshed by hand between versions; refreshing
-    it automatically is not in place yet.
+  - The timestamp is issued with every version and refreshed automatically between versions, but
+    from a single machine of ours, not from a hosted service: if that machine is off for days, the
+    timestamp expires and nodes warn.
 - **Accepted:** builds are not bit-for-bit reproducible (see Risk-05).
 - **Accepted:** there is no offline root above the working keys (see Risk-07).
 

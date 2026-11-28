@@ -254,7 +254,7 @@ from twisted.logger import Logger
 
 import cowrie.core.output
 from cowrie.core.config import CowrieConfig
-from cowrie.core.sugardaddy import RegistroDiario, podar_descargas
+from cowrie.core.sugardaddy import RegistroDiario, podar_descargas, renovar_descarga
 """,
 )
 cambiar(
@@ -332,6 +332,8 @@ cambiar(
             return
         # Una línea de una vez, si cabe en el tope; si no, cuenta para el resumen.
         self.outfile.apuntar(linea, event)
+        # Una descarga repetida no deja que la poda borre la copia que el sensor busca.
+        renovar_descarga(self.descargas, event)
 """,
 )
 # Su prueba mira las tripas del fichero rotativo de Twisted, que jsonlog ya no
@@ -490,13 +492,13 @@ cambiar(
             if self.lineBuffer:
                 self.historyLines.append(b"".join(self.lineBuffer))
 """,
-    """    def _sd_tecla(self, borrado: bool = False) -> None:
+    """    def _sd_tecla(self, borrado: bool = False, retorno: bool = False) -> None:
         # Sugardaddy: el ritmo de tecleo de la sesión (sugardaddy.anotar_tecla).
         # Nunca revienta la sesión.
         try:
             from cowrie.core.sugardaddy import anotar_tecla
 
-            anotar_tecla(self.events.identity.get("session"), borrado)
+            anotar_tecla(self.events.identity.get("session"), borrado, retorno=retorno)
         except Exception:  # noqa: BLE001
             pass
 
@@ -505,7 +507,7 @@ cambiar(
         recvline.HistoricRecvLine.handle_BACKSPACE(self)
 
     def handle_RETURN(self) -> None:
-        self._sd_tecla()
+        self._sd_tecla(retorno=True)
         if len(self.cmdstack) == 1:
             if self.lineBuffer:
                 self.historyLines.append(b"".join(self.lineBuffer))

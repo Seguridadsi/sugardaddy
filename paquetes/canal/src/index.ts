@@ -265,6 +265,14 @@ export type EstadoDeseado = {
 	/* sha256 de la lista firmada de nodos de salida de Tor; el nodo la pide aparte cuando cambia. */
 	tor?: string | null;
 	/*
+	 * Las listas de ThreatDefence que reparte el panel (listas-agentes.ts): la huella del texto
+	 * firmado y cuándo se cargó. El nodo las pide aparte cuando cambia la huella, no antes de
+	 * `emitida` más un retardo que sale de su id (para que miles de nodos no bajen a la vez).
+	 * Nulo: el panel no reparte ninguna y el nodo se queda con la que tiene. Opcional: los nodos
+	 * anteriores lo ignoran.
+	 */
+	listasAgentes?: { huella: string; emitida: string } | null;
+	/*
 	 * Hay balizas de este cliente esperando en la bandeja de salida del panel:
 	 * eventos de honeycosas externas que volvieron por el relé público
 	 * (docs/diseno/rele-balizas.md). El nodo, si lo ve, las recoge por
@@ -1108,3 +1116,4 @@ export * from './rele-minimo.ts';
 export * from './sello-rele.ts';
 export * from './clon-web.ts';
 export * from './disco-latido.ts';
+export * from './listas-agentes.ts';

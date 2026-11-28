@@ -9,7 +9,11 @@
  * Sale como SVG, que la página pinta como imagen data: (la CSP lo admite y no
  * hace falta {@html}). El QR lleva el secreto: se genera en el servidor y no
  * sale a ningún servicio de fuera.
+ *
+ * También da el cebo de H49 (codigo-qr-cebo): la URL de su baliza como QR para
+ * imprimir, en SVG con tamaño físico o en PNG (qrSvgImprimible, qrPng).
  */
+import { deflateSync } from 'node:zlib';
 
 /* Corrección M, índice = versión (el 0 no se usa). */
 const ECC_POR_BLOQUE = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
@@ -293,3 +297,71 @@ export function qrSvg(texto: string): string {
 /* Como imagen data:, para un <img>. */
 export const qrDataUri = (texto: string) =>
 	`data:image/svg+xml;base64,${Buffer.from(qrSvg(texto)).toString('base64')}`;
+
+/*
+ * El QR para imprimir o pegar en un documento (H49): el mismo SVG con un tamaño
+ * físico, para que al imprimirlo no salga a toda la página ni del tamaño de un
+ * sello. 40 mm se leen bien con el móvil a un palmo.
+ */
+export function qrSvgImprimible(texto: string, mm = 40): string {
+	return qrSvg(texto).replace('<svg ', `<svg width="${mm}mm" height="${mm}mm" `);
+}
+
+/* CRC-32 (el de PNG), con su tabla. */
+const TABLA_CRC = (() => {
+	const t = new Uint32Array(256);
+	for (let n = 0; n < 256; n++) {
+		let c = n;
+		for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+		t[n] = c >>> 0;
+	}
+	return t;
+})();
+
+export function crc32(b: Uint8Array): number {
+	let c = 0xffffffff;
+	for (const x of b) c = TABLA_CRC[(c ^ x) & 0xff] ^ (c >>> 8);
+	return (c ^ 0xffffffff) >>> 0;
+}
+
+function trozoPng(tipo: string, datos: Uint8Array): Buffer {
+	const cab = Buffer.alloc(8);
+	cab.writeUInt32BE(datos.length, 0);
+	cab.write(tipo, 4, 'ascii');
+	const cola = Buffer.alloc(4);
+	cola.writeUInt32BE(crc32(Buffer.concat([cab.subarray(4), datos])), 0);
+	return Buffer.concat([cab, datos, cola]);
+}
+
+/*
+ * El QR como PNG en escala de grises de 1 bit, con su margen de cuatro módulos y
+ * `escala` píxeles por módulo: lo que acepta cualquier procesador de textos, una
+ * impresora de etiquetas o una presentación. Sin dependencias: la compresión es la
+ * de node:zlib y el formato, el de la especificación PNG (firma, IHDR, IDAT, IEND).
+ */
+export function qrPng(texto: string, escala = 10): Uint8Array {
+	const m = matrizQr(texto);
+	const lado = (m.length + 8) * escala;
+	const porFila = Math.ceil(lado / 8);
+	const crudo = Buffer.alloc((porFila + 1) * lado);
+	for (let y = 0; y < lado; y++) {
+		const fila = m[Math.floor(y / escala) - 4];
+		/* Cada fila empieza con su filtro (0, ninguno); el bit a 1 es blanco. */
+		const base = y * (porFila + 1) + 1;
+		for (let x = 0; x < lado; x++)
+			if (fila?.[Math.floor(x / escala) - 4] !== true) crudo[base + (x >> 3)] |= 0x80 >> (x & 7);
+	}
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(lado, 0);
+	ihdr.writeUInt32BE(lado, 4);
+	ihdr[8] = 1; // 1 bit por píxel
+	ihdr[9] = 0; // escala de grises
+	return new Uint8Array(
+		Buffer.concat([
+			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+			trozoPng('IHDR', ihdr),
+			trozoPng('IDAT', deflateSync(crudo, { level: 9 })),
+			trozoPng('IEND', new Uint8Array(0))
+		])
+	);
+}

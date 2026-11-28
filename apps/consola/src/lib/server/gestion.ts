@@ -6,13 +6,14 @@
 import { revocarCertificados } from './ca-sensores';
 import { porDireccion } from '$lib/red';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { EJECUTORES } from '@sugardaddy/contrato';
 import { avisosSensor, resumenMotor } from '$lib/capacidades';
 import type { Entorno } from '$lib/entorno';
 import { trasHecho, trasParar, trasQuitado, trasRetirar } from './colocacion';
 import { marcarColocada, marcarRetirada, marcarRetirando } from './colocaciones';
 import { db, schema as s } from './db';
+import { cancelarRotacion } from './rotacion-manual';
 import { clavesCredencial } from './credenciales';
 import { enmascararLinea } from './credenciales-protegidas';
 import { insertarDestino, type Tx } from './destinos';
@@ -468,12 +469,16 @@ export async function cambiarTrampa(
 	});
 }
 
-/* Las que reciben su señal de esta (senal_trampa), por nombre: lo sembrado que apunta a ella. */
+/*
+ * Las que reciben su señal de esta (senal_trampa), por nombre: lo sembrado que
+ * apunta a ella. Las que ya se están retirando no cuentan: quien las retira ya
+ * sabe que se van (reapuntar.ts las deja así al llevarlas a otra trampa).
+ */
 async function dependientesDeTrampa(tx: Tx, id: string) {
 	const filas = await tx
 		.select({ nombre: s.trampas.nombre })
 		.from(s.trampas)
-		.where(eq(s.trampas.senalTrampa, id))
+		.where(and(eq(s.trampas.senalTrampa, id), ne(s.trampas.colocacion, 'retirando')))
 		.orderBy(asc(s.trampas.nombre));
 	return filas.map((x) => x.nombre);
 }
@@ -523,6 +528,11 @@ export async function retirarTrampa(
 		if (!f) return 'no-existe';
 		const dependientes = await dependientesDeTrampa(tx, id);
 		if (dependientes.length) return { dependientes };
+		/*
+		 * Una rotación a mano a medias se cancela: lo que se retira es lo puesto, con sus pasos
+		 * de retirar (rotacion-manual.ts). El token nuevo deja de existir.
+		 */
+		await cancelarRotacion(tx, quien, id);
 		/*
 		 * La de un conector (graph@1): queda «retirando» y la quita la consola por la conexión
 		 * del tenant (conector-ficheros.ts, enseguida y, si falla, cada pocos minutos); al

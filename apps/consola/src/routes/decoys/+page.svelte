@@ -148,6 +148,24 @@
 {/if}
 {#if form?.error}
 	<p class="error" role="alert">{form.error}</p>
+	<!-- Lo que apunta a la que se quería retirar: llevarlo a otra y retirarla de una vez. -->
+	{#if form && 'mover' in form && form.mover?.opciones.length}
+		<form method="POST" action="?/moverYRetirar" use:enhance class="mover">
+			<input type="hidden" name="id" value={form.mover.id} />
+			<label for="mover-a">Point them to another honeypot and remove this one:</label>
+			<select id="mover-a" name="objetivo" required>
+				<option value="" selected disabled>Choose a honeypot</option>
+				{#each form.mover.opciones as o (o.id)}
+					<option value={o.id}
+						>{o.nombre}{o.destino ? ` · on ${o.destino}` : ''}{o.externa
+							? ' · faces the internet'
+							: ''}</option
+					>
+				{/each}
+			</select>
+			<button class="boton peligro">Move and remove</button>
+		</form>
+	{/if}
 {/if}
 
 {#if data.creado}
@@ -457,7 +475,12 @@
 {#if pestana === 'placements' && data.colocaciones}
 	<!-- El inventario de colocaciones (D7): dónde está cada copia de cada cebo, y lo que hubo. -->
 	<section class="panel">
-		<h2>Placements</h2>
+		<div class="cabeza-colocaciones">
+			<h2>Placements</h2>
+			{#if data.colocaciones.length}
+				<a class="csv" href="/decoys/placements/csv" data-sveltekit-reload>Export CSV</a>
+			{/if}
+		</div>
 		<p class="ayuda">
 			Every copy of a decoy placed somewhere: its exact location, the template version it was minted
 			with, when it was placed, when it expires, its rotation and how it was removed. Removed
@@ -557,6 +580,13 @@
 		margin-top: 10px;
 	}
 
+	.mover {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		align-items: center;
+		margin: 0 0 1rem;
+	}
 	.a-retirar {
 		margin: 8px 0 0;
 		padding-left: 18px;
@@ -829,5 +859,28 @@
 		text-align: center;
 		color: var(--ink-3);
 		padding: 18px 16px;
+	}
+
+	.cabeza-colocaciones {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px;
+	}
+
+	.csv {
+		border: 1px solid var(--line);
+		border-radius: var(--r-sm);
+		padding: 6px 13px;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--ink-2);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.csv:hover {
+		background: var(--surface-2);
+		color: var(--ink);
 	}
 </style>

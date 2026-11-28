@@ -267,8 +267,9 @@ SSH decoy and viewing events in your console's web UI.
 **With your free registration:** additionally, SMB, RDP, Redis, web login, DNS/NTP, printer,
 SSH tarpit and web tarpit, plus automatic updates. These are closed-source decoys:
 they are not in the repository and don't start without a signed license. You enable them
-under **Settings → Free registration**: you enter your email, then type in the code you
-receive by email and accept the terms. The license lasts a year and the node renews it itself.
+under **Settings → Free registration**: accept the terms and click **Activate free honeypots**.
+No email is needed; you can add one there later if you want version notices. The license lasts a
+year and the node renews it itself.
 If it stops renewing, those decoys stop and the console tells you how to fix it; the SSH
 decoy and the rest of the node carry on as before.
 

@@ -31,6 +31,8 @@ export const POST = async ({ request }) => {
 	const b = await request.json().catch(() => null);
 	if (typeof b?.version !== 'string' || !['aplicando', 'aplicada', 'fallida'].includes(b?.estado))
 		error(400, 'Expected { version, estado, detalle }');
+	/* Solo una versión con su forma: la ficha del sensor no muestra lo que se le ocurra (auditoría 2026-11-24). */
+	if (!/^\d{1,4}\.\d{1,4}\.\d{1,6}$/.test(b.version)) error(400, 'Expected a version like 1.2.3');
 	if (b.tipo === 'configuracion') {
 		await resultadoConfiguracionRemota(sensor.id, b.version, b.estado, String(b.detalle ?? ''));
 		return json({ ok: true });

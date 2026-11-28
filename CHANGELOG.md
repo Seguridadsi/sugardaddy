@@ -7,7 +7,15 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
-## 0.33.6 — 2026-11-24
+## 0.33.7 — 2026-11-28
+
+- The registration honeypots activate with one click in **Settings → Free registration**: no email needed. An email is now optional, only to receive version notices, and attaches to the same registration.
+- Automatic updates no longer require an email.
+- New **Compliance** page: which ENS, NIS2, ISO 27001, DORA and MITRE D3FEND measures your running honeypots help with, and what you must do yourself. The auditor report (PDF and CSV) comes with Sugardaddy Cloud.
+- The SMB and RDP honeypots no longer keep the NetNTLM hash of person accounts: only who authenticated, from where and when. Hashes of computer accounts are still kept.
+- Security fixes from the latest code review, warnings when a honeypot's disk is nearly full, and SBOM improvements.
+
+## 0.33.6 — 2026-11-26
 
 Fixes how large figures are written ("3.2MB", not "3.2mB").
 

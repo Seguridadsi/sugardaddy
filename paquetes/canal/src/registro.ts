@@ -7,8 +7,9 @@
  * si lo comprometen, solo se puede regalar lo que ya es gratis con un correo.
  *
  * El código de activación que recibe la persona es autónomo: lleva la licencia,
- * el token con que el nodo la renovará y el correo que se confirmó. Un nodo sin
- * salida a internet también puede activarse pegándolo.
+ * el token con que el nodo la renovará y el correo que se confirmó, o null en un
+ * registro sin correo (desde el 2026-11-26). Un nodo sin salida a internet también
+ * puede activarse pegándolo.
  */
 import { verificarLicencia, type Licencia, type LicenciaFirmada } from './licencia.ts';
 import type { Confianza } from './confianza.ts';
@@ -26,7 +27,12 @@ export const PREFIJO_CODIGO = 'SDR1.';
 export const TAM_MAX_CODIGO = 16_384;
 export const TAM_TOKEN = 43; /* 32 bytes en base64url */
 
-export type CodigoActivacion = { licencia: LicenciaFirmada; token: string; correo: string };
+export type CodigoActivacion = {
+	licencia: LicenciaFirmada;
+	token: string;
+	/* null: registro sin correo. */
+	correo: string | null;
+};
 
 export function codificarCodigo(c: CodigoActivacion): string {
 	return PREFIJO_CODIGO + Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
@@ -48,8 +54,7 @@ export function decodificarCodigo(texto: string): CodigoActivacion | null {
 		typeof x !== 'object' ||
 		typeof x.token !== 'string' ||
 		x.token.length !== TAM_TOKEN ||
-		typeof x.correo !== 'string' ||
-		x.correo.length > 254 ||
+		(x.correo !== null && (typeof x.correo !== 'string' || x.correo.length > 254)) ||
 		!x.licencia ||
 		typeof x.licencia !== 'object'
 	)
@@ -75,3 +80,23 @@ export function licenciaDeRegistro(
 	if (fuera) return { ok: false, motivo: `a registration license cannot include "${fuera}"` };
 	return { ok: true, licencia: v.licencia };
 }
+
+/*
+ * La versión de los textos legales del registro gratuito: las condiciones
+ * (/registration-terms), la política de privacidad (/privacy) y la primera capa
+ * del art. 13 que enseñan /register/confirm y la consola (Settings → Free
+ * registration). El panel la guarda con cada aceptación (leads.condiciones_version
+ * y consentimiento_version) para poder probar a qué texto se dijo que sí (art. 7.1
+ * RGPD); la consola la manda al canjear el código. Está aquí, y no en el panel,
+ * para que las dos lean la misma. Si cambia lo que dicen esos textos, se sube.
+ */
+export const VERSION_TEXTOS_REGISTRO = '2026-11-27';
+
+/*
+ * Cuánto se guarda un registro (docs/negocio/legal/privacidad.md, «Registro
+ * gratuito de Community»): lo borra el panel (purgarRegistros) y lo cuentan sus
+ * textos y los de la consola. Los decidió Kino el 2026-11-25.
+ */
+export const MESES_REGISTRO = 12;
+export const AÑOS_PRUEBA_CONSENTIMIENTO = 3;
+export const DIAS_IP_REGISTRO = 90;

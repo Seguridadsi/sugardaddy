@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import EstadoTrampa from '$lib/components/EstadoTrampa.svelte';
 	import FormularioDestino from '$lib/components/FormularioDestino.svelte';
+	import ResultadoPrueba from '$lib/components/ResultadoPrueba.svelte';
 	import { nombreFuente, nombreTipoDestino } from '$lib/destinos';
 	import { enFrase, haceCuanto } from '$lib/formato';
 	import { puede } from '$lib/permisos';
@@ -22,6 +23,8 @@
 		...(data.destino.sensor ? [{ id: 'firewall', texto: 'Firewall' }] : []),
 		/* La conexión de Microsoft 365 de un tenant (D3): solo si esta edición la tiene. */
 		...(data.m365 ? [{ id: 'm365', texto: 'Microsoft 365' }] : []),
+		/* La de Intune (intune@1): otra aplicación de Entra, en su propia pestaña. */
+		...(data.intune ? [{ id: 'intune', texto: 'Intune' }] : []),
 		{ id: 'settings', texto: 'Settings' },
 		...(data.alcance ? [{ id: 'alerts', texto: 'Alerts' }] : [])
 	]);
@@ -284,6 +287,147 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 	</div>
 {/if}
 
+{#if data.intune}
+	{@const c = data.intune.conexion}
+	<!-- Trampas en los equipos Windows por Intune (intune@1, docs/diseno/intune.md). -->
+	<div class="cortafuegos" hidden={pestana !== 'intune'}>
+		<section class="panel bloque">
+			<h2>Intune connection</h2>
+			<p class="ayuda">
+				With it, Sugardaddy places decoys on the Windows devices that Intune manages: it sends the
+				honeypot's PowerShell steps as a Windows platform script assigned to an Entra group. Each
+				device adds its name to the beacon address, so an alert says which device it came from. It
+				uses its own Entra application, separate from the Microsoft 365 one, with only
+				<span class="mono">DeviceManagementScripts.ReadWrite.All</span> and
+				<span class="mono">Group.Read.All</span>.
+			</p>
+			{#if c}
+				<p class="ayuda">
+					Application <span class="mono">{c.aplicacion}</span> in tenant
+					<span class="mono">{c.tenant}</span>.
+					{#if c.estado === 'activa'}<b class="ok-texto">Working</b
+						>{:else if c.estado === 'fallo'}<b class="mal-texto">Not working</b>{:else}<b
+							>Not tested</b
+						>{/if}{#if c.comprobada}, tested {haceCuanto(c.comprobada)}{/if}. Cleanup period:
+					{c.limpiezaDias}
+					{c.limpiezaDias === 1 ? 'day' : 'days'}.
+				</p>
+				{#if c.error}<p class="errores" role="alert">{c.error}</p>{/if}
+			{:else}
+				<p class="ayuda">Not set up yet.</p>
+			{/if}
+			{#if form?.accion === 'intune' && 'error' in form && form.error}
+				<p class="errores" role="alert">{form.error}</p>
+			{:else if form?.accion === 'intune' && 'mensaje' in form}
+				<p class="hecho" role="status">{form.mensaje}</p>
+			{/if}
+			{#if form?.accion === 'intune' && 'avisos' in form && form.avisos?.length}
+				<ul class="errores" role="alert">
+					{#each form.avisos as a (a)}<li>{a}</li>{/each}
+				</ul>
+			{/if}
+			{#if admin}
+				<form method="POST" action="?/intune&tab=intune" use:enhance>
+					<label for="intune-tenant">Tenant ID</label>
+					<input
+						id="intune-tenant"
+						name="tenant"
+						class="mono"
+						autocomplete="off"
+						required
+						value={c?.tenant ?? ''}
+					/>
+					<label for="intune-app">Application (client) ID</label>
+					<input
+						id="intune-app"
+						name="aplicacion"
+						class="mono"
+						autocomplete="off"
+						required
+						value={c?.aplicacion ?? ''}
+					/>
+					<label for="intune-secreto">Client secret</label>
+					<input
+						id="intune-secreto"
+						name="secreto"
+						type="password"
+						class="mono"
+						autocomplete="off"
+						placeholder={c?.conSecreto ? 'Saved: leave empty to keep it' : 'The secret value'}
+					/>
+					<label for="intune-limpieza">Cleanup period (days)</label>
+					<input
+						id="intune-limpieza"
+						name="limpieza"
+						type="number"
+						min="1"
+						max="90"
+						value={c?.limpiezaDias ?? 7}
+					/>
+					<p class="ayuda">
+						When you remove a honeypot, Intune runs the cleanup script on the devices for this many
+						days; then Sugardaddy deletes the script. Devices that stay off longer keep the file.
+					</p>
+					<button class="boton principal">Save and test</button>
+				</form>
+				{#if c}
+					<form method="POST" action="?/intuneProbar&tab=intune" use:enhance>
+						<label for="intune-grupo">Test that a group exists (optional)</label>
+						<input
+							id="intune-grupo"
+							name="grupo"
+							autocomplete="off"
+							placeholder="Developer workstations, or its object ID"
+						/>
+						<button class="boton">Test</button>
+					</form>
+					<form method="POST" action="?/intune&tab=intune" use:enhance>
+						<input type="hidden" name="quitar" value="si" />
+						<button class="boton peligro">Remove the connection</button>
+					</form>
+				{/if}
+			{/if}
+		</section>
+
+		<section class="panel bloque">
+			<h2>How to set it up</h2>
+			<ol class="guia">
+				<li>
+					In the Entra admin center, go to <b>App registrations → New registration</b>. Name it, for
+					example, "Sugardaddy device decoys"; single tenant; no redirect URI. Do not reuse the
+					Microsoft 365 application: whoever holds this secret can run scripts on the devices of the
+					groups it is assigned to.
+				</li>
+				<li>
+					In <b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>,
+					add only <span class="mono">DeviceManagementScripts.ReadWrite.All</span> and
+					<span class="mono">Group.Read.All</span>, and click <b>Grant admin consent</b>.
+				</li>
+				<li>
+					In <b>Certificates &amp; secrets → New client secret</b>, create a secret and copy its
+					value (shown once). Paste the tenant ID, the application ID and the secret above.
+				</li>
+				<li>
+					Create, or choose, an Entra group with the Windows devices (or the users) that should get
+					the decoy, for example the developers' workstations. Test it above.
+				</li>
+				<li>
+					Deploy a honeypot that offers "Intune (managed Windows devices)" on this target, with the
+					group's name or object ID. The script appears in Intune under
+					<b>Devices → Scripts and remediations → Platform scripts</b>; do not edit or delete it.
+					Sugardaddy never overwrites a file on the devices, and its cleanup deletes only the files
+					that point to the honeypot.
+				</li>
+			</ol>
+			<p class="ayuda">
+				Intune runs a platform script once per device (in the user's context, when a user signs in),
+				usually within a few hours, and again whenever its content changes. The devices need the
+				Intune management extension, which Intune installs with the first script.
+			</p>
+		</section>
+	</div>
+{/if}
+
 {#if d.sensor}
 	<div class="cortafuegos" hidden={pestana !== 'firewall'}>
 		<section class="panel bloque" id="firewall">
@@ -366,7 +510,14 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 						"Sugardaddy NSG rules" (read the group and edit its rules) on that group, and prints
 						what goes here.
 					</p>
-					<form method="POST" action="?/credencialNube&tab=firewall" use:enhance>
+					<form
+						method="POST"
+						action="?/credencialNube&tab=firewall"
+						use:enhance={({ action }) =>
+							async ({ update }) =>
+								/* Una prueba no guarda nada: lo escrito se queda. */
+								update({ reset: !action.search.includes('credencialNubeProbar') })}
+					>
 						<label for="nube-tenant">Tenant ID</label>
 						<input
 							id="nube-tenant"
@@ -399,10 +550,24 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 							If you change the tenant or the application, enter the secret again. The secret is
 							encrypted with this node's key and never shown again.
 						</p>
+						{#if form?.accion === 'credencialNube' && 'prueba' in form && form.prueba}
+							<ResultadoPrueba
+								prueba={form.prueba}
+								deMas="The application can do more than opening honeypot ports needs."
+							/>
+						{/if}
 						<button class="boton enviar">Save</button>
+						<button class="boton" formaction="?/credencialNubeProbar&tab=firewall"
+							>Test connection</button
+						>
 						{#if nube.credencial}
 							<button class="boton" name="quitar" value="si">Remove</button>
 						{/if}
+						<p class="ayuda">
+							The test uses what is written above without saving it: it gets a token from Azure and
+							reads the rules of the security groups set on your sensors. Nothing is opened or
+							changed.
+						</p>
 					</form>
 				{/if}
 

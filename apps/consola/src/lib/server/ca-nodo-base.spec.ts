@@ -109,6 +109,52 @@ describe.skipIf(!process.env.DATABASE_URL || !hayOpenssl)('CA propia del nodo', 
 		expect(await ca.aprobarCambio(QUIEN, ca.huellaDe(abierta)!)).toMatchObject({ ok: false });
 	});
 
+	it('los nameConstraints tienen que cubrir la dirección de la consola (como ca.Cubre)', async () => {
+		/* Como la hace canodo.restricciones: un nombre, sin ninguna IP; o una IP, sin nombres. */
+		const deNombre = nueva;
+		const conIps = raiz(
+			'Por nombre',
+			'critical,permitted;DNS:consola.aldanza.local,excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/::'
+		);
+		const deIp = raiz(
+			'Por IP',
+			'critical,permitted;IP:10.70.0.10/255.255.255.255,permitted;DNS:invalid'
+		);
+		const deIp6 = raiz(
+			'Por IPv6',
+			'critical,permitted;IP:fd00::10/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+		);
+		const soloSub = raiz('Solo subdominios', 'critical,permitted;DNS:.aldanza.local');
+		const excluida = raiz('Excluida', 'critical,excluded;DNS:otra.aldanza.local');
+		expect(ca.cubreDireccion(deNombre, 'consola.aldanza.local')).toBe(true);
+		expect(ca.cubreDireccion(deNombre, 'CONSOLA.aldanza.local.')).toBe(true);
+		expect(ca.cubreDireccion(deNombre, 'sub.consola.aldanza.local')).toBe(true);
+		expect(ca.cubreDireccion(deNombre, 'otra.aldanza.local')).toBe(false);
+		expect(ca.cubreDireccion(deNombre, 'xconsola.aldanza.local')).toBe(false);
+		expect(ca.cubreDireccion(conIps, 'consola.aldanza.local')).toBe(true);
+		expect(ca.cubreDireccion(conIps, '10.0.0.5')).toBe(false);
+		expect(ca.cubreDireccion(conIps, 'fd00::1')).toBe(false);
+		expect(ca.cubreDireccion(deIp, '10.70.0.10')).toBe(true);
+		expect(ca.cubreDireccion(deIp, '::ffff:10.70.0.10')).toBe(true);
+		expect(ca.cubreDireccion(deIp, '10.70.0.11')).toBe(false);
+		expect(ca.cubreDireccion(deIp, 'gestion.aldanza.local')).toBe(false);
+		expect(ca.cubreDireccion(deIp6, 'fd00:0:0::10')).toBe(true);
+		expect(ca.cubreDireccion(deIp6, 'fd00::11')).toBe(false);
+		expect(ca.cubreDireccion(soloSub, 'consola.aldanza.local')).toBe(true);
+		expect(ca.cubreDireccion(soloSub, 'aldanza.local')).toBe(false);
+		expect(ca.cubreDireccion(excluida, 'consola.aldanza.local')).toBe(true);
+		expect(ca.cubreDireccion(excluida, 'otra.aldanza.local')).toBe(false);
+		/* Sin restricciones, sin dirección o con una que no es nombre ni IP: no. */
+		expect(ca.cubreDireccion(vieja, 'consola.aldanza.local')).toBe(false);
+		expect(ca.cubreDireccion(deNombre, null)).toBe(false);
+		expect(ca.cubreDireccion(deNombre, 'consola_aldanza')).toBe(false);
+		/* Y una raíz para otra dirección no se ofrece. */
+		expect(await informe({ direccion: 'otra.aldanza.local' })).toBe(true);
+		expect((await ca.leerCaNodo())!.error).toMatch(/does not cover the console address/);
+		expect(await ca.avisoCa(true)).toBeNull();
+		expect(await ca.aprobarCambio(QUIEN, huellaNueva, true)).toMatchObject({ ok: false });
+	});
+
 	it('guarda la raíz preparada y la anterior, y no acepta lo que no es una CA', async () => {
 		expect(await informe()).toBe(true);
 		const e = (await ca.leerCaNodo())!;

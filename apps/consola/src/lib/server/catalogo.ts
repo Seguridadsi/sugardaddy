@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { EJECUTORES_CONECTOR } from './ejecutores-conector';
 import { eq } from 'drizzle-orm';
 import { join } from 'node:path';
@@ -48,7 +48,7 @@ function cargar<T>(familia: string, fichero: string, leer: (yaml: string) => Res
  * a un módulo que no está, o a un parámetro que ese no tiene, no entra, igual
  * que una inválida.
  */
-export function honeycosas(): Honeycosa[] {
+function leerNuestras(): Honeycosa[] {
 	/*
 	 * Las familias nuevas son optativas en un catálogo de prueba: sin la
 	 * carpeta no hay nada de esa familia. ficheros son los documentos cebo
@@ -78,6 +78,48 @@ export function honeycosas(): Honeycosa[] {
 	 * Las del partner de este nodo (docs/diseno/trampas-de-partner.md), ya comprobadas
 	 * contra su firma. Las nuestras mandan: una suya con un id nuestro no entra.
 	 */
+	return validas;
+}
+
+/*
+ * Leer y validar los ~130 manifiestos cuesta: en KEBAPS (0.33.6) se comía el 60 % de
+ * la CPU de la consola, porque se hacía en cada entrega de eventos y en cada plan
+ * de sensor. Se guarda lo leído y solo se vuelve a leer si cambia la carpeta o algún
+ * manifiesto (su lista y su fecha de modificación), así que una prueba que apunta
+ * SUGARDADDY_MODULOS a otro catálogo, o que reescribe uno, lo ve igual que antes.
+ * Cada llamada recibe su propia copia: quien la cambie no toca la guardada.
+ */
+let guardadas: { huella: string; validas: Honeycosa[] } | null = null;
+
+function huellaCatalogo(): string {
+	const partes = [raiz()];
+	for (const familia of ['trampas', 'ficheros', 'nube']) {
+		const dir = join(raiz(), familia);
+		let ids: string[];
+		try {
+			ids = readdirSync(dir).sort();
+		} catch {
+			partes.push(`${familia}:-`);
+			continue;
+		}
+		for (const id of ids) {
+			let m = '-';
+			try {
+				const st = statSync(join(dir, id, 'trampa.yaml'));
+				m = `${st.mtimeMs}:${st.size}`;
+			} catch {
+				/* sin manifiesto: cargar lo descarta, y la huella lo apunta igual */
+			}
+			partes.push(`${familia}/${id}:${m}`);
+		}
+	}
+	return partes.join('\n');
+}
+
+export function honeycosas(): Honeycosa[] {
+	const huella = huellaCatalogo();
+	if (guardadas?.huella !== huella) guardadas = { huella, validas: leerNuestras() };
+	const validas = structuredClone(guardadas.validas);
 	const nuestras = new Set(validas.map((h) => h.id));
 	return [...validas, ...honeycosasDePartner().filter((h) => !nuestras.has(h.id))];
 }
@@ -104,7 +146,7 @@ export const nombresModulos = (catalogo: Iterable<Honeycosa>): Record<string, st
 
 /*
  * Los ejecutores que conoce esta consola (§6.1): las vías que pone desde el alta. Los de
- * conector (graph@1) solo en Cloud: la Community deja su lista vacía.
+ * conector (graph@1, intune@1) solo en Cloud: la Community deja su lista vacía.
  */
 export const EJECUTORES_CONSOLA: IdEjecutor[] = [
 	'contenedor@1',
@@ -266,13 +308,15 @@ export async function catalogoConSuscripcion() {
  */
 export function porQueNo(m: { id: string; incluida: boolean; licencia: Cobertura }) {
 	if (m.licencia === 'registro.caducado') return 'Your registration has expired';
-	if (m.licencia === 'registro.sin') return 'Free with your registration';
+	if (m.licencia === 'registro.sin') return 'Free with one click';
 	if (!m.incluida) {
 		if (!esCommunity()) return 'Not included in your subscription';
-		if (esDeRegistro(m.id)) return 'Free with your registration';
+		if (esDeRegistro(m.id)) return 'Free with one click';
 		return esDePago(m.id) ? 'Included in Sugardaddy Cloud' : 'Not included in your subscription';
 	}
 	if (m.licencia === 'licencia.revocada') return 'Your Cloud license has been revoked';
+	if (m.licencia === 'licencia.sin-registro')
+		return 'Your Cloud license is not in the transparency log';
 	if (m.licencia === 'licencia.caducada') return 'Your Cloud license has expired';
 	if (m.licencia === 'licencia.sin') return 'Not in your Cloud license';
 	return null;

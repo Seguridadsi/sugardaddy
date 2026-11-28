@@ -222,11 +222,14 @@ describe.skipIf(!hayBase)('destinos con la consola de hoy', () => {
 		});
 
 		it('retirada la manual, la otra ya se puede retirar', async () => {
-			/* La manual se retira con sus pasos: queda retirando hasta que se dice que ya no está. */
+			/*
+			 * La manual se retira con sus pasos: queda retirando hasta que se dice que ya no
+			 * está. Retirando ya no sostiene a su objetivo (reapuntar.ts): quien la retira
+			 * sabe que se va.
+			 */
 			expect(await retirarTrampa(QUIEN, MANUAL)).toBe('retirando');
-			expect(await retirarTrampa(QUIEN, OBJETIVO)).toEqual({ dependientes: [`Trampa ${MANUAL}`] });
-			expect(await trampaQuitada(QUIEN, MANUAL)).toBe('retirada');
 			expect(await retirarTrampa(QUIEN, OBJETIVO)).toBe('retirada');
+			expect(await trampaQuitada(QUIEN, MANUAL)).toBe('retirada');
 			expect(await retirarTrampa(QUIEN, OBJETIVO)).toBe('no-existe');
 			const r = await db
 				.select()

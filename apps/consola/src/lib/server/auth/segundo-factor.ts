@@ -350,6 +350,14 @@ async function comprobarPasskey(
 			)
 		);
 	if (!llave?.clavePublica) return false;
+	/*
+	 * Aquí la passkey es el segundo factor, detrás de la contraseña: basta con
+	 * tenerla (presencia), como una llave de seguridad sin PIN. Exigir la
+	 * verificación de usuario dejaría fuera las llaves sin PIN ya dadas de alta. La
+	 * entrada de emergencia, donde es el único factor, sí la exige (emergencia.ts).
+	 * Un contador que no sube (llave clonada) lo rechaza la propia biblioteca:
+	 * lanza, y aquí sale `false` (auditoría 2026-11-24, AUTH-02).
+	 */
 	const v = await verifyAuthenticationResponse({
 		response: respuesta,
 		expectedChallenge: reto,

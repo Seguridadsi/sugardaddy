@@ -72,6 +72,7 @@
 		'perfil-bancario': 'general',
 		soporte: 'recovery',
 		'free-registration': 'general',
+		'version-notices': 'general',
 		actualizaciones: 'updates',
 		'politica-actualizacion': 'updates',
 		acceso: 'access',
@@ -82,6 +83,7 @@
 		'segundo-factor': 'access',
 		'recuperacion-panel': 'recovery',
 		central: 'central',
+		'clave-balizas': 'central',
 		latido: 'central'
 	};
 	let porAncla = $state<Grupo | null>(null);
@@ -245,123 +247,210 @@
 		<h2>Free registration</h2>
 		{#if !reg.verificable}
 			<p class="ayuda">
-				Registration is not available on this node: it lacks the key to verify activation codes. The
-				rest of Sugardaddy works normally.
+				The free honeypots cannot be activated on this node: it lacks the key to verify their
+				license. The rest of Sugardaddy works normally.
 			</p>
-		{:else if reg.estado === 'vigente' && reg.caduca}
-			<p>
-				Registered with <strong>{reg.correo}</strong>. You have the registration honeypots and
-				automatic updates. The license is valid until {fechaLarga(reg.caduca)} and renews itself.
-				{#if reg.funcionaHasta && reg.funcionaHasta !== reg.caduca}If it cannot renew, decoys
-					already deployed keep running until {fechaLarga(reg.funcionaHasta)}.{/if}
-			</p>
-			{#if reg.fallo}<p class="aviso">Last renewal: {reg.fallo}</p>{/if}
-			<form method="POST" action="?/autoActualizar" use:enhance class="fila-registro">
-				{#if data.autoActualizar.activo}
-					<span>
-						Automatic updates are enabled. When it checks for a new version, this console tells
-						SeguridadSI which version it is running, and nothing else.
-					</span>
-					<button class="boton" type="submit">Disable</button>
-				{:else}
-					<input type="hidden" name="activar" value="on" />
-					<span>Automatic updates are disabled.</span>
-					<button class="boton" type="submit">Enable</button>
-				{/if}
-			</form>
 		{:else}
-			{#if reg.estado === 'caducada' && reg.caduca}
-				<p class="aviso">
-					Your registration expired on {fechaLarga(reg.caduca)}.
-					{#if reg.funcionaHasta && Date.parse(reg.funcionaHasta) >= data.ahora}
-						Registration honeypots already deployed keep running until {fechaLarga(
-							reg.funcionaHasta
-						)}, but you cannot deploy new ones or change them.
+			{#if reg.estado === 'vigente' && reg.caduca}
+				<p>
+					The free honeypots are active: {reg.trampas.join(', ')}. The license is valid until {fechaLarga(
+						reg.caduca
+					)} and renews itself.
+					{#if reg.funcionaHasta && reg.funcionaHasta !== reg.caduca}If it cannot renew, decoys
+						already deployed keep running until {fechaLarga(reg.funcionaHasta)}.{/if}
+				</p>
+				{#if reg.fallo}<p class="aviso">Last renewal: {reg.fallo}</p>{/if}
+				<form method="POST" action="?/autoActualizar" use:enhance class="fila-registro">
+					{#if data.autoActualizar.activo}
+						<span>
+							Automatic updates are enabled. When it checks for a new version, this console tells
+							SeguridadSI which version it is running, and nothing else.
+						</span>
+						<button class="boton" type="submit">Disable</button>
 					{:else}
-						The registration honeypots have stopped.
+						<input type="hidden" name="activar" value="on" />
+						<span>Automatic updates are disabled.</span>
+						<button class="boton" type="submit">Enable</button>
 					{/if}
-					The rest of the node is not affected. It renews itself if the node has internet access; otherwise,
-					paste a new code.
-				</p>
-				{#if reg.fallo}<p class="ayuda">Last renewal: {reg.fallo}</p>{/if}
-				<form method="POST" action="?/renovarRegistro" use:enhance>
-					<button class="boton">Renew now</button>
 				</form>
-			{:else if reg.estado === 'invalida'}
-				<p class="aviso">The saved license is not valid. Paste a new activation code.</p>
 			{:else}
-				<p class="ayuda">
-					Register your email to get automatic updates and these honeypots at no cost: {reg.trampas.join(
-						', '
-					)}.
-				</p>
-			{/if}
-			<form method="POST" action="?/pedirRegistro" use:enhance class="dominio">
-				<input
-					type="email"
-					name="correo"
-					required
-					maxlength="254"
-					value={form?.correoRegistro ?? reg.correo ?? ''}
-					placeholder="you@company.com"
-					autocomplete="email"
-					aria-label="Your email"
-				/>
-				<button class="boton principal">Request code</button>
-			</form>
-			<p class="ayuda">
-				Your email and the name and version of this node are sent to SeguridadSI. You will receive a
-				code by email to enter here.
-			</p>
-			{#if reg.pendiente}
-				<form method="POST" action="?/canjearRegistro" use:enhance class="codigo-registro">
-					<label>
-						Code sent to {reg.pendiente}
-						<input
-							name="codigo"
-							required
-							maxlength="40"
-							class="mono"
-							spellcheck="false"
-							autocomplete="one-time-code"
-							placeholder="XXXXX-XXXXX"
-						/>
-					</label>
+				{#if reg.estado === 'caducada' && reg.caduca}
+					<p class="aviso">
+						The license of the free honeypots expired on {fechaLarga(reg.caduca)}.
+						{#if reg.funcionaHasta && Date.parse(reg.funcionaHasta) >= data.ahora}
+							Free honeypots already deployed keep running until {fechaLarga(reg.funcionaHasta)},
+							but you cannot deploy new ones or change them.
+						{:else}
+							The free honeypots have stopped.
+						{/if}
+						The rest of the node is not affected. It renews itself if the node has internet access; otherwise,
+						activate them again or paste a new code.
+					</p>
+					{#if reg.fallo}<p class="ayuda">Last renewal: {reg.fallo}</p>{/if}
+					<form method="POST" action="?/renovarRegistro" use:enhance>
+						<button class="boton">Renew now</button>
+					</form>
+				{:else if reg.estado === 'invalida'}
+					<p class="aviso">The saved license is not valid. Activate the free honeypots again.</p>
+				{:else}
+					<p>
+						Activate these honeypots at no cost, and automatic updates with them: {reg.trampas.join(
+							', '
+						)}. No email is needed.
+					</p>
+				{/if}
+				<form method="POST" action="?/activarGratis" use:enhance class="codigo-registro">
+					<!-- La primera capa del art. 13 RGPD para el registro sin correo. -->
 					<p class="ayuda">
-						SeguridadSI will store your email and the name and version of this node, to activate and
-						renew your registration and to notify you of anything that affects how it works. While
-						automatic updates are on, this node also reports the version it runs each time it checks
-						for a new one; you can turn that off here.
+						To issue and renew their license, SeguridadSI (Molina y Asociados, S. Coop.) stores the
+						name and version of this node, the version of the terms you accept and the IP address
+						this node sends the request from. No email or personal name is sent. The legal basis is
+						your acceptance of the registration honeypot terms; for the IP address, our legitimate
+						interest in preventing abuse. While automatic updates are on, this node also reports the
+						version it runs each time it checks for a new one; you can turn that off here. We keep
+						the registration while it renews and for {reg.plazos.meses} months after its last license
+						expires, and the IP address for {reg.plazos.diasIp} days. The data is stored in Microsoft
+						Azure in Spain and is not shared with anyone. You can exercise your rights by writing to
+						<a href="mailto:contacto@seguridadsi.com">contacto@seguridadsi.com</a>, and you can
+						complain to the Spanish Data Protection Agency (AEPD).
+						{#if reg.web}More in the
+							<a href={reg.web.privacidad} target="_blank" rel="noopener noreferrer"
+								>privacy policy</a
+							>.{/if}
 					</p>
 					<label class="casilla">
 						<input type="checkbox" name="condiciones" required />
-						<span>I accept these terms to use the registration honeypots.</span>
+						{#if reg.web}
+							<span
+								>I accept the <a
+									href={reg.web.condiciones}
+									target="_blank"
+									rel="noopener noreferrer">registration honeypot terms</a
+								>
+								and have read the
+								<a href={reg.web.privacidad} target="_blank" rel="noopener noreferrer"
+									>privacy policy</a
+								>.</span
+							>
+						{:else}
+							<span>I accept the registration honeypot terms and have read the privacy policy.</span
+							>
+						{/if}
 					</label>
-					<label class="casilla">
-						<input type="checkbox" name="novedades" />
-						<span>
-							I also want to receive product news by email. This is optional, and you can
-							unsubscribe at any time.
-						</span>
-					</label>
-					<button class="boton principal">Activate</button>
+					<button class="boton principal">Activate free honeypots</button>
 				</form>
 			{/if}
-			<form method="POST" action="?/activarRegistro" use:enhance class="codigo-registro">
-				<label>
-					Activation code from the website
 
-					<textarea
-						name="codigo"
-						rows="3"
+			<div class="tarjeta-correo" id="version-notices">
+				<h3>Get version notices by email</h3>
+				{#if reg.correo}
+					<p>
+						This registration uses <strong>{reg.correo}</strong>. To use another address, request a
+						code below.
+					</p>
+				{:else}
+					<p class="ayuda">
+						Optional. Add an email address to receive notices of new versions and, if you choose,
+						product news. The free honeypots work without it.
+					</p>
+				{/if}
+				<form method="POST" action="?/pedirRegistro" use:enhance class="dominio">
+					<input
+						type="email"
+						name="correo"
 						required
-						class="mono"
-						spellcheck="false"
-						autocomplete="off"
-						placeholder="SDR1.…"></textarea>
-				</label>
-				<button class="boton">Enable</button>
-			</form>
+						maxlength="254"
+						value={form?.correoRegistro ?? ''}
+						placeholder="you@company.com"
+						autocomplete="email"
+						aria-label="Your email"
+					/>
+					<button class="boton">Request code</button>
+				</form>
+				<p class="ayuda">
+					Your email and the name and version of this node are sent to SeguridadSI. You will receive
+					a code by email to enter here.
+					{#if reg.web}See the
+						<a href={reg.web.privacidad} target="_blank" rel="noopener noreferrer">privacy policy</a
+						>.{/if}
+				</p>
+				{#if reg.pendiente}
+					<form method="POST" action="?/canjearRegistro" use:enhance class="codigo-registro">
+						<label>
+							Code sent to {reg.pendiente}
+							<input
+								name="codigo"
+								required
+								maxlength="40"
+								class="mono"
+								spellcheck="false"
+								autocomplete="one-time-code"
+								placeholder="XXXXX-XXXXX"
+							/>
+						</label>
+						<!-- La primera capa del art. 13 RGPD, como en /register/confirm de la web. -->
+						<p class="ayuda">
+							SeguridadSI (Molina y Asociados, S. Coop.) will store your email, the IP address this
+							node sends the request from and the name and version of this node, to activate and
+							renew your free registration and to notify you of anything that affects how it works.
+							The legal basis is your acceptance of the registration honeypot terms; for the IP
+							address, our legitimate interest in preventing abuse; for news, your consent. We keep
+							your registration while you renew it and for {reg.plazos.meses} months after your last licence
+							expires, and the IP address for {reg.plazos.diasIp} days. The data is stored in Microsoft
+							Azure in Spain and is not shared with anyone. You can access, correct or delete it, or object,
+							by writing to
+							<a href="mailto:contacto@seguridadsi.com">contacto@seguridadsi.com</a>, and you can
+							complain to the Spanish Data Protection Agency (AEPD).
+							{#if reg.web}More in the
+								<a href={reg.web.privacidad} target="_blank" rel="noopener noreferrer"
+									>privacy policy</a
+								>.{/if}
+						</p>
+						{#if reg.estado === 'sin' || reg.estado === 'invalida'}
+							<label class="casilla">
+								<input type="checkbox" name="condiciones" required />
+								{#if reg.web}
+									<span
+										>I have read and accept the <a
+											href={reg.web.condiciones}
+											target="_blank"
+											rel="noopener noreferrer">registration honeypot terms</a
+										>.</span
+									>
+								{:else}
+									<span>I have read and accept the registration honeypot terms.</span>
+								{/if}
+							</label>
+						{/if}
+						<label class="casilla">
+							<input type="checkbox" name="novedades" />
+							<span>
+								Send me version notices and product news by email. This is optional, and you can
+								unsubscribe at any time.
+							</span>
+						</label>
+						<button class="boton principal">Confirm email</button>
+					</form>
+				{/if}
+			</div>
+
+			<details class="codigo-web">
+				<summary>I have an activation code from the website</summary>
+				<form method="POST" action="?/activarRegistro" use:enhance class="codigo-registro">
+					<label>
+						Activation code
+						<textarea
+							name="codigo"
+							rows="3"
+							required
+							class="mono"
+							spellcheck="false"
+							autocomplete="off"
+							placeholder="SDR1.…"></textarea>
+					</label>
+					<button class="boton">Enable</button>
+				</form>
+			</details>
 		{/if}
 	</section>
 {/if}
@@ -1086,6 +1175,37 @@
 	{/if}
 </section>
 
+{#if data.claveSello}
+	<section class="panel bloque" id="clave-balizas" hidden={oculto('central')}>
+		<h2>Beacon key</h2>
+		<p class="ayuda">
+			Decoy files and URLs that call back through the relay seal what they report with this key, so
+			only this node can read it, not {data.operador}. Its private half never leaves this machine.
+			Rotate it if you think it may have been exposed: new decoys use the new key, and the previous
+			ones are kept so decoys already placed keep working.
+		</p>
+		<p>
+			Created on {fechaCorta(data.claveSello.creada)}.
+			{#if data.claveSello.viejas}
+				{data.claveSello.viejas === 1
+					? '1 previous key kept for decoys already placed.'
+					: `${data.claveSello.viejas} previous keys kept for decoys already placed.`}
+			{/if}
+		</p>
+		<form
+			method="POST"
+			action="?/rotarClaveSello"
+			use:enhance
+			onsubmit={(e) => {
+				if (!confirm('Decoys created from now on will use a new key. Continue?'))
+					e.preventDefault();
+			}}
+		>
+			<button class="boton">Rotate the key</button>
+		</form>
+	</section>
+{/if}
+
 <section class="panel bloque" id="latido" hidden={oculto('central')}>
 	<h2>What the heartbeat sends</h2>
 	<p class="ayuda">
@@ -1204,6 +1324,21 @@
 		letter-spacing: 0.08em;
 	}
 
+	.tarjeta-correo {
+		margin-top: 1.25rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--line);
+	}
+	.tarjeta-correo h3 {
+		margin: 0 0 0.5rem;
+		font-size: 1rem;
+	}
+	.codigo-web {
+		margin-top: 1rem;
+	}
+	.codigo-web summary {
+		cursor: pointer;
+	}
 	.codigo-registro .casilla {
 		display: flex;
 		gap: 10px;

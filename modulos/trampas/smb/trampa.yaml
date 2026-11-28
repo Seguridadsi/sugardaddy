@@ -5,7 +5,7 @@ descripcion: >-
   A Windows file server (SMB) that looks like a network shared folder: it
   negotiates, accepts sign-in and answers like a real one, but serves and
   executes nothing. It records every negotiation, the user, domain and machine
-  that authenticate (with the NetNTLMv2 hash if it arrives), the resource they
+  that authenticate (the NetNTLMv2 hash only for computer accounts), the resource they
   connect to, the files they open or try to write (name, fingerprint and size
   only) and probes from worms such as EternalBlue and DoublePulsar, marked as
   critical.
@@ -14,8 +14,9 @@ alerta:
 ficha:
   detecta: >-
     Lateral movement and worms on your network over SMB (port 445): sign-in
-    attempts with credential theft (captures user, domain, machine and the
-    NetNTLMv2 hash so you can see who and from where), connection to shared
+    attempts with credential theft (captures user, domain and machine so you
+    can see who and from where; the NetNTLMv2 hash only for computer
+    accounts), connection to shared
     resources, opening and writing files, and EternalBlue/DoublePulsar
     (MS17-010) probes, the vector of WannaCry and NotPetya.
   donde: >-
@@ -27,9 +28,10 @@ ficha:
     - A Linux sensor with Docker (the node's own or one installed on another machine).
     - Open in that machine's firewall the port you choose (445 is the believable one).
     - On Windows, 445 is held by the system itself; use this decoy on a Linux sensor, not on the workstation.
+    - It keeps the NetNTLMv2 hash of computer accounts only, never of user accounts. Those hashes are sensitive, so limit who can view these events.
   instalacion:
     automatica: true
-versionModulo: 0.1.1
+versionModulo: 0.1.2
 tipo: contenedor
 procedencia:
   proyecto: glutton
@@ -37,8 +39,8 @@ procedencia:
   licencia: MIT AND BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd7@sha256:6a107cb5e6681147a9df03a8b8d15e6e07c24cc941152a5edcc9452982905ff2
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd7@sha256:6a107cb5e6681147a9df03a8b8d15e6e07c24cc941152a5edcc9452982905ff2
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd9@sha256:4e43f98349d689cd1782ba92e3850c1cef9a3422149120e8b881d2c26fc268bc
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd9@sha256:4e43f98349d689cd1782ba92e3850c1cef9a3422149120e8b881d2c26fc268bc
   puertos:
     - { interno: 1445, expuesto: '${puertoSmb}', protocolo: tcp }
   entorno:
@@ -184,7 +186,7 @@ eventos:
     dominio: Domain
     password: Password (if sent in plaintext)
     ntlm_version: NTLM type
-    ntlm_hash: NetNTLM hash (hex)
+    ntlm_hash: NetNTLM hash of the computer account (hex)
     reto: Server challenge (hex)
     recurso: Shared resource
     fichero: File
@@ -202,7 +204,7 @@ eventos:
     ips_distintas: Distinct IPs silenced
     periodo_s: In the last (s)
     tope_bytes: Daily limit (bytes)
-    motivo: Muted because
+    motivo: Reason
     error: Log error
     smb.session.connect: Connection
     smb.session.negotiate: SMB negotiation

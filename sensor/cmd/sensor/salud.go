@@ -28,6 +28,8 @@ type saludSensor struct {
 	proxima time.Time
 	// La última vez que la cola de salida estaba entregada entera.
 	alDia time.Time
+	// Cuándo salió bien cada trabajo del bucle (plan, despliegue, estado).
+	procesos medirsalud.Latidos
 }
 
 // colaParaSalud: cuánto falta por entregar a la consola y desde cuándo.
@@ -70,6 +72,7 @@ func (s *sensor) informarSalud(ctx context.Context, ahora time.Time) {
 	m := medirsalud.Muestra{Trampas: []medirsalud.Trampa{}}
 	s.muestras.medidor.Maquina(&m, ahora)
 	m.Cola = s.colaParaSalud(ahora)
+	m.Procesos = s.muestras.procesos.Foto(ahora)
 	c, cancelar := context.WithTimeout(ctx, 20*time.Second)
 	defer cancelar()
 	if t, err := despliegue.SaludTrampas(c, s.docker, id); err == nil {

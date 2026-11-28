@@ -2,6 +2,7 @@ node_modules
 
 # Output
 /apps/*/build
+/apps/*/empaquetados
 /apps/*/.svelte-kit
 /sensor/bin
 

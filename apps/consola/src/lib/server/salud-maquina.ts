@@ -12,11 +12,15 @@
  *   - una trampa que se calla: con 14 eventos o más en la semana anterior,
  *     repartidos en 3 días distintos como poco, y ninguno en las últimas 48
  *     horas. Una que nunca recibe nada no avisa, y tampoco una que solo tuvo
- *     una ráfaga (una prueba, un escaneo de un día): no había tráfico que perder.
+ *     una ráfaga (una prueba, un escaneo de un día): no había tráfico que perder;
+ *   - una trampa que el sistema ha matado por falta de memoria y ha vuelto a
+ *     arrancar (o sigue parada) en la última media hora;
+ *   - un trabajo del sensor que lleva 10 minutos sin salir bien: pedir el plan,
+ *     desplegar sus trampas o contar a la consola cómo están (los procesos).
  */
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db, schema as s } from './db';
-import type { SaludTrampaMuestra } from './db/schema';
+import type { SaludProcesoMuestra, SaludTrampaMuestra } from './db/schema';
 import type { LatidoSalud } from '@sugardaddy/canal';
 
 const MINUTO = 60_000;
@@ -36,6 +40,14 @@ export const DIAS_ANTES_CALLADA = 3;
 export const MINUTOS_COLA = 15;
 export const RELOJ_MAXIMO = 120;
 export const MUESTRAS_RELOJ = 5;
+/* Un trabajo del sensor que lleva esto sin salir bien. */
+export const MINUTOS_PROCESO = 10;
+/* Los trabajos que se conocen, con lo que no se hace mientras fallan. */
+const PROCESOS: Record<string, string> = {
+	plan: 'fetch its plan from this console (changes to its honeypots do not reach it)',
+	despliegue: 'deploy its honeypots (new or changed ones do not start)',
+	estado: 'report the state of its honeypots (what you see here may be out of date)'
+};
 /* Una muestra más vieja que esto no dice cómo está la máquina ahora. */
 const VIGENTE = 10 * MINUTO;
 /* El sensor manda una por minuto: lo que llegue más deprisa se ignora. */
@@ -67,6 +79,8 @@ export type Muestra = {
 	colaSinEntregar?: number | null;
 	colaDescartando?: boolean | null;
 	reloj?: number | null;
+	/* Los trabajos del sensor (opcionales: los sensores anteriores no los mandan). */
+	procesos?: Record<string, SaludProcesoMuestra> | null;
 };
 
 const numero = (x: unknown, max: number): number | null =>
@@ -109,7 +123,8 @@ export function leerMuestra(x: unknown, ahora = new Date()): Muestra | null {
 				enMarcha: r.enMarcha === true,
 				estado,
 				reinicios: reinicios === null ? 0 : Math.floor(reinicios),
-				...(desde ? { desde } : {})
+				...(desde ? { desde } : {}),
+				...(r.sinMemoria === true ? { sinMemoria: true } : {})
 			});
 		}
 	const cpus = numero(m.cpus, 4096);
@@ -122,8 +137,23 @@ export function leerMuestra(x: unknown, ahora = new Date()): Muestra | null {
 	const reloj = Number.isFinite(suHora)
 		? Math.max(-(2 ** 31), Math.min(2 ** 31 - 1, Math.round((suHora - ahora.getTime()) / 1000)))
 		: null;
+	/* Solo los trabajos que se conocen: un nombre nuevo de un sensor más moderno no se guarda. */
+	let procesos: Record<string, SaludProcesoMuestra> | null = null;
+	if (m.procesos && typeof m.procesos === 'object' && !Array.isArray(m.procesos))
+		for (const [n, x] of Object.entries(m.procesos as Record<string, unknown>)) {
+			if (!(n in PROCESOS) || !x || typeof x !== 'object') continue;
+			const r = x as Record<string, unknown>;
+			const hace = numero(r.hace, 10 * 365 * 86_400);
+			const fallos = numero(r.fallos, 1e9);
+			if (hace === null) continue;
+			(procesos ??= {})[n] = {
+				hace: Math.round(hace),
+				fallos: fallos === null ? 0 : Math.floor(fallos)
+			};
+		}
 	return {
 		cuando: ahora,
+		procesos,
 		cpu: numero(m.cpu, 100),
 		carga1: numero(m.carga1, 1e6),
 		cpus: cpus === null ? null : Math.floor(cpus),
@@ -174,7 +204,9 @@ export type ProblemaMaquina = {
 		| 'salud.trampa-callada'
 		| 'salud.cola-atascada'
 		| 'salud.cola-descartando'
-		| 'salud.reloj';
+		| 'salud.reloj'
+		| 'salud.sensor-proceso'
+		| 'salud.trampa-sin-memoria';
 	sobre: { tipo: 'sensor' | 'trampa'; id: string; nombre: string };
 	severidad: 'baja' | 'media' | 'alta';
 	titulo: string;
@@ -280,10 +312,47 @@ export function problemasDeMuestras(
 					'The times of its events are wrong, which breaks timelines and correlation in your SIEM. Turn on time synchronisation (NTP) on its machine.'
 			});
 		}
+		/* Los trabajos del sensor que llevan un rato sin salir bien. */
+		const parados = Object.entries(ultima.procesos ?? {})
+			.filter(([n, p]) => n in PROCESOS && p.hace >= MINUTOS_PROCESO * 60)
+			.toSorted(([a], [b]) => a.localeCompare(b));
+		if (parados.length) {
+			const minutos = Math.round(Math.max(...parados.map(([, p]) => p.hace)) / 60);
+			r.push({
+				clave: `proceso:${x.id}`,
+				codigo: 'salud.sensor-proceso',
+				sobre,
+				severidad: 'media',
+				titulo: `Sensor "${x.nombre}" has been failing for ${minutos} minutes`,
+				texto: `It is running, but it cannot ${parados.map(([n]) => PROCESOS[n]).join('; nor ')}. Its honeypots keep detecting. Look at the log of its sensor container, or check the network between the sensor and this console.`
+			});
+		}
 		/* Reinicios: la muestra más vieja de la media hora frente a la de ahora. */
 		const vieja = enVentana(MINUTOS_REINICIOS).at(-1);
-		if (vieja && vieja !== ultima) {
-			const antes = new Map(vieja.trampas.map((t) => [t.id, t.reinicios]));
+		const antes = new Map(
+			(vieja && vieja !== ultima ? vieja.trampas : []).map((t) => [t.id, t.reinicios])
+		);
+		/*
+		 * Sin memoria: el motor apunta OOMKilled en la última parada y lo deja puesto mientras
+		 * corre, así que solo cuenta si se ha parado en la media hora (reinicios que suben) o
+		 * sigue parada. Lo que reinicia en bucle ya lo dice su aviso: este dice por qué.
+		 */
+		for (const t of ultima.trampas) {
+			if (!t.sinMemoria) continue;
+			const a = antes.get(t.id);
+			const reciente = !t.enMarcha || (a !== undefined && t.reinicios > a);
+			const nombre = nombresTrampa.get(t.id);
+			if (!reciente || !nombre) continue;
+			r.push({
+				clave: `oom:${t.id}`,
+				codigo: 'salud.trampa-sin-memoria',
+				sobre: { tipo: 'trampa', id: t.id, nombre },
+				severidad: 'alta',
+				titulo: `Honeypot "${nombre}" was killed for lack of memory`,
+				texto: `The system stopped it because its machine ran out of memory${t.enMarcha ? ' and it has started again' : ' and it has not started again'}. While that happens it does not detect. Add memory to the machine of its sensor or move some honeypots to another sensor.`
+			});
+		}
+		if (antes.size) {
 			for (const t of ultima.trampas) {
 				const a = antes.get(t.id);
 				if (a === undefined || t.reinicios - a < REINICIOS_BUCLE) continue;
@@ -501,7 +570,9 @@ const CLAVES_MAQUINA = [
 	'descarte',
 	'reloj',
 	'reinicios',
-	'callada'
+	'callada',
+	'proceso',
+	'oom'
 ];
 
 /*

@@ -97,11 +97,11 @@ func resumir(t *testing.T, cfg map[string]any, datos string) map[string]any {
 
 func TestTablaDePrivilegios(t *testing.T) {
 	datos := t.TempDir()
-	o := Opciones{Datos: datos, Escucha: "0.0.0.0", ImagenSonda: "sensor@sha256:s"}
+	o := Opciones{Datos: datos, Escucha: "0.0.0.0", ImagenSonda: "sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000"}
 	var puente plan.Manifiesto
 	if err := json.Unmarshal([]byte(`{
 		"id": "ejemplo",
-		"contenedor": {"imagen": "trampa@sha256:t", "registros": "/log", "escribibles": ["/data"],
+		"contenedor": {"imagen": "trampa@sha256:7400000000000000000000000000000000000000000000000000000000000000", "registros": "/log", "escribibles": ["/data"],
 			"puertos": [{"interno": 6379, "expuesto": "6379", "protocolo": "tcp"}]},
 		"aislamiento": {"soloLectura": true, "cpu": 0.5, "memoriaMb": 128}
 	}`), &puente); err != nil {
@@ -110,7 +110,7 @@ func TestTablaDePrivilegios(t *testing.T) {
 	var enlace plan.Manifiesto
 	if err := json.Unmarshal([]byte(`{
 		"id": "darknet",
-		"contenedor": {"imagen": "trampa@sha256:t", "registros": "/log"},
+		"contenedor": {"imagen": "trampa@sha256:7400000000000000000000000000000000000000000000000000000000000000", "registros": "/log"},
 		"red": {"modo": "ip-propia", "capturar": "10.0.0.0/24"},
 		"aislamiento": {"soloLectura": true, "cpu": 0.25, "memoriaMb": 64}
 	}`), &enlace); err != nil {
@@ -126,9 +126,9 @@ func TestTablaDePrivilegios(t *testing.T) {
 		nombre string
 		a      intermediario.Aislamiento
 	}{
-		{"runsc", intermediario.Decidir([]string{"runc", "runsc"}, true, "")},
-		{"runc-perfiles", intermediario.Decidir([]string{"runc"}, true, actualizador.NombrePerfilAppArmor)},
-		{"runc-seccomp", intermediario.Decidir([]string{"runc"}, true, "")},
+		{"runsc", intermediario.Decidir([]string{"runc", "runsc"}, true, true, "")},
+		{"runc-perfiles", intermediario.Decidir([]string{"runc"}, true, true, actualizador.NombrePerfilAppArmor)},
+		{"runc-seccomp", intermediario.Decidir([]string{"runc"}, true, true, "")},
 	}
 	for _, m := range modos {
 		for _, conDisco := range []bool{false, true} {
@@ -153,29 +153,29 @@ func TestTablaDePrivilegios(t *testing.T) {
 		m.a.Endurecer(cfg, true)
 		anadir("decoy with capture (own IP), "+m.nombre, "sensor → sd-motor", "decoys with red.capturar (always runc, also with gVisor)", cfg)
 	}
-	anadir("capture companion", "sensor → sd-motor", "one per decoy with red.capturar", configCaptura("sensor@sha256:s", "darknet", "sd_trampa", "BPF"))
+	anadir("capture companion", "sensor → sd-motor", "one per decoy with red.capturar", configCaptura("sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000", "darknet", "sd_trampa", "BPF"))
 	for _, s := range []struct{ orden, red string }{{"probar-clone3", "none"}, {"puerta-enlace", "host"}, {"puertos-anfitrion", "host"}, {"escuchar", "sd-trampas"}, {"sondear", "sd-trampas"}} {
 		anadir("probe «"+s.orden+"»", "sensor → sd-motor", "seconds, on start and every few minutes",
-			docker.ConfigSonda(docker.Sonda{Nombre: "sd_sonda", Imagen: "sensor@sha256:s", Orden: []string{s.orden}, Red: s.red}))
+			docker.ConfigSonda(docker.Sonda{Nombre: "sd_sonda", Imagen: "sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000", Orden: []string{s.orden}, Red: s.red}))
 	}
 	// Los auxiliares del actualizador (que ya tiene el socket de Docker).
 	anadir("version helper («aplicar»)", "updater", "while a signed version is applied",
-		actualizador.ConfigAuxiliar(actualizador.Pedido{Imagen: "actualizador@sha256:a", Dir: "<NODO>", Proyecto: "sugardaddy"}))
+		actualizador.ConfigAuxiliar(actualizador.Pedido{Imagen: "actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", Dir: "<NODO>", Proyecto: "sugardaddy"}))
 	anadir("machine isolation helper («aislar-anfitrion»)", "version helper", "seconds, once per applied version",
-		actualizador.ConfigAislarAnfitrion("actualizador@sha256:a", "<DATOS>"))
+		actualizador.ConfigAislarAnfitrion("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<DATOS>"))
 	anadir("SEN-5 firewall helper («cortafuegos-trampas»)", "updater", "seconds, on start and every 10 minutes",
-		actualizador.ConfigCortafuegosTrampas("actualizador@sha256:a"))
+		actualizador.ConfigCortafuegosTrampas("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000"))
 	anadir("console firewall helper («cortafuegos»)", "updater", "seconds, when the console access list changes",
-		actualizador.ConfigCortafuegos("actualizador@sha256:a", cortafuegos.Pedido{Puerto: 443}))
+		actualizador.ConfigCortafuegos("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", cortafuegos.Pedido{Puerto: 443}))
 	// También en un sensor remoto: <NODO> es entonces su carpeta (CARPETA, /opt/sugardaddy-sensor).
 	anadir("strict host firewall helper («cortafuegos-anfitrion»)", "updater (node and remote sensor)", "up to 90 s (dead-man wait), on change and every 5 minutes while on",
-		actualizador.ConfigCortafuegosAnfitrion("actualizador@sha256:a", []string{"ESTRICTO=<estado>"}, "<NODO>/cortafuegos-anfitrion"))
+		actualizador.ConfigCortafuegosAnfitrion("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", []string{"ESTRICTO=<estado>"}, "<NODO>/cortafuegos-anfitrion"))
 	anadir("host facts and audit rules helper («anfitrion»)", "updater (node and remote sensor)", "seconds, on start and every 30 minutes",
-		actualizador.ConfigMaquina("actualizador@sha256:a", "<NODO>", nil))
+		actualizador.ConfigMaquina("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<NODO>", nil))
 	anadir("SMB backups helper («copias-smb»), upload, list or delete", "updater", "seconds, after each nightly backup (cifs volume mounted by Docker, removed after)",
-		copias.ConfigAuxiliarSMB("actualizador@sha256:a", "<VOLUMEN-CIFS>", "<NODO>/copias", "", "subir", "<COPIA>", nil))
+		copias.ConfigAuxiliarSMB("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<VOLUMEN-CIFS>", "<NODO>/copias", "", "subir", "<COPIA>", nil))
 	anadir("SMB backups helper («copias-smb»), download for the restore test", "updater", "seconds, once a month or when asked",
-		copias.ConfigAuxiliarSMB("actualizador@sha256:a", "<VOLUMEN-CIFS>", "<NODO>/copias", "", "bajar", "<COPIA>", nil))
+		copias.ConfigAuxiliarSMB("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<VOLUMEN-CIFS>", "<NODO>/copias", "", "bajar", "<COPIA>", nil))
 
 	seccomp := intermediario.PerfilSeccomp()
 	suma := sha256.Sum256([]byte(seccomp))

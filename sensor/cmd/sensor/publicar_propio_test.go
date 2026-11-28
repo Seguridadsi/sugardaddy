@@ -98,7 +98,7 @@ func TestSinRegistrarLoPropioLaTrampaNoEscuchaEnLocal(t *testing.T) {
 	})
 	conPuerto := func(ignorar bool) string {
 		return `{"sensor":"s1","ultimoHash":"","admite":["origen.oculta"],"ignorarPropio":` + map[bool]string{true: "true", false: "false"}[ignorar] +
-			`,"trampas":[{"id":"t1","manifiesto":{"id":"m","tipo":"contenedor","contenedor":{"imagen":"r/x@sha256:1","registros":"/log","puertos":[{"interno":22,"expuesto":2222,"protocolo":"tcp"}]},"aislamiento":{"cpu":0.5,"memoriaMb":64}}}]}`
+			`,"trampas":[{"id":"t1","manifiesto":{"id":"m","tipo":"contenedor","contenedor":{"imagen":"r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000","registros":"/log","puertos":[{"interno":22,"expuesto":2222,"protocolo":"tcp"}]},"aislamiento":{"cpu":0.5,"memoriaMb":64}}}]}`
 	}
 	ultimo := func() []string {
 		mu.Lock()
@@ -110,7 +110,7 @@ func TestSinRegistrarLoPropioLaTrampaNoEscuchaEnLocal(t *testing.T) {
 	}
 
 	s, c := sensorDePrueba(t, sock)
-	s.opc.ImagenSonda = "r/sensor@sha256:1"
+	s.opc.ImagenSonda = "r/sensor@sha256:3100000000000000000000000000000000000000000000000000000000000000"
 	c.plan = conPuerto(true)
 	s.actualizarPlan(context.Background())
 	if got := ultimo(); !slices.Equal(got, []string{"10.0.0.5:2222", "192.168.1.9:2222"}) {

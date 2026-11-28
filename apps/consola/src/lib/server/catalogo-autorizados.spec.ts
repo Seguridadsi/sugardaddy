@@ -59,7 +59,7 @@ describe('porQueNo: lo de pago se nombra por su edición, Cloud', () => {
 	it('en community, una de registro lleva a registrarse y dice si ha caducado', () => {
 		env.EDICION = 'community';
 		expect(porQueNo({ id: 'smb', incluida: false, licencia: 'registro.sin' })).toBe(
-			'Free with your registration'
+			'Free with one click'
 		);
 		expect(porQueNo({ id: 'smb', incluida: true, licencia: 'registro.caducado' })).toBe(
 			'Your registration has expired'

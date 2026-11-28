@@ -216,6 +216,8 @@ export async function eventos(
 		q?: string;
 		triaje?: FiltroTriaje;
 		escaner?: FiltroEscaner;
+		/* El nombre EXACTO del atacante guardado al recibir (ARTEX, sqlmap…). */
+		atacante?: string;
 	} = {},
 	limite = 200
 ) {
@@ -229,8 +231,11 @@ export async function eventos(
 			and(
 				inArray(s.eventos.severidad, SEVERIDADES.slice(desde)),
 				filtro.trampa ? eq(s.eventos.trampa, filtro.trampa) : undefined,
+				/* Lo del canario (canario.ts) es ruido en la lista; en la de una trampa, se ve. */
+				filtro.trampa ? undefined : eq(s.eventos.canario, false),
 				condicionOrigen(filtro.origen),
 				filtro.usuario ? eq(s.eventos.usuario, filtro.usuario) : undefined,
+				filtro.atacante ? eq(s.eventos.atacante, filtro.atacante) : undefined,
 				condicionBusqueda(q),
 				condicionEscaner(filtro.escaner),
 				/* Una visita de un escáner no está por revisar: no es trabajo para nadie. */
@@ -609,6 +614,8 @@ export async function eventosPlanos(
 		q?: string;
 		triaje?: FiltroTriaje;
 		escaner?: FiltroEscaner;
+		/* El nombre EXACTO del atacante guardado al recibir (ARTEX, sqlmap…). */
+		atacante?: string;
 	} = {},
 	limite = 50_000
 ) {
@@ -639,8 +646,11 @@ export async function eventosPlanos(
 			and(
 				inArray(s.eventos.severidad, SEVERIDADES.slice(desde)),
 				filtro.trampa ? eq(s.eventos.trampa, filtro.trampa) : undefined,
+				/* Lo del canario (canario.ts) es ruido en la lista; en la de una trampa, se ve. */
+				filtro.trampa ? undefined : eq(s.eventos.canario, false),
 				condicionOrigen(filtro.origen),
 				filtro.usuario ? eq(s.eventos.usuario, filtro.usuario) : undefined,
+				filtro.atacante ? eq(s.eventos.atacante, filtro.atacante) : undefined,
 				condicionBusqueda(q),
 				condicionEscaner(filtro.escaner),
 				/* Una visita de un escáner no está por revisar: no es trabajo para nadie. */
@@ -667,7 +677,14 @@ export async function resumen() {
 			.select(COLUMNAS)
 			.from(s.eventos)
 			/* Inicio cuenta lo que ha tocado las trampas: una visita de un escáner no lo es. */
-			.where(and(gte(s.eventos.cuando, new Date(ahora - DIA)), isNull(s.eventos.escaner)))
+			/* Ni el canario (canario.ts), que comprueba las trampas cada pocas horas. */
+			.where(
+				and(
+					gte(s.eventos.cuando, new Date(ahora - DIA)),
+					isNull(s.eventos.escaner),
+					eq(s.eventos.canario, false)
+				)
+			)
 			.orderBy(desc(s.eventos.cuando))
 	).map((f) => conAlerta(f));
 
@@ -1260,9 +1277,17 @@ export async function visita(id: string) {
 		visita: eventosVisita,
 		campoSesion: campo ?? null,
 		campoAccion: m?.accion.campo ?? null,
-		etiquetas: m?.etiquetas ?? {}
+		etiquetas: { ...ETIQUETAS_COMUNES, ...(m?.etiquetas ?? {}) }
 	};
 }
+
+/*
+ * Lo que pone la consola en el detalle de cualquier baliza, venga del módulo que venga: el
+ * equipo de una trampa repartida por Intune (balizas-rele.ts, equipoDeRuta).
+ */
+const ETIQUETAS_COMUNES: Record<string, string> = {
+	equipo: 'Device (from the beacon address)'
+};
 
 /* Las etiquetas de cada módulo, para que la lista diga "Contraseña" y no "password". */
 export function etiquetasModulos(): Record<
@@ -1276,10 +1301,15 @@ export function etiquetasModulos(): Record<
 				? [
 						[
 							h.id,
-							{ etiquetas: t.etiquetas ?? {}, accion: t.accion.campo, resumen: t.resumen ?? null }
+							{
+								etiquetas: { ...ETIQUETAS_COMUNES, ...(t.etiquetas ?? {}) },
+								accion: t.accion.campo,
+								resumen: t.resumen ?? null
+							}
 						]
 					]
-				: [];
+				: /* Sin traductor (las balizas de fichero y de nube): solo lo que pone la consola. */
+					[[h.id, { etiquetas: { ...ETIQUETAS_COMUNES }, accion: '', resumen: null }]];
 		})
 	);
 }

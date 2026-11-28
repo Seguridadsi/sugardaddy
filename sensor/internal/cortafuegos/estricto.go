@@ -50,6 +50,15 @@ type Estricto struct {
 	Publicados []Publicado     `json:"publicados"`
 	SSH        SSHEstricto     `json:"ssh"`
 	Salida     SalidaEstricta  `json:"salida"`
+	// Puentes: las interfaces de los puentes de las redes del propio nodo (las de sus
+	// servicios, leídas de Docker). Solo desde ellas llegan los contenedores del nodo al
+	// puerto de la consola y a los publicados; antes valía cualquier «br-*» o docker0,
+	// es decir, cualquier contenedor de la máquina (auditoría del 2026-11-24, S-02).
+	Puentes []string `json:"puentes,omitempty"`
+	// TrampasPropias: las IP de las trampas con IP propia (macvlan en el segmento del
+	// cliente). No pasan por un puente sd-trampas*, así que SEN-5 por nombre de interfaz
+	// no las cubre: se tiran por su dirección de origen (auditoría del 2026-11-24, S-01).
+	TrampasPropias []string `json:"trampasPropias,omitempty"`
 }
 
 // ConsolaEstricta: el puerto de la consola y quién llega a él. Puerto 0: en esta
@@ -93,6 +102,8 @@ const (
 	maxRedes     = 256
 	maxPublicado = 1024
 	maxDestinos  = 512
+	maxPuentes   = 64
+	maxPropias   = 4096
 )
 
 // Estados del cortafuegos estricto.
@@ -120,7 +131,13 @@ type estrictoCanonico struct {
 	destinos6  []Destino
 	udp4       []Destino
 	udp6       []Destino
+	puentes    []string
+	propias4   []string
+	propias6   []string
 }
+
+// nombrePuente: un nombre de interfaz de Linux (hasta 15) sin comodines ni comillas.
+var nombrePuente = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
 
 func separar(redes []string, que string) (v4, v6 []netip.Prefix, err error) {
 	if len(redes) > maxRedes {
@@ -236,6 +253,58 @@ func canonico(e Estricto) (estrictoCanonico, error) {
 		}
 		c.ssh, c.ssh4, c.ssh6 = e.SSH.Puerto, v4, v6
 	}
+	if len(e.Puentes) > maxPuentes {
+		return c, fmt.Errorf("too many node bridges (%d)", len(e.Puentes))
+	}
+	puentes := map[string]bool{}
+	for _, p := range e.Puentes {
+		p = strings.TrimSpace(p)
+		if !nombrePuente.MatchString(p) || p == "lo" {
+			return c, fmt.Errorf("invalid node bridge %q", p)
+		}
+		// Un puente de trampas nunca es de confianza, aunque lo diga quien arma el estado.
+		if strings.HasPrefix(p, PrefijoPuenteTrampas) {
+			return c, fmt.Errorf("%s is a decoy bridge, not one of the node's", p)
+		}
+		if !puentes[p] {
+			puentes[p] = true
+			c.puentes = append(c.puentes, p)
+		}
+	}
+	sort.Strings(c.puentes)
+	if len(e.TrampasPropias) > maxPropias {
+		return c, fmt.Errorf("too many decoy addresses (%d)", len(e.TrampasPropias))
+	}
+	var p4, p6 []netip.Addr
+	propias := map[netip.Addr]bool{}
+	for _, t := range e.TrampasPropias {
+		a, err := netip.ParseAddr(strings.TrimSpace(t))
+		if err != nil {
+			return c, fmt.Errorf("invalid decoy address %q", t)
+		}
+		a = a.Unmap()
+		if a.IsUnspecified() || a.IsLoopback() || a.IsMulticast() || a.Zone() != "" {
+			return c, fmt.Errorf("invalid decoy address %s", t)
+		}
+		if propias[a] {
+			continue
+		}
+		propias[a] = true
+		if a.Is4() {
+			p4 = append(p4, a)
+		} else {
+			p6 = append(p6, a)
+		}
+	}
+	for _, l := range []*[]netip.Addr{&p4, &p6} {
+		sort.Slice(*l, func(i, j int) bool { return (*l)[i].Less((*l)[j]) })
+	}
+	for _, a := range p4 {
+		c.propias4 = append(c.propias4, a.String())
+	}
+	for _, a := range p6 {
+		c.propias6 = append(c.propias6, a.String())
+	}
 	if e.Salida.Restringida {
 		c.salida = true
 		if len(e.Salida.Destinos) > maxDestinos {
@@ -324,9 +393,10 @@ func textos(l []netip.Prefix) []string {
 	return r
 }
 
-// Las interfaces de Docker para los servicios del nodo (red por defecto y redes de
-// usuario). Las de las trampas se llaman sd-trampas*: nunca son de confianza.
-var puentesNodo = []string{"docker0", "br-*"}
+// Las interfaces de Docker (red por defecto y redes de usuario) hacia las que la
+// salida restringida deja abrir conexiones: llevar tráfico a un contenedor no es
+// salir. La entrada desde ellas ya no vale entera: solo desde Estricto.Puentes.
+var puentesDocker = []string{"docker0", "br-*"}
 
 // ReglasEstricto es el guion de nft que deja la tabla como pide e, en una sola
 // transacción: crea la tabla si no está (para poder borrarla), la borra y la vuelve
@@ -350,6 +420,10 @@ func ReglasEstricto(e Estricto) (string, error) {
 		pub = append(pub, p.Proto+" . "+strconv.Itoa(p.Puerto))
 	}
 	conjunto(&b, "publicados", "inet_proto . inet_service", false, pub)
+	// Las trampas con IP propia: el actualizador rehace la tabla (con su huella y su
+	// confirmación) cuando una se despliega o se quita, igual que con los publicados.
+	conjunto(&b, "trampas4", "ipv4_addr", false, c.propias4)
+	conjunto(&b, "trampas6", "ipv6_addr", false, c.propias6)
 	if c.salida {
 		var d4, d6 []string
 		for _, d := range c.destinos4 {
@@ -383,6 +457,9 @@ func ReglasEstricto(e Estricto) (string, error) {
 	b.WriteString("\t\tct state invalid drop\n")
 	b.WriteString("\t\t# SEN-5: a taken decoy cannot reach the machine through its bridge gateway.\n")
 	b.WriteString("\t\tiifname \"" + PrefijoPuenteTrampas + "*\" drop\n")
+	b.WriteString("\t\t# Nor a decoy with its own IP (macvlan): it does not come through a decoy bridge.\n")
+	b.WriteString("\t\tip saddr @trampas4 drop\n")
+	b.WriteString("\t\tip6 saddr @trampas6 drop\n")
 	b.WriteString("\t\tmeta l4proto icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept\n")
 	b.WriteString("\t\tmeta l4proto icmp icmp type echo-request limit rate 10/second accept\n")
 	b.WriteString("\t\tmeta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
@@ -390,7 +467,7 @@ func ReglasEstricto(e Estricto) (string, error) {
 	b.WriteString("\t\tudp sport 67 udp dport 68 accept\n")
 	b.WriteString("\t\tudp sport 547 udp dport 546 accept\n")
 	b.WriteString("\t\t# The node's own containers reach its published ports (Docker's proxy, same bridge).\n")
-	for _, p := range puentesNodo {
+	for _, p := range c.puentes {
 		if c.consola != 0 {
 			b.WriteString("\t\tiifname \"" + p + "\" tcp dport " + puerto + " accept\n")
 		}
@@ -420,13 +497,15 @@ func ReglasEstricto(e Estricto) (string, error) {
 	b.WriteString("\n\tchain adelante {\n\t\ttype filter hook forward priority filter; policy accept;\n")
 	b.WriteString("\t\tct state established,related accept\n")
 	b.WriteString("\t\tct state invalid drop\n")
+	b.WriteString("\t\tip saddr @trampas4 drop\n")
+	b.WriteString("\t\tip6 saddr @trampas6 drop\n")
 	dnatConsola := "ct status dnat meta l4proto tcp ct original proto-dst " + puerto
 	switch {
 	case c.consola == 0:
 	case c.abierta:
 		b.WriteString("\t\t" + dnatConsola + " accept\n")
 	default:
-		for _, p := range puentesNodo {
+		for _, p := range c.puentes {
 			b.WriteString("\t\tiifname \"" + p + "\" " + dnatConsola + " accept\n")
 		}
 		b.WriteString("\t\t" + dnatConsola + " ip saddr @consola4 accept\n")
@@ -457,7 +536,7 @@ func ReglasEstricto(e Estricto) (string, error) {
 }
 
 func escribirSalida(b *strings.Builder, oif string, udp bool) {
-	for _, p := range append(append([]string{}, puentesNodo...), PrefijoPuenteTrampas+"*") {
+	for _, p := range append(append([]string{}, puentesDocker...), PrefijoPuenteTrampas+"*") {
 		b.WriteString("\t\tct state new " + oif + " \"" + p + "\" accept\n")
 	}
 	b.WriteString("\t\tct state new meta l4proto { tcp, udp } th dport 53 accept\n")

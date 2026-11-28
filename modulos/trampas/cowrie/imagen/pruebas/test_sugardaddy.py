@@ -244,6 +244,7 @@ class RitmoTests(unittest.TestCase):
 
     def setUp(self) -> None:
         sd._ritmos.clear()
+        sd._series.clear()
 
     def cerrar(self, sesion: str = "s-ritmo") -> dict[str, Any]:
         return sd.seguir_sesion(de_sesion("cowrie.session.closed", sesion, duration_ms=1000))
@@ -288,7 +289,8 @@ class RitmoTests(unittest.TestCase):
         for t in (0.0, 4.0, 21.0, 26.5, 60.0):
             sd.seguir_sesion(de_sesion("cowrie.command.input", input="ls", time=1000.0 + t))
         self.assertEqual(self.cerrar()["ritmo"], "unknown")
-        # Una sola orden (ssh equipo 'orden'): tampoco.
+        # Una sola orden (ssh equipo 'orden'), la primera de su origen: tampoco.
+        sd._series.clear()
         sd.seguir_sesion(de_sesion("cowrie.command.input", input="uname -a", time=1000.0))
         ev = self.cerrar()
         self.assertEqual((ev["ritmo"], ev["ordenes"]), ("unknown", 1))
@@ -319,6 +321,111 @@ class RitmoTests(unittest.TestCase):
             t += pausa
             sd.seguir_sesion(de_sesion("cowrie.command.input", input="id", time=t))
         self.assertEqual(self.cerrar()["ritmo"], "agent")
+
+    def lineas(self, pausas: tuple[float, ...], intro: float, sesion: str = "s-ritmo") -> None:
+        """Líneas que llegan enteras (1 ms entre teclas) con su Intro ``intro`` s después."""
+        t = 100.0
+        for pausa in pausas:
+            t += pausa
+            for i in range(8):
+                sd.anotar_tecla(sesion, ahora=t + i * 0.0001)
+            t += 0.0008 + intro
+            sd.anotar_tecla(sesion, ahora=t, retorno=True)
+            sd.seguir_sesion(de_sesion("cowrie.command.input", sesion, input="id", time=1000.0 + t))
+
+    # Las cifras de estas cuatro salen de sesiones SSH de verdad contra la imagen
+    # (2026-11-24): un «agente» con shell (línea e Intro en el mismo paquete, 2-20 s
+    # entre órdenes) daba «pasted», igual que quien copia de una chuleta.
+    def test_el_intro_pegado_a_la_linea_es_de_un_agente_aunque_tarde_en_pensar(self) -> None:
+        self.lineas((0.0, 2.4, 17.9, 6.1, 11.3, 19.2, 3.3, 8.8), intro=0.0)
+        ev = self.cerrar()
+        self.assertEqual(ev["ritmo"], "agent")
+        self.assertEqual(ev["retorno_ms"], 0)
+        self.assertEqual(round(ev["intervalo_max_ms"], -2), 19200)
+        # Con un hueco de varios minutos ya no: nadie dice que no se fuera a por café.
+        self.lineas((0.0, 2.4, 17.9, 6.1, 300.0, 19.2, 3.3, 8.8), intro=0.0)
+        self.assertEqual(self.cerrar()["ritmo"], "pasted")
+
+    def test_quien_pega_la_linea_y_luego_pulsa_intro_es_una_persona_que_pega(self) -> None:
+        # Aunque vaya deprisa y sin huecos (antes salía «agent»).
+        self.lineas((0.0, 1.4, 2.9, 1.1, 4.2, 1.7, 2.3), intro=0.4)
+        ev = self.cerrar()
+        self.assertEqual(ev["ritmo"], "pasted")
+        self.assertEqual(ev["retorno_ms"], 400)
+        # Y despacio, lo mismo.
+        self.lineas((0.0, 12.0, 37.0, 6.0, 21.0, 9.0), intro=0.7)
+        self.assertEqual(self.cerrar()["ritmo"], "pasted")
+
+    def test_lineas_enteras_a_intervalos_iguales_son_de_un_bucle(self) -> None:
+        # Una shell con pty por paramiko, una línea cada 3 s: 3037 ms ±91 de verdad.
+        self.lineas((0.0, 3.0, 3.05, 2.98, 3.1, 3.0, 3.02), intro=0.0)
+        ev = self.cerrar()
+        self.assertEqual(ev["ritmo"], "scripted")
+        self.assertEqual(round(ev["intervalo_ms"], -2), 3000)
+
+    def test_un_bloque_pegado_sigue_siendo_pegado(self) -> None:
+        self.lineas((0.0, 0.006, 0.004, 0.07, 0.005, 0.006, 0.02), intro=0.0)
+        self.assertEqual(self.cerrar()["ritmo"], "pasted")
+
+    def una_orden(self, n: int, t: float, orden: str, ip: str = "203.0.113.9", version: str = "SSH-2.0-OpenSSH_9.2p1") -> dict[str, Any]:
+        """Una conexión con una sola orden y sin teclado: ``ssh equipo 'orden'``."""
+        s = f"s-{ip}-{n}"
+        sd.seguir_sesion({"eventid": "cowrie.client.version", "session": s, "src_ip": ip, "version": version})
+        sd.seguir_sesion({"eventid": "cowrie.command.input", "session": s, "src_ip": ip, "input": orden, "time": t})
+        return sd.seguir_sesion({"eventid": "cowrie.session.closed", "session": s, "src_ip": ip, "duration_ms": 200})
+
+    def test_una_orden_por_conexion_una_tras_otra_es_un_guion(self) -> None:
+        # Cowrie cierra la conexión tras cada orden: cada sesión, sola, no dice nada.
+        cierres = [self.una_orden(i, 1000.0 + i * 0.3, o) for i, o in enumerate(("uname -a", "id", "cat /etc/passwd", "ps aux"))]
+        self.assertEqual((cierres[0]["ritmo"], cierres[0]["ordenes"]), ("unknown", 1))
+        self.assertNotIn("sesiones_origen", cierres[0])
+        self.assertNotIn("intervalo_ms", cierres[0])
+        self.assertEqual(cierres[1]["ritmo"], "unknown")  # un solo intervalo
+        self.assertEqual((cierres[2]["ritmo"], cierres[2]["sesiones_origen"], cierres[2]["intervalo_ms"]), ("scripted", 3, 300))
+        self.assertEqual((cierres[3]["ritmo"], cierres[3]["sesiones_origen"], cierres[3]["ordenes"]), ("scripted", 4, 1))
+
+    def test_una_orden_por_conexion_cada_pocos_segundos_y_distintas_es_un_agente(self) -> None:
+        t = 1000.0
+        cierres = []
+        for i, (pausa, o) in enumerate(zip((0.0, 3.1, 14.2, 7.7, 18.4, 5.0), ("uname -a", "id", "cat /etc/passwd", "ls -la /root", "ps aux", "df -h"))):
+            t += pausa
+            cierres.append(self.una_orden(i, t, o))
+        self.assertEqual([c["ritmo"] for c in cierres], ["unknown", "unknown", "unknown", "unknown", "agent", "agent"])
+        self.assertEqual((cierres[5]["sesiones_origen"], cierres[5]["intervalo_ms"], cierres[5]["intervalo_max_ms"]), (6, 7700, 18400))
+
+    def test_la_misma_orden_una_conexion_tras_otra_no_es_un_agente(self) -> None:
+        # El que prueba contraseñas (aquí entran todas) y lanza siempre la misma orden.
+        t = 1000.0
+        for i, pausa in enumerate((0.0, 1.4, 2.9, 1.1, 4.2, 1.7, 2.3)):
+            t += pausa
+            ev = self.una_orden(i, t, "uname -a; nproc")
+        self.assertEqual((ev["ritmo"], ev["sesiones_origen"]), ("scripted", 7))
+
+    def test_cada_origen_lleva_su_serie(self) -> None:
+        # Otra dirección, u otro cliente desde la misma, no se mezclan; y diez
+        # minutos sin órdenes empiezan otra serie.
+        for i in range(4):
+            self.una_orden(i, 1000.0 + i * 0.3, "id")
+        self.assertNotIn("sesiones_origen", self.una_orden(9, 1001.5, "id", ip="198.51.100.7"))
+        self.assertNotIn("sesiones_origen", self.una_orden(10, 1001.6, "id", version="SSH-2.0-paramiko_2.12.0"))
+        self.assertEqual(self.una_orden(11, 1001.7, "id")["sesiones_origen"], 5)
+        self.assertNotIn("sesiones_origen", self.una_orden(12, 1001.7 + 601, "id"))
+        # Una sesión con sus propias órdenes seguidas no mira la serie.
+        s = "s-compuesta"
+        for i in range(3):
+            sd.seguir_sesion({"eventid": "cowrie.command.input", "session": s, "src_ip": "203.0.113.9", "input": "id", "time": 5000.0 + i * 0.01})
+        ev = sd.seguir_sesion({"eventid": "cowrie.session.closed", "session": s, "src_ip": "203.0.113.9"})
+        self.assertEqual(ev["ritmo"], "scripted")
+        self.assertNotIn("sesiones_origen", ev)
+
+    def test_no_se_guardan_mas_series_de_las_que_caben(self) -> None:
+        for i in range(sd.MAX_ORIGENES + 30):
+            self.una_orden(i, 1000.0 + i, "id", ip=f"10.{i // 65536}.{(i // 256) % 256}.{i % 256}")
+        self.assertEqual(len(sd._series), sd.MAX_ORIGENES)
+        for i in range(200):
+            self.una_orden(i, 9000.0 + i, f"orden {i}", ip="192.0.2.1")
+        serie = sd._series["192.0.2.1 SSH-2.0-OpenSSH_9.2p1"]
+        self.assertEqual((len(serie.entre), len(serie.ordenes)), (sd.MAX_MUESTRAS_ORDENES, sd.MAX_MUESTRAS_ORDENES + 1))
 
     def test_teclas_de_una_en_una_son_de_una_persona(self) -> None:
         t = 50.0
@@ -958,3 +1065,30 @@ class PodaDescargasTests(unittest.TestCase):
 
     def test_carpeta_que_no_existe(self) -> None:
         self.assertEqual(sd.podar_descargas(os.path.join(self.dir, "no"), reloj=lambda: DIA), [])
+
+
+class RenovarDescargaTests(PodaDescargasTests):
+    def evento(self, sha: str, duplicado: bool = True) -> dict[str, Any]:
+        return {"eventid": "cowrie.session.file_download", "shasum": sha, "duplicate": duplicado}
+
+    def test_una_descarga_repetida_no_deja_borrar_la_copia(self) -> None:
+        sha = "d" * 64
+        self.fichero(sha, 840)
+        self.assertTrue(sd.renovar_descarga(self.dir, self.evento(sha), reloj=lambda: DIA))
+        # Cinco minutos después la poda aún la respeta: el sensor tiene su plazo entero.
+        self.assertEqual(sd.podar_descargas(self.dir, conservar=900, reloj=lambda: DIA + 300), [])
+        self.assertEqual(os.listdir(self.dir), [sha])
+
+    def test_no_toca_lo_que_no_es_una_repetida_ni_sale_de_la_carpeta(self) -> None:
+        sha = "e" * 64
+        self.fichero(sha, 840)
+        self.assertFalse(sd.renovar_descarga(self.dir, self.evento(sha, duplicado=False), reloj=lambda: DIA))
+        self.assertFalse(sd.renovar_descarga(self.dir, self.evento("../" + sha), reloj=lambda: DIA))
+        self.assertFalse(sd.renovar_descarga(self.dir, self.evento("f" * 64), reloj=lambda: DIA))
+        self.assertFalse(sd.renovar_descarga("", self.evento(sha), reloj=lambda: DIA))
+        fuera = os.path.join(tempfile.mkdtemp(), "x")
+        self.addCleanup(shutil.rmtree, os.path.dirname(fuera))
+        open(fuera, "w").close()
+        os.symlink(fuera, os.path.join(self.dir, "a" * 64))
+        self.assertFalse(sd.renovar_descarga(self.dir, self.evento("a" * 64), reloj=lambda: DIA))
+        self.assertEqual(sd.podar_descargas(self.dir, conservar=900, reloj=lambda: DIA + 300), [sha])

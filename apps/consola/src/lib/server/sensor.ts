@@ -38,17 +38,20 @@ import { hechosDeSensor } from '@sugardaddy/contrato';
 import { comprobarConEvento, trasDescarte, trasEstado, type FilaColocacion } from './colocacion';
 import { db, schema as s } from './db';
 import { clavesCredencial, guardable, preparar } from './credenciales';
-import { enmascararLinea } from './credenciales-protegidas';
+import { enmascararLinea, mascara, OCULTO } from './credenciales-protegidas';
 import {
 	anotarPrueba,
 	pruebasAbiertas,
 	pruebasDe,
+	QUIEN_CANARIO,
 	cercaDeUnaPrueba,
 	marcadosDePrueba,
-	marcadosGuardados
+	marcadosGuardados,
+	marcarVecinos
 } from './pruebas';
 import { normalizarIp } from './buscar-ip';
 import { alertaMarca, marcaDeTrampa, prepararMarcas } from './marca-secretos-nodo';
+import { columnasAtacante } from '$lib/atacante';
 import { aplicarTriajeAuto } from './triaje-auto';
 
 export const LIMITE_LINEAS = 500;
@@ -721,15 +724,26 @@ export const MOTIVO_DUPLICADO =
  *    con un id robado) sigue siendo un repetido que cuenta.
  *  - El evento guardado no se toca, ni pasa otra vez a avisos, motor ni salidas.
  *
- * Se compara la línea como se guarda (con las credenciales enmascaradas, guardable),
- * que es lo que tiene la fila guardada. En su propio punto de guardado y sin fallar
- * nunca: si no se puede saber, no es duplicado (va como repetido, lo de siempre).
+ * Las credenciales: la fila guardada puede tenerlas en claro (guardada antes de
+ * enmascararlas, o con una lista de campos de credencial más corta) y la que llega
+ * va a la cuarentena enmascarada (B-09). Por eso las dos se comparan enmascaradas con
+ * la misma función (tapar: enmascararLinea, con las claves de la entrega), y dentro
+ * del detalle un valor también casa con su máscara (iguales). Lo que no se puede
+ * comparar así es el valor de una credencial más allá de su máscara: la copia de la
+ * cuarentena nunca lo tiene, por diseño, y el evento guardado conserva el original.
+ * Todo lo demás, también lo que escribió el atacante fuera de las credenciales, tiene
+ * que ser idéntico. KEBAPS (0.33.3): 34.478 repetidos de rdp (NTLMv2) y mysql seguían
+ * contando por eso.
+ *
+ * En su propio punto de guardado y sin fallar nunca: si no se puede saber, no es
+ * duplicado (va como repetido, lo de siempre).
  */
 async function mismoSalvoCadena(
 	tx: Pick<typeof db, 'transaction'>,
 	sensor: string,
 	id: string,
-	guardada: string
+	llega: string,
+	tapar: (linea: string) => string
 ): Promise<boolean> {
 	try {
 		const [x] = await tx.transaction((sp) =>
@@ -738,34 +752,69 @@ async function mismoSalvoCadena(
 				.from(s.eventos)
 				.where(eq(s.eventos.id, id))
 		);
-		const a = x && x.sensor === sensor ? sinCadena(x.linea) : null;
-		return a !== null && a === sinCadena(guardada);
+		if (!x || x.sensor !== sensor) return false;
+		return igualesSalvoCadena(tapar(x.linea), tapar(llega));
 	} catch {
 		return false;
 	}
 }
 
-/* La línea sin su hashAnterior, con las claves en orden: dos iguales dan lo mismo. Null si no es JSON. */
-function sinCadena(linea: string): string | null {
-	let x: unknown;
+/*
+ * Dos líneas son el mismo evento salvo su sitio en la cadena: sin hashAnterior, cada
+ * campo idéntico; dentro del detalle, además, un texto casa con su máscara y un valor
+ * que no es texto con OCULTO (lo que deja enmascarar). Exportada para las pruebas; la
+ * migración 0077 aplica la misma regla en SQL a lo que ya estaba apartado.
+ */
+export function igualesSalvoCadena(a: string, b: string): boolean {
+	const x = objetoJson(a);
+	const y = objetoJson(b);
+	if (!x || !y) return false;
+	delete x.hashAnterior;
+	delete y.hashAnterior;
+	const claves = Object.keys(x).sort();
+	if (claves.join('\0') !== Object.keys(y).sort().join('\0')) return false;
+	return claves.every((k) =>
+		k === 'detalle' ? iguales(x[k], y[k]) : canonico(x[k]) === canonico(y[k])
+	);
+}
+
+function objetoJson(l: string): Record<string, unknown> | null {
 	try {
-		x = JSON.parse(linea);
+		const v = JSON.parse(l);
+		return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 	} catch {
 		return null;
 	}
-	if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
-	const { hashAnterior: _, ...resto } = x as Record<string, unknown>;
-	const ordenar = (v: unknown): unknown =>
-		Array.isArray(v)
-			? v.map(ordenar)
-			: v && typeof v === 'object'
-				? Object.fromEntries(
-						Object.keys(v as object)
-							.sort()
-							.map((k) => [k, ordenar((v as Record<string, unknown>)[k])])
-					)
-				: v;
-	return JSON.stringify(ordenar(resto));
+}
+
+/* Igual, o uno es la máscara del otro (mascara es idempotente: una máscara da la misma). */
+function iguales(a: unknown, b: unknown): boolean {
+	if (a === b) return true;
+	if (typeof a === 'string' && typeof b === 'string') return mascara(a) === b || mascara(b) === a;
+	const oculto = (v: unknown, otro: unknown) =>
+		v === OCULTO &&
+		otro !== null &&
+		typeof otro === 'object' &&
+		Object.keys(otro as object).length > 0;
+	if (oculto(a, b) || oculto(b, a)) return true;
+	if (Array.isArray(a) && Array.isArray(b))
+		return a.length === b.length && a.every((v, i) => iguales(v, b[i]));
+	if (
+		a &&
+		b &&
+		typeof a === 'object' &&
+		typeof b === 'object' &&
+		!Array.isArray(a) &&
+		!Array.isArray(b)
+	) {
+		const ka = Object.keys(a).sort();
+		const kb = Object.keys(b).sort();
+		return (
+			ka.join('\0') === kb.join('\0') &&
+			ka.every((k) => iguales((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+		);
+	}
+	return false;
 }
 
 async function guardarEntrega(
@@ -811,7 +860,7 @@ async function guardarEntrega(
 		 * los rodea (misma trampa e IP, a menos de un minuto) también es de la prueba. Una
 		 * pasada antes, porque la marca llega en medio de la conexión.
 		 */
-		const marcados = abiertas.some((p) => p.marca)
+		const marcadosAqui = abiertas.some((p) => p.marca)
 			? marcadosDePrueba(
 					lineas.flatMap((l) => {
 						if (l.length > LIMITE_LINEA) return [];
@@ -824,7 +873,12 @@ async function guardarEntrega(
 					}),
 					recibidoAhora,
 					abiertas
-				).concat(await marcadosGuardados(tx, abiertas))
+				)
+			: [];
+		/* Lo guardado antes que la marca, de la prueba también (marcarVecinos). */
+		if (marcadosAqui.length) await marcarVecinos(tx, marcadosAqui);
+		const marcados = abiertas.some((p) => p.marca)
+			? marcadosAqui.concat(await marcadosGuardados(tx, abiertas))
 			: [];
 		const nuevos: Evento[] = [];
 		let anterior = fila.ultimoHash;
@@ -969,9 +1023,12 @@ async function guardarEntrega(
 										usuario: evento.origen.usuario ? sinNulos(evento.origen.usuario) : null,
 										conexionEstablecida: evento.conexionEstablecida,
 										alerta: c.alerta ? sinNulos(c.alerta) : null,
+										/* Del canario (canario.ts): prueba, y fuera de la lista de eventos. */
+										canario: deLaPrueba.some((p) => p.quien === QUIEN_CANARIO),
 										prueba,
 										retenidoMs: coste.retenidoMs,
-										bytesEnviados: coste.bytesEnviados
+										bytesEnviados: coste.bytesEnviados,
+										...columnasAtacante(evento.detalle)
 									})
 									.returning({ recibido: s.eventos.recibido });
 								return x.recibido;
@@ -984,7 +1041,9 @@ async function guardarEntrega(
 								message?: string;
 							};
 							if (causa.code === '23505' && causa.constraint_name === 'eventos_pkey') {
-								duplicado = await mismoSalvoCadena(lt, sensor, evento.id, g.linea);
+								duplicado = await mismoSalvoCadena(lt, sensor, evento.id, linea, (l) =>
+									enmascararLinea(l, clavesDeLaEntrega(), c.contrasena)
+								);
 								motivo = duplicado ? MOTIVO_DUPLICADO : MOTIVO_REPETIDO;
 							} else motivo = `could not be saved: ${String(causa.message ?? err).slice(0, 200)}`;
 						}

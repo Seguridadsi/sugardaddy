@@ -18,7 +18,7 @@ func TestCadaContenedorLlevaSuSensor(t *testing.T) {
 		ID:         "ssh-backup",
 		Parametros: map[string]any{"nombre": "srv01"},
 		Manifiesto: plan.Manifiesto{
-			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:1", Entorno: map[string]any{"H": "${nombre}"}, Escribibles: []string{"/var"}, Registros: "/log"},
+			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", Entorno: map[string]any{"H": "${nombre}"}, Escribibles: []string{"/var"}, Registros: "/log"},
 			Aislamiento: &plan.Aislamiento{SoloLectura: true, CPU: 0.5, MemoriaMb: 64},
 		},
 	}
@@ -52,7 +52,7 @@ func TestTrampaSiempreConTopes(t *testing.T) {
 		nano int64
 	}{{0.25, 250_000_000}, {0, 500_000_000}} {
 		s := plan.TrampaPlan{ID: "redis-1", Manifiesto: plan.Manifiesto{
-			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:1", Registros: "/log"},
+			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", Registros: "/log"},
 			Aislamiento: &plan.Aislamiento{CPU: c.cpu, MemoriaMb: 64},
 		}}
 		cfg, _, err := config(Opciones{Datos: "/d", Escucha: "127.0.0.1"}, "s", "", s, false, nil)
@@ -71,7 +71,7 @@ func TestLicenciaSeMontaDeSoloLectura(t *testing.T) {
 	s := plan.TrampaPlan{
 		ID: "mysql-1",
 		Manifiesto: plan.Manifiesto{
-			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:1", Registros: "/log"},
+			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", Registros: "/log"},
 			Aislamiento: &plan.Aislamiento{CPU: 0.5, MemoriaMb: 64},
 		},
 	}
@@ -125,7 +125,7 @@ func TestLicenciaSeMontaDeSoloLectura(t *testing.T) {
 func TestPuertosEntornoYFicherosDelFormulario(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
-		"imagen": "x@sha256:1", "registros": "/log",
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
 		"puertos": [
 			{"interno": 2222, "expuesto": "${ssh}", "protocolo": "tcp"},
 			{"interno": 2223, "expuesto": "${tel}", "protocolo": "tcp", "si": "telnet"},
@@ -171,7 +171,7 @@ func TestPuertosEntornoYFicherosDelFormulario(t *testing.T) {
 func TestPuertoLocalSePublicaEnLaIPDeRed(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
-		"imagen": "x@sha256:1", "registros": "/log",
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
 		"puertos": [
 			{"interno": 1053, "expuesto": 53, "protocolo": "udp"},
 			{"interno": 1123, "expuesto": 123, "protocolo": "udp"}
@@ -221,7 +221,7 @@ func TestPuertoLocalSePublicaEnLaIPDeRed(t *testing.T) {
 func TestHuecoIPsAnfitrion(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
-		"imagen": "x@sha256:1", "registros": "/log",
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
 		"entorno": {"IPS": "${sd.ipsAnfitrion}"}
 	}`), &c); err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestHuecoIPsAnfitrion(t *testing.T) {
 func TestHuecoMarca(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
-		"imagen": "x@sha256:1", "registros": "/log",
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
 		"entorno": {"MARCA": "${sd.marca}"}
 	}`), &c); err != nil {
 		t.Fatal(err)
@@ -285,7 +285,7 @@ func TestHuecoMarca(t *testing.T) {
 func TestHuecoMigas(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
-		"imagen": "x@sha256:1", "registros": "/log",
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
 		"entorno": {"MIGAS": "${sd.migas}"}
 	}`), &c); err != nil {
 		t.Fatal(err)
@@ -320,7 +320,7 @@ func TestHuecoMigas(t *testing.T) {
 func TestTrampaConDireccionPropiaDeLaMaquina(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
-		"imagen": "x@sha256:1", "registros": "/log",
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
 		"entorno": {"IPS": "${sd.ipsAnfitrion}"},
 		"puertos": [{"interno": 8443, "expuesto": 443, "protocolo": "tcp"}]
 	}`), &c); err != nil {
@@ -388,5 +388,21 @@ func TestTrampaConDireccionPropiaDeLaMaquina(t *testing.T) {
 	}
 	if _, donde, err := config(fija, "s", "", trampa("x", "10.50.0.4"), false, nil); err != nil || donde[0] != "10.50.0.4:443" {
 		t.Fatalf("con escucha fija, la misma: %v %v", donde, err)
+	}
+}
+
+// S-05 (auditoría del 2026-11-24): una imagen del manifiesto que no es una referencia de
+// imagen no llega al motor, con su código estable.
+func TestImagenQueNoEsReferenciaSeRechaza(t *testing.T) {
+	for _, mala := range []string{"--privileged", "x y", "X@sha256:1", "a/../b"} {
+		s := plan.TrampaPlan{ID: "t", Manifiesto: plan.Manifiesto{
+			Contenedor:  &plan.Contenedor{Imagen: mala, Registros: "/log"},
+			Aislamiento: &plan.Aislamiento{CPU: 0.5, MemoriaMb: 64},
+		}}
+		_, _, err := config(Opciones{Datos: "/d", Escucha: "127.0.0.1"}, "s", "", s, false, nil)
+		var c *errorConCodigo
+		if !errors.As(err, &c) || c.codigo != CodigoImagen {
+			t.Fatalf("%q: %v", mala, err)
+		}
 	}
 }

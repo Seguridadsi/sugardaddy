@@ -37,6 +37,7 @@ const trampa = (c: Partial<TrampaMapa> = {}): TrampaMapa => ({
 	objetivo: null,
 	pictograma: null,
 	procedencia: null,
+	plantilla: null,
 	...c
 });
 const sensor = (c: Partial<SensorMapa> = {}): SensorMapa => ({
@@ -342,6 +343,22 @@ describe('detalleNodo', () => {
 
 	it('lo que ya no está no se encuentra', () => {
 		expect(detalleNodo(base, 't:nada')).toBeNull();
+	});
+
+	it('un grupo por plantilla tiene las trampas de esa plantilla, y el de sin plantilla las demás', () => {
+		const ms = { id: 'ms', nombre: 'Microsoft internal' };
+		const x = trampa({ id: 'x', plantilla: ms });
+		const y = trampa({ id: 'y', plantilla: ms });
+		const z = trampa({ id: 'z' });
+		const m = mapa([zona({ sensores: [sensor({ id: 'n', trampas: [x, y, z] })] })]);
+		expect(detalleNodo(m, 'f:c:n:p:ms')).toEqual({
+			tipo: 'familia',
+			grupo: 'plantilla',
+			familia: null,
+			nombre: 'Microsoft internal',
+			trampas: [x, y]
+		});
+		expect(detalleNodo(m, 'f:c:n:p:')).toMatchObject({ nombre: 'No template', trampas: [z] });
 	});
 });
 

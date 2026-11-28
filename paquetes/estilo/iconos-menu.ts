@@ -50,6 +50,8 @@ export const ICONOS_MENU = {
 	origenes: [circulo(12, 12, 9), 'M3 12h18', 'M12 3c3.2 3 3.2 15 0 18-3.2-3-3.2-15 0-18Z'],
 	avisos: ['M6 9.5a6 6 0 1 1 12 0c0 5.5 2.5 7.5 2.5 7.5h-17S6 15 6 9.5Z', 'M10 20.5a2 2 0 0 0 4 0'],
 	informes: ['M6 3h8l5 5v13H6V3Z', 'M14 3v5h5', 'M9 13h7', 'M9 17h7'],
+	/* Una tablilla con una marca: las medidas a las que ayudan las trampas. */
+	cumplimiento: ['M9 3.5h6v3H9z', 'M7 5H5v16h14V5h-2', 'M8.5 13.5l2.5 2.5 4.5-4.5'],
 	usuarios: [
 		circulo(9, 8, 3.5),
 		'M2.5 20.5c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5',

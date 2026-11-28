@@ -201,7 +201,7 @@
 	<pre><code>sudo touch {data.carpeta}/abrir-consola</code></pre>
 </section>
 
-{#if a.estado !== 'abierta'}
+{#if a.estado !== 'abierta' || a.emergencia}
 	<section class="panel bloque">
 		<h2>Leave it open to everyone</h2>
 		<p class="ayuda">

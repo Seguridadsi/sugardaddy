@@ -100,10 +100,12 @@
 {#if data.sinCertificado && pestana === 'sensors'}
 	<p class="aviso-mtls" role="status">
 		{data.sinCertificado === 1
-			? '1 remote sensor connects'
-			: `${data.sinCertificado} remote sensors connect`} with its token only, without a client certificate{data.politicaMtls ===
-		'require'
-			? ' and is refused'
+			? '1 remote sensor connects with its token only'
+			: `${data.sinCertificado} remote sensors connect with their token only`}, without a client
+		certificate{data.politicaMtls === 'require'
+			? data.sinCertificado === 1
+				? ', and is refused'
+				: ', and are refused'
 			: ''}.
 		<a href="/settings/sensor-certificates">Review sensor certificates</a>
 	</p>

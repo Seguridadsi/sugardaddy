@@ -217,6 +217,7 @@ describe('pruebasDe', () => {
 		desde: new Date(T),
 		hasta: new Date(T + 15 * min),
 		evento: null,
+		quien: 'ana',
 		...x
 	});
 	const de = (e: Evento, cuando: number, a: PruebaAbierta[]) =>

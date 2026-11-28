@@ -25,7 +25,7 @@ func TestSdMotorAceptaLoQueCreaElSensor(t *testing.T) {
 	var m plan.Manifiesto
 	if err := json.Unmarshal([]byte(`{
 		"id": "redis",
-		"contenedor": {"imagen": "r/redis@sha256:aaaa", "registros": "/log", "escribibles": ["/data"],
+		"contenedor": {"imagen": "r/redis@sha256:6161616100000000000000000000000000000000000000000000000000000000", "registros": "/log", "escribibles": ["/data"],
 			"ficheros": [{"destino": "/etc/redis.conf", "contenido": "port ${puerto}"}],
 			"puertos": [{"interno": 6379, "expuesto": "${puerto}", "protocolo": "tcp"}]},
 		"aislamiento": {"soloLectura": true, "cpu": 0.5, "memoriaMb": 64}
@@ -61,7 +61,7 @@ func TestSdMotorAceptaLoQueCreaElSensor(t *testing.T) {
 	var red plan.Manifiesto
 	if err := json.Unmarshal([]byte(`{
 		"id": "darknet",
-		"contenedor": {"imagen": "r/darknet@sha256:cccc", "registros": "/log"},
+		"contenedor": {"imagen": "r/darknet@sha256:6363636300000000000000000000000000000000000000000000000000000000", "registros": "/log"},
 		"red": {"modo": "ip-propia", "capturar": "10.0.0.0/24"},
 		"aislamiento": {"soloLectura": true, "cpu": 0.25, "memoriaMb": 64}
 	}`), &red); err != nil {

@@ -13,7 +13,7 @@
  * latido y lo que cuenta el sensor de su máquina (avisosSensor) y, en las
  * trampas cuya señal es otra trampa, con el estado de esa otra.
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { EJECUTORES, motivo, validarParametros, viaDe } from '@sugardaddy/contrato';
 import type { Capacidades, Colocacion, Honeycosa, Motivo } from '@sugardaddy/contrato';
 import { avisosSensor } from '$lib/capacidades';
@@ -32,6 +32,7 @@ export const DESCARTES_PLAN: readonly string[] = [
 	'licencia.sin',
 	'licencia.caducada',
 	'licencia.revocada',
+	'licencia.sin-registro',
 	'registro.sin',
 	'registro.caducado',
 	'partner.caducado',
@@ -54,6 +55,8 @@ export const MOTIVOS_COLOCACION = {
 	'aislamiento.se-ven':
 		'The honeypots on this machine can see each other: the container engine does not enforce isolation between them.',
 	'red.ip-oculta': 'The honeypots on this machine do not see the IP of whoever connects.',
+	'espacio.disco-lleno':
+		'Its own disk is almost full. It keeps running, but it may stop saving the files attackers leave and its own logs. Check what it is storing, or remove it and deploy it again to start with an empty disk.',
 	'retirada.pendiente':
 		'It still has to be removed from the target using its removal steps, and marked as removed here.',
 	/* Las de un conector (graph@1, D3): las coloca y las retira la consola por la conexión del tenant. */
@@ -65,7 +68,12 @@ export const MOTIVOS_COLOCACION = {
 	'conector.perdida':
 		'The file is no longer where it was placed: someone moved or deleted it outside Sugardaddy.',
 	'conector.cambiada':
-		'Someone changed the file after it was placed, so Sugardaddy will not delete it. Delete it yourself and click "I have removed it".'
+		'Someone changed the file after it was placed, so Sugardaddy will not delete it. Delete it yourself and click "I have removed it".',
+	/* Las de Intune (intune@1, docs/diseno/intune.md). */
+	'intune.limpiando':
+		'Intune is running the cleanup script on the devices. Sugardaddy deletes the script when the cleanup period of the connection ends.',
+	'intune.perdida':
+		'The Intune script is gone: someone deleted it in Intune. The devices that ran it keep the file until you remove this honeypot, which sends the cleanup.'
 } as const;
 export type CodigoColocacion = keyof typeof MOTIVOS_COLOCACION;
 
@@ -146,7 +154,8 @@ const enCamino = (f: FilaColocacion) =>
  *   degradada si estaba puesta, y si no, sigue por colocar; con el código del
  *   sensor o, si no lo trae (sensores 0.12 y 0.13), despliegue.error o
  *   despliegue.parada;
- * - sin error y con un aviso que degrada (aislamiento.se-ven): degradada;
+ * - sin error y con un aviso que degrada (aislamiento.se-ven, espacio.disco-lleno):
+ *   degradada;
  * - limpio: puesta (comprobada si ya llegó algún evento suyo) y sin motivo,
  *   también si ya lo estaba con el código de un descarte de antes.
  * Una trampa fuera del plan no cambia: el estado llega tarde (el sensor aún
@@ -162,6 +171,8 @@ export function trasEstado(f: FilaColocacion, e: EstadoTrampa, ahora: Date): Cam
 	}
 	if (e.avisos?.includes('aislamiento.se-ven'))
 		return hacia(f, 'degradada', 'aislamiento.se-ven', ahora);
+	if (e.avisos?.includes('espacio.disco-lleno'))
+		return hacia(f, 'degradada', 'espacio.disco-lleno', ahora);
 	return hacia(f, f.comprobada ? 'comprobada' : 'colocada', null, ahora);
 }
 
@@ -639,7 +650,7 @@ export async function estadosVisibles(ahora = Date.now()): Promise<Map<string, E
 	const vigias = await db
 		.select({ trampa: s.balizas.trampa, ultimoVivo: s.balizas.ultimoVivo })
 		.from(s.balizas)
-		.where(eq(s.balizas.clase, 'vigia'));
+		.where(and(eq(s.balizas.clase, 'vigia'), isNull(s.balizas.rotacion)));
 	const contexto: ContextoVisible = {
 		ahora,
 		sensores: new Map(sensores.map((x) => [x.id, x])),

@@ -152,6 +152,23 @@ describe('transiciones de §8.1: una prueba por fila', () => {
 		}
 	);
 
+	it('con el disco propio casi lleno (espacio.disco-lleno): degradada, y vuelve al bajar', () => {
+		const r = c.trasEstado(
+			fila('comprobada'),
+			{ ...limpio, avisos: ['espacio.disco-lleno'] },
+			AHORA
+		);
+		const degradada = { ...fila('comprobada'), ...r };
+		expect(degradada).toMatchObject({
+			colocacion: 'degradada',
+			colocacionMotivo: 'espacio.disco-lleno'
+		});
+		expect(c.MOTIVOS_COLOCACION['espacio.disco-lleno']).toMatch(/almost full/);
+		const vuelta = c.trasEstado(degradada, limpio, AHORA);
+		expect({ ...degradada, ...vuelta }).toMatchObject({ colocacionMotivo: null });
+		expect({ ...degradada, ...vuelta }.colocacion).not.toBe('degradada');
+	});
+
 	it('los demás avisos no cambian la colocación', () => {
 		for (const aviso of [
 			'aislamiento.sin-garantia',

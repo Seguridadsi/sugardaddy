@@ -2,6 +2,7 @@ package intermediario
 
 import (
 	"slices"
+	"strings"
 )
 
 // Valores del hecho motor.aislamiento: con qué se aíslan las trampas en este nodo.
@@ -21,7 +22,12 @@ type Aislamiento struct {
 	Valor    string `json:"valor"`
 	Runsc    bool   `json:"runsc"`
 	AppArmor string `json:"apparmor,omitempty"`
-	// Motivo, si no es gVisor: por qué no.
+	// SinSeccomp: el motor no tiene seccomp (GET /info sin «name=seccomp»).
+	// sd-motor pone igual el perfil, sin rebajarlo, y Docker no deja crear la
+	// trampa: el hecho lo cuenta para que la consola diga por qué y qué hacer.
+	SinSeccomp bool `json:"sinSeccomp,omitempty"`
+	// Motivo, si no es gVisor: por qué no (o, sin seccomp, MotivoSinSeccomp,
+	// que es lo que impide poner las trampas).
 	Motivo string `json:"motivo,omitempty"`
 }
 
@@ -29,12 +35,22 @@ type Aislamiento struct {
 const (
 	MotivoSinRunsc = "aislamiento.sin-runsc"
 	MotivoRunscNo  = "aislamiento.runsc-desactivado"
+	// El motor no tiene seccomp (núcleo sin CONFIG_SECCOMP, o la emulación de
+	// Rosetta de las máquinas amd64 de OrbStack): ninguna trampa en runc arranca.
+	MotivoSinSeccomp = "aislamiento.sin-seccomp"
 )
 
-// Decidir el aislamiento con los runtimes que dice el motor (GET /info) y el
-// perfil AppArmor que el instalador ha cargado ("" si ninguno).
-func Decidir(runtimes []string, usarRunsc bool, apparmor string) Aislamiento {
-	a := Aislamiento{AppArmor: apparmor}
+// TieneSeccomp: si el motor dice en GET /info (SecurityOptions) que tiene seccomp.
+func TieneSeccomp(opciones []string) bool {
+	return slices.ContainsFunc(opciones, func(o string) bool {
+		return o == "name=seccomp" || strings.HasPrefix(o, "name=seccomp,")
+	})
+}
+
+// Decidir el aislamiento con los runtimes que dice el motor (GET /info), si tiene
+// seccomp, y el perfil AppArmor que el instalador ha cargado ("" si ninguno).
+func Decidir(runtimes []string, usarRunsc, seccomp bool, apparmor string) Aislamiento {
+	a := Aislamiento{AppArmor: apparmor, SinSeccomp: !seccomp}
 	switch {
 	case slices.Contains(runtimes, "runsc") && usarRunsc:
 		a.Runsc, a.Valor = true, AislamientoRunsc
@@ -47,6 +63,9 @@ func Decidir(runtimes []string, usarRunsc bool, apparmor string) Aislamiento {
 	a.Valor = AislamientoSeccomp
 	if apparmor != "" {
 		a.Valor = AislamientoPerfiles
+	}
+	if !seccomp {
+		a.Motivo = MotivoSinSeccomp
 	}
 	return a
 }

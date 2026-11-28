@@ -10,7 +10,7 @@
  * una a mano (manual@1) se guarda con sus pasos, generados con los datos del
  * destino y de la trampa a la que apunta.
  */
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	EJECUTORES,
 	elegir,
@@ -703,7 +703,7 @@ export async function regenerarPasos(
 		const [doc] = await tx
 			.select({ nombre: s.balizas.nombre })
 			.from(s.balizas)
-			.where(eq(s.balizas.trampa, id));
+			.where(and(eq(s.balizas.trampa, id), isNull(s.balizas.rotacion)));
 		await actualizarPendiente(tx, id, {
 			nombre: v.nombre,
 			ubicacion: ubicacionDe(v.parametros, doc?.nombre)

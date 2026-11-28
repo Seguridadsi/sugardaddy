@@ -49,6 +49,17 @@ const NombreCortafuegosAnfitrion = "sugardaddy-cortafuegos-anfitrion"
 // reinicio o un «nft flush ruleset» la quitan).
 const RepasoEstricto = 5 * time.Minute
 
+// EsperaRevertida: lo que se espera antes de volver a probar una tabla que no se
+// confirmó, y que se dobla con cada fallo seguido de la misma (hasta EsperaMaxima).
+// Antes, la siguiente vuelta (unos 30 s) la volvía a poner: con una tabla que no
+// puede confirmarse, la máquina pasaba tres cuartas partes del tiempo con ella puesta
+// sin confirmar (visto en una VM de Azure el 2026-11-25, con la salida restringida).
+// Una tabla distinta (otro ajuste, otra lista) se prueba enseguida.
+const (
+	EsperaRevertida = 15 * time.Minute
+	EsperaMaxima    = 2 * time.Hour
+)
+
 // PlazoEstricto por defecto: lo que espera el auxiliar a la confirmación.
 const PlazoEstricto = 90 * time.Second
 
@@ -115,13 +126,18 @@ type EstrictoNodo struct {
 
 	// Dobles para las pruebas.
 	Publicados func(ctx context.Context) ([]cortafuegos.Publicado, error)
-	Resolver   func(ctx context.Context, host string) ([]netip.Addr, error)
-	Marcar     func(ctx context.Context, direccion string) error
-	Lanzar     func(ctx context.Context, imagen string, env []string, confirmar func(huella string) bool) cortafuegos.ResultadoEstricto
-	Ahora      func() time.Time
+	// Redes: los puentes del nodo y las IP de las trampas con IP propia (S-02, S-01).
+	Redes    func(ctx context.Context) (puentes, propias []string, err error)
+	Resolver func(ctx context.Context, host string) ([]netip.Addr, error)
+	Marcar   func(ctx context.Context, direccion string) error
+	Lanzar   func(ctx context.Context, imagen string, env []string, confirmar func(huella string) bool) cortafuegos.ResultadoEstricto
+	Ahora    func() time.Time
 
 	huella        string
 	cuando        time.Time
+	fallida       string // la última tabla que no se confirmó
+	fallidaEn     time.Time
+	fallos        int // fallos seguidos de esa misma tabla
 	estado        string
 	ultimoDetalle string
 	registrado    string
@@ -181,11 +197,31 @@ func (e *EstrictoNodo) hayEmergencia() bool {
 	return err == nil && e.ahora().Sub(st.ModTime()) <= VidaEmergencia
 }
 
+// espera: lo que falta antes de volver a probar la tabla que no se confirmó.
+func (e *EstrictoNodo) espera() time.Duration {
+	d := EsperaRevertida
+	for i := 1; i < e.fallos && d < EsperaMaxima; i++ {
+		d *= 2
+	}
+	return min(d, EsperaMaxima)
+}
+
 func (e *EstrictoNodo) anotar(estado, detalle, huella string) {
 	if estado != cortafuegos.EstrictoAplicado {
 		e.huella = ""
 	} else {
 		e.huella = huella
+	}
+	switch {
+	case estado == cortafuegos.EstrictoRevertido && huella != "":
+		if huella == e.fallida {
+			e.fallos++
+		} else {
+			e.fallida, e.fallos = huella, 1
+		}
+		e.fallidaEn = e.ahora()
+	case estado == cortafuegos.EstrictoAplicado:
+		e.fallida, e.fallos = "", 0
 	}
 	e.estado, e.cuando = estado, e.ahora()
 	if e.Log != nil && estado+detalle != e.registrado {
@@ -211,9 +247,21 @@ func (e *EstrictoNodo) aplicar(ctx context.Context, env map[string]string, cfg C
 	if err != nil {
 		return fmt.Errorf("published ports: %w", err)
 	}
+	redes := e.Redes
+	if redes == nil && e.Docker != nil {
+		redes = e.redesDocker
+	}
+	var puentes, propias []string
+	if redes != nil {
+		if puentes, propias, err = redes(ctx); err != nil {
+			return fmt.Errorf("node networks: %w", err)
+		}
+	}
 	est := cortafuegos.Estricto{
-		Consola:    cortafuegos.ConsolaEstricta{Puerto: puerto, Abierta: cfg.Consola.Estado != "restringida", Redes: cfg.Consola.Redes},
-		Publicados: pub,
+		Consola:        cortafuegos.ConsolaEstricta{Puerto: puerto, Abierta: cfg.Consola.Estado != "restringida", Redes: cfg.Consola.Redes},
+		Publicados:     pub,
+		Puentes:        puentes,
+		TrampasPropias: propias,
 	}
 	if e.SinConsola {
 		est.Consola = cortafuegos.ConsolaEstricta{}
@@ -246,6 +294,9 @@ func (e *EstrictoNodo) aplicar(ctx context.Context, env map[string]string, cfg C
 		return err
 	}
 	if huella == e.huella && e.ahora().Sub(e.cuando) < RepasoEstricto {
+		return nil
+	}
+	if huella == e.fallida && e.ahora().Sub(e.fallidaEn) < e.espera() {
 		return nil
 	}
 	plazo := PlazoEstricto
@@ -383,6 +434,98 @@ func (e *EstrictoNodo) publicadosDocker(ctx context.Context) ([]cortafuegos.Publ
 		r = append(r, PublicadosDe(l)...)
 	}
 	return r, nil
+}
+
+// redesDocker lee de Docker los puentes del nodo y las IP de las trampas con IP propia.
+func (e *EstrictoNodo) redesDocker(ctx context.Context) ([]string, []string, error) {
+	servicios, err := e.Docker.ListarConEtiqueta(ctx, EtiquetaServicio)
+	if err != nil {
+		return nil, nil, err
+	}
+	trampas, err := e.Docker.ListarConEtiqueta(ctx, "sugardaddy.trampa")
+	if err != nil {
+		return nil, nil, err
+	}
+	redes := map[string]docker.Red{}
+	for _, l := range [][]docker.Contenedor{servicios, trampas} {
+		for _, c := range l {
+			for _, p := range c.NetworkSettings.Networks {
+				if p.NetworkID == "" {
+					continue
+				}
+				if _, ya := redes[p.NetworkID]; ya {
+					continue
+				}
+				r, err := e.Docker.InspeccionarRed(ctx, p.NetworkID)
+				if docker.NoExiste(err) {
+					continue // se ha quitado entre la lista y la inspección
+				}
+				if err != nil {
+					return nil, nil, err
+				}
+				redes[p.NetworkID] = r
+			}
+		}
+	}
+	puentes, propias := RedesDelNodo(servicios, trampas, redes)
+	return puentes, propias, nil
+}
+
+// RedesDelNodo saca, de los contenedores del nodo y de sus trampas y de las redes a las
+// que están unidos (por id), dos cosas para el cortafuegos estricto:
+//
+//   - puentes: la interfaz de cada red «bridge» de los servicios del nodo (la que fija
+//     com.docker.network.bridge.name, o «br-» y los 12 primeros del id, como la nombra
+//     Docker). Nunca una red en la que haya una trampa, ni un puente sd-trampas*: solo
+//     desde estos puentes llegan los contenedores a la consola y a los publicados (S-02).
+//   - propias: las IP de las trampas unidas a una red macvlan o ipvlan (el modo «IP
+//     propia»), también la fija de una parada, para tirar lo que venga de ellas (S-01).
+func RedesDelNodo(servicios, trampas []docker.Contenedor, redes map[string]docker.Red) (puentes, propias []string) {
+	conTrampa := map[string]bool{}
+	vistas := map[string]bool{}
+	for _, c := range trampas {
+		for _, p := range c.NetworkSettings.Networks {
+			conTrampa[p.NetworkID] = true
+			r, ok := redes[p.NetworkID]
+			if !ok || (r.Driver != "macvlan" && r.Driver != "ipvlan") {
+				continue
+			}
+			ips := []string{p.IPAddress, p.GlobalIPv6Address}
+			if p.IPAMConfig != nil {
+				ips = append(ips, p.IPAMConfig.IPv4Address, p.IPAMConfig.IPv6Address)
+			}
+			for _, ip := range ips {
+				if a, err := netip.ParseAddr(ip); err == nil && !vistas[a.String()] {
+					vistas[a.String()] = true
+					propias = append(propias, a.String())
+				}
+			}
+		}
+	}
+	vistos := map[string]bool{}
+	for _, c := range servicios {
+		for _, p := range c.NetworkSettings.Networks {
+			r, ok := redes[p.NetworkID]
+			if !ok || r.Driver != "bridge" || conTrampa[p.NetworkID] {
+				continue
+			}
+			nombre := r.Options[docker.OpcionNombrePuente]
+			if nombre == "" {
+				if len(p.NetworkID) < 12 {
+					continue
+				}
+				nombre = "br-" + p.NetworkID[:12]
+			}
+			if strings.HasPrefix(nombre, cortafuegos.PrefijoPuenteTrampas) || vistos[nombre] {
+				continue
+			}
+			vistos[nombre] = true
+			puentes = append(puentes, nombre)
+		}
+	}
+	sort.Strings(puentes)
+	sort.Strings(propias)
+	return puentes, propias
 }
 
 // PublicadosDe saca los puertos publicados de una lista de contenedores.

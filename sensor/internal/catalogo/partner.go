@@ -53,6 +53,14 @@ type Traedor struct {
 	Confianza actualizador.Confianza
 	Log       func(string, ...any)
 	Ahora     func() time.Time
+	Registro  ComprobadorRegistro
+	Politica  func() actualizador.PoliticaDocumentos
+	Aviso     func(string)
+}
+
+// ComprobadorRegistro: lo que el traedor de Cloud usa del vigía de la marca.
+type ComprobadorRegistro interface {
+	ComprobarDocumento(ctx context.Context, tipo, texto string, ahora time.Time) (string, string)
 }
 
 func (t *Traedor) Vuelta(context.Context) error { return nil }

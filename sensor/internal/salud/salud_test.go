@@ -1,6 +1,7 @@
 package salud
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -110,5 +111,38 @@ func TestAgrupar(t *testing.T) {
 	}
 	if r := Agrupar([]Contenedor{{Trampa: "x", Estado: "running", Saludable: "unhealthy"}}); r[0].Estado != "unhealthy" || r[0].EnMarcha {
 		t.Fatalf("sin salud: %+v", r)
+	}
+}
+
+func TestSinMemoria(t *testing.T) {
+	r := Agrupar([]Contenedor{
+		{Trampa: "a", Principal: true, Estado: "running"},
+		{Trampa: "a", Estado: "running", SinMemoria: true},
+		{Trampa: "b", Principal: true, Estado: "running"},
+	})
+	if !r[0].SinMemoria || r[1].SinMemoria {
+		t.Fatalf("sin memoria: %+v", r)
+	}
+}
+
+func TestLatidos(t *testing.T) {
+	var l Latidos
+	if l.Foto(time.Unix(0, 0)) != nil {
+		t.Fatal("sin trabajos no hay foto")
+	}
+	inicio := time.Unix(1000, 0)
+	l.Empezar(inicio, ProcesoPlan, ProcesoEstado)
+	l.Mal(ProcesoPlan, inicio.Add(10*time.Second))
+	l.Apuntar(ProcesoPlan, errors.New("x"), inicio.Add(20*time.Second))
+	l.Apuntar(ProcesoEstado, nil, inicio.Add(30*time.Second))
+	// Empezar otra vez no borra lo que ya se sabe.
+	l.Empezar(inicio.Add(40*time.Second), ProcesoPlan)
+	f := l.Foto(inicio.Add(60 * time.Second))
+	if f[ProcesoPlan] != (Proceso{Hace: 60, Fallos: 2}) || f[ProcesoEstado] != (Proceso{Hace: 30}) {
+		t.Fatalf("foto: %+v", f)
+	}
+	l.Bien(ProcesoPlan, inicio.Add(70*time.Second))
+	if p := l.Foto(inicio.Add(70 * time.Second))[ProcesoPlan]; p != (Proceso{}) {
+		t.Fatalf("tras salir bien: %+v", p)
 	}
 }

@@ -41,8 +41,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.11@sha256:3a230187151f60863115537f7f46262bdbad3317236123b7a7711873aebce8db
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.11@sha256:3a230187151f60863115537f7f46262bdbad3317236123b7a7711873aebce8db
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.12@sha256:d9132cc3170b89e6d157207e9e0c88b0148e689bf957755a42d4228de2671b65
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.12@sha256:d9132cc3170b89e6d157207e9e0c88b0148e689bf957755a42d4228de2671b65
   puertos:
     - { interno: 8080, expuesto: '${puertoWeb}', protocolo: tcp }
   entorno:
@@ -209,6 +209,7 @@ eventos:
     - ruta
     - metodo
     - agente
+    - cabeceras
     - resultado
     - grave
     - agente_ia
@@ -252,6 +253,7 @@ eventos:
     ruta: Path
     metodo: Method
     agente: Tool (User-Agent)
+    cabeceras: Request headers (names only)
     resultado: Result
     grave: Why it is critical
     motivo: Reason

@@ -193,6 +193,25 @@ describe.skipIf(!process.env.DATABASE_URL)('anfitrion en la base', async () => {
 		expect(f[1].detalle).toMatchObject({ nuevas: [`root ${k2}`], quitadas: [] });
 	});
 
+	it('las copias que programa el auxiliar van a la auditoría; un fallo, una vez', async () => {
+		const con = (estado: string) =>
+			a.leerHechos({
+				docker: { desfasada: false },
+				maquina: { auditd: { estado: 'puesta' }, copias: { estado, detalle: 'd' } }
+			})!;
+		await a.recibirHechos(con('puesta'));
+		expect(await a.recibirHechos(con('programada'))).toEqual([
+			'host change: nightly backups scheduled'
+		]);
+		expect(await a.recibirHechos(con('puesta'))).toEqual([]);
+		expect(await a.recibirHechos(con('fallo'))).toEqual([
+			'host change: nightly backups could not be scheduled'
+		]);
+		expect(await a.recibirHechos(con('fallo'))).toEqual([]);
+		// Un actualizador de antes no cuenta las copias.
+		expect(a.leerHechos({ docker: { desfasada: false }, maquina: {} })!.copias).toBeNull();
+	});
+
 	it('el cortafuegos: solo apunta lo que cambia, y lo resume en el latido', async () => {
 		expect(await a.recibirEstricto({ estado: 'inventado' })).toBe(false);
 		const h = 'a'.repeat(64);

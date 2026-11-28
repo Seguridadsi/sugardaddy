@@ -244,9 +244,13 @@ instalar_docker() {
 	command -v apt-get >/dev/null || { echo "Docker is required (automatic installation only on Ubuntu and Debian)"; exit 1; }
 	echo "==> Installing Docker"
 	. /etc/os-release
-	apt-get update -qq && apt-get install -y -qq ca-certificates curl >/dev/null
+	apt-get update -qq && apt-get install -y -qq ca-certificates curl gnupg >/dev/null
 	install -m 0755 -d /etc/apt/keyrings
+	# La clave del repositorio, solo si su huella es la publicada por Docker: TLS al
+	# nombre no basta para dar a apt una clave con la que instalar como root.
 	curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+	[[ "$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')" == 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 ]] ||
+		{ rm -f /etc/apt/keyrings/docker.asc; echo "The Docker repository key does not have the expected fingerprint: not installing"; exit 1; }
 	echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
 	apt-get update -qq && apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
 }
@@ -627,10 +631,12 @@ ExecStart=/usr/local/lib/sugardaddy/sd-discos discos-anfitrion /var/lib/sugardad
 # Montar un fichero en loop y formatearlo pide CAP_SYS_ADMIN; dejar las carpetas a
 # quien las usa, CHOWN y FOWNER. Nada más. Sin red. Sin espacio de montaje propio
 # (ProtectSystem, PrivateTmp…): los discos que monta tienen que verse en la máquina.
+# Tampoco PrivateNetwork: en systemd 255 (Ubuntu 24.04) trae su propio espacio de
+# montaje y los discos se quedaban dentro. Sin red por las familias y las IP.
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
 AmbientCapabilities=
 NoNewPrivileges=yes
-PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes
@@ -662,6 +668,18 @@ UNIDAD
 # --- fin del aislamiento de las trampas ---
 sd_aislar_trampas "$DIR/.env" "$DIR/datos/sensor" "$SENSOR_IMG"
 PASO="start the node"
+# El cerrojo que comparte con el actualizador y sus auxiliares (sensor/internal/actualizador/
+# cerrojo.go): sin él, el auxiliar de la CA de sensores, que el actualizador lanza en cuanto
+# arranca, recreaba https a la vez que este instalador y uno de los dos fallaba con «is already
+# in use by container» (visto en OrbStack). Se tiene hasta dejar exportada la raíz de la CA;
+# ellos esperan. Sin flock (no pasa en Linux), como antes.
+[[ -L .cerrojo-compose ]] && rm -f .cerrojo-compose
+exec 8> .cerrojo-compose
+chmod 600 .cerrojo-compose
+if command -v flock > /dev/null && ! flock -w 600 8; then
+	echo "Sugardaddy: the updater has been changing the node containers for 10 minutes; try again later." >&2
+	exit 1
+fi
 # La consola monta la raíz de la CA: tiene que existir, como fichero normal
 # (vacío hasta que haya raíz). Nunca un enlace.
 [[ -L ca-raiz.crt ]] && rm -f ca-raiz.crt
@@ -713,6 +731,8 @@ if [[ "$TLS_MODO" == interno && -z "$CA_PROPIA" ]]; then
 	done
 	rm -rf "$tmp"
 fi
+# Ya puede cambiar contenedores el actualizador.
+exec 8>&-
 # El appliance lee la huella de esta línea: no cambiar su forma.
 if [[ "$TLS_MODO" == interno && -s ca-raiz.crt ]]; then
 	echo "Node CA root in $DIR/ca-raiz.crt (fingerprint $(openssl x509 -in ca-raiz.crt -noout -fingerprint -sha256 | cut -d= -f2))"
@@ -738,8 +758,15 @@ if [[ "${SUGARDADDY_COPIAS:-1}" == 0 || "${SUGARDADDY_COPIAS:-1}" == no ]]; then
 		systemctl daemon-reload || true
 	fi
 	rm -f /etc/cron.d/sugardaddy-copias
+	# Que se sepa luego que fue a propósito: el actualizador programa las copias en
+	# las máquinas que no las tienen, salvo con esto en el .env.
+	fijar_env SUGARDADDY_COPIAS no
 	echo "Nightly backups are OFF (SUGARDADDY_COPIAS=$SUGARDADDY_COPIAS): run $DIR/copia.sh yourself."
 else
+	if grep -q '^SUGARDADDY_COPIAS=' "$DIR/.env"; then
+		grep -v '^SUGARDADDY_COPIAS=' "$DIR/.env" > "$DIR/.env.tmp" || true
+		chmod 600 "$DIR/.env.tmp" && mv "$DIR/.env.tmp" "$DIR/.env"
+	fi
 	[[ -s clave-copias.pub ]] || CLAVE_COPIAS_NUEVA=1
 	if ! ./copia.sh --preparar >/dev/null; then
 		CLAVE_COPIAS_NUEVA=""

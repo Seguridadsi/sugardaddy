@@ -30,6 +30,7 @@ import { abrirPrueba, normalizarIp, pruebaDeTrampa } from '$lib/server/pruebas';
 import { fijarPolitica, inventario, leerPolitica } from '$lib/server/colocaciones';
 import { colocarPorConector, retirarPorConector } from '$lib/server/conector-ficheros';
 import { EJECUTORES_CONECTOR } from '$lib/server/ejecutores-conector';
+import { otrosObjetivos, reapuntar } from '$lib/server/reapuntar';
 
 /* Lo sembrado de una trampa (D7): su política y sus colocaciones, de la más nueva a la más vieja. */
 async function colocacionesDe(t: { id: string; caduca: Date | null; rotarDias: number | null }) {
@@ -98,13 +99,15 @@ export const load = async ({ params, getClientAddress }) => {
 	};
 	if ((EJECUTORES_CONECTOR as readonly string[]).includes(t.ejecutor)) {
 		/*
-		 * Puesta por un conector (graph@1, D3): la consola la sube y la retira por la conexión
-		 * del tenant; no hay pasos. Se prueba abriendo el documento, como cualquier baliza.
+		 * Puesta por un conector (graph@1, D3; intune@1): la consola la sube y la retira por la
+		 * conexión del tenant; no hay pasos que dar. Se prueba abriendo el documento, como cualquier baliza.
 		 */
 		const destino = await destinoDeTrampa(t);
 		return {
 			alcance: await alcanceDeFicha('trampa', t.id, t.sensor),
 			tipo: 'conector' as const,
+			/* graph@1 o intune@1: la ficha dice dónde lo pone cada uno. */
+			intune: t.ejecutor === 'intune@1',
 			trampa: { id: t.id, nombre: t.nombre, colocacion: t.colocacion, modulo: t.modulo },
 			fueraDelCatalogo: !honeycosas().some((x) => x.id === t.modulo),
 			estado,
@@ -143,6 +146,8 @@ export const load = async ({ params, getClientAddress }) => {
 			 */
 			sitios: await sitiosPara(t, h, destino?.id),
 			objetivo: objetivo && { id: objetivo.id, nombre: objetivo.nombre },
+			/* A qué otras puede apuntar (reapuntar.ts): vacío si no apunta a ninguna. */
+			otrosObjetivos: await otrosObjetivos(t.id),
 			pasos: t.manual ? fichaDePasos(t.manual) : null,
 			...(await colocacionesDe(t)),
 			cambiar:
@@ -200,6 +205,25 @@ async function moduloDe(t: { modulo: string }) {
  * guardar (los ajustes, o los datos de una trampa a mano) es una más.
  */
 export const actions = {
+	/*
+	 * Que apunte a otra trampa (reapuntar.ts). Por colocar, sus pasos de nuevo;
+	 * puesta, una gemela con el objetivo nuevo y esta a retirar: se va a la gemela.
+	 */
+	apuntar: async ({ params, request, locals }) => {
+		const u = exigir(locals, 'desplegar');
+		const nuevo = String((await request.formData()).get('objetivo') ?? '');
+		if (!nuevo) return fail(400, { aviso: 'Choose the honeypot it should point to.' });
+		const r = await reapuntar(u.correo, params.id, nuevo);
+		if ('errores' in r)
+			return fail(400, { aviso: [...r.errores, ...r.motivos.map((m) => m.texto)].join(' ') });
+		if (!r.gemela)
+			return { hecho: 'Steps regenerated for the new honeypot. Follow them from here.' };
+		redirect(
+			303,
+			`/decoys/${encodeURIComponent(r.id)}?reapuntada=${encodeURIComponent(params.id)}`
+		);
+	},
+
 	guardar: async ({ params, request, locals }) => {
 		const u = exigir(locals, 'desplegar');
 		const t0 = await trampa(params.id);
@@ -362,7 +386,9 @@ export const actions = {
 				hecho:
 					x === 'cambiada'
 						? 'Someone changed the file after it was placed, so Sugardaddy did not delete it. Delete it yourself and click "I have removed it".'
-						: 'Sugardaddy is removing it through the tenant connection. It retries on its own if it fails.'
+						: x === 'limpiando'
+							? 'Intune now runs the cleanup script on the devices. Sugardaddy deletes the script and this honeypot when the cleanup period of the connection ends.'
+							: 'Sugardaddy is removing it through the tenant connection. It retries on its own if it fails.'
 			};
 		}
 		if (r === 'retirando')

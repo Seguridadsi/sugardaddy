@@ -1,11 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
-import { consolaEn, FUENTE_LISTAS, FUENTE_MMD, FUENTE_TALOS, informeDe } from './listas';
+import { validarListasAgentes, type ListasAgentes } from '@sugardaddy/canal';
+import {
+	_volverAImagen,
+	adoptarListas,
+	consolaEn,
+	fuenteListas,
+	FUENTE_MMD,
+	FUENTE_TALOS,
+	informeDe
+} from './listas';
+import imagen from './listas.json';
 import { _probar, panelesDe } from '../paneles-ataque';
 
 describe('listas de ThreatDefence en el nodo', () => {
-	it('vienen de un commit fijado y no están vacías', () => {
-		expect(FUENTE_LISTAS.repo).toBe('ThreatDefence/agentic-attack-detections');
-		expect(FUENTE_LISTAS.commit).toMatch(/^[0-9a-f]{40}$/);
+	it('la de la imagen vale, viene de un commit fijado y lleva el aviso MIT', () => {
+		expect(validarListasAgentes(imagen)).toMatchObject({ ok: true, descartadas: 0 });
+		const f = fuenteListas();
+		expect(f?.repo).toBe('ThreatDefence/agentic-attack-detections');
+		expect(f?.commit).toMatch(/^[0-9a-f]{40}$/);
+		expect(f?.origen).toBe('imagen');
+		expect(f?.licencia).toMatch(/MIT License[\s\S]*ThreatDefence/);
 	});
 
 	it('reconoce la consola de un framework de ataque y nada más', () => {
@@ -16,11 +30,20 @@ describe('listas de ThreatDefence en el nodo', () => {
 		expect(consolaEn('constructor')).toBeNull();
 	});
 
-	it('una IP de un informe vale hasta su fecha de revisión', () => {
+	it('una IP de un informe vale hasta su fecha de revisión, y caducada no sale', () => {
 		const i = informeDe('101.53.80.20', new Date('2026-11-23T00:00:00Z'));
 		expect(i).toMatchObject({ agentes: ['ARTEX'], fuente: 'CrowdStrike', confianza: 'medium' });
+		expect(informeDe('101.53.80.20', new Date('2027-04-05T12:00:00Z'))).not.toBeNull();
 		expect(informeDe('101.53.80.20', new Date('2027-04-06T00:00:00Z'))).toBeNull();
 		expect(informeDe('8.8.8.8')).toBeNull();
+	});
+
+	it('una IP dentro de una red de un informe también cuenta', () => {
+		const dia = new Date('2026-11-24T00:00:00Z');
+		expect(informeDe('92.255.57.200', dia)).toMatchObject({ agentes: ['ARTEX'] });
+		expect(informeDe('92.255.58.1', dia)).toBeNull();
+		expect(informeDe('92.255.57.200', new Date('2027-06-01T00:00:00Z'))).toBeNull();
+		expect(informeDe('no-es-una-ip', dia)).toBeNull();
 	});
 
 	it('suma las IP de ARTEX de MalwareMustDie, con su autor y su fecha', () => {
@@ -53,12 +76,29 @@ describe('listas de ThreatDefence en el nodo', () => {
 		expect(informeDe('__proto__')).toBeNull();
 	});
 
-	it('una IP dentro de una red de un informe también cuenta', () => {
-		const dia = new Date('2026-11-24T00:00:00Z');
-		expect(informeDe('92.255.57.200', dia)).toMatchObject({ agentes: ['ARTEX'] });
-		expect(informeDe('92.255.58.1', dia)).toBeNull();
-		expect(informeDe('92.255.57.200', new Date('2027-06-01T00:00:00Z'))).toBeNull();
-		expect(informeDe('no-es-una-ip', dia)).toBeNull();
+	it('las IP que la fuente marca como cebo no salen', () => {
+		const l = imagen as unknown as ListasAgentes;
+		expect(l.honeypots.length).toBeGreaterThan(0);
+		for (const ip of l.honeypots.slice(0, 50)) expect(consolaEn(ip)).toBeNull();
+	});
+
+	it('solo se cambia por una de un commit posterior, nunca por una más vieja que la de la imagen', () => {
+		const l = imagen as unknown as ListasAgentes;
+		const vieja = { ...l, fuente: { ...l.fuente, fecha: '2026-01-01T00:00:00Z' }, consolas: {} };
+		expect(adoptarListas(vieja, 'canal')).toBe('vieja');
+		expect(adoptarListas(l, 'canal')).toBe('vieja');
+		expect(consolaEn('1.13.183.49')).not.toBeNull();
+		const nueva = {
+			...l,
+			fuente: { ...l.fuente, commit: 'a'.repeat(40), fecha: '2026-12-01T00:00:00Z' },
+			consolas: { '9.9.9.9': ['HexStrike', 8888, '2026-11-30'] as [string, number, string] }
+		};
+		expect(adoptarListas(nueva, 'registro')).toBe('adoptada');
+		expect(consolaEn('9.9.9.9')?.agente).toBe('HexStrike');
+		expect(consolaEn('1.13.183.49')).toBeNull();
+		expect(fuenteListas()).toMatchObject({ origen: 'registro', commit: 'a'.repeat(40) });
+		_volverAImagen();
+		expect(consolaEn('1.13.183.49')).not.toBeNull();
 	});
 
 	it('la pista sale de la lista propia sin preguntar a la central', () => {

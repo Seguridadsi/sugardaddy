@@ -1689,6 +1689,7 @@ describe('elector: lo demás', () => {
 			'licencia.sin',
 			'licencia.caducada',
 			'licencia.revocada',
+			'licencia.sin-registro',
 			'registro.sin',
 			'registro.caducado',
 			'partner.caducado',
@@ -1734,8 +1735,14 @@ describe('elector: lo demás', () => {
 });
 
 describe('ejecutores', () => {
-	it('contenedor@1, manual@1 y graph@1, como dicen §6.2, §6.3 y §6.4', () => {
-		expect(Object.keys(EJECUTORES).sort()).toEqual(['contenedor@1', 'graph@1', 'manual@1']);
+	it('contenedor@1, manual@1, graph@1 e intune@1, como dicen §6.2, §6.3 y §6.4', () => {
+		/* intune@1 (docs/diseno/intune.md) tiene su banco en intune.spec.ts. */
+		expect(Object.keys(EJECUTORES).sort()).toEqual([
+			'contenedor@1',
+			'graph@1',
+			'intune@1',
+			'manual@1'
+		]);
 		/* graph@1 (D3): conector que corre en la consola, solo en un tenant con la conexión activa. */
 		expect(EJECUTORES['graph@1']).toMatchObject({
 			clase: 'conector',

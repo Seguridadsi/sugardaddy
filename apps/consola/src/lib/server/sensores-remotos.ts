@@ -501,9 +501,13 @@ if ! command -v docker >/dev/null; then
 	APT="apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=2 -o DPkg::Lock::Timeout=180"
 	echo "    updating the package list"
 	$APT update -qq || { echo "Sugardaddy: the package repositories of this system do not answer (apt-get update failed). Check its DNS and its outbound access, and run a new line." >&2; exit 1; }
-	$APT install -y -qq ca-certificates curl >/dev/null
+	$APT install -y -qq ca-certificates curl gnupg >/dev/null
 	install -m 0755 -d /etc/apt/keyrings
+	# La clave del repositorio, solo si su huella es la publicada por Docker: TLS al
+	# nombre no basta para dar a apt una clave con la que instalar como root.
 	curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+	[[ "$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')" == 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 ]] ||
+		{ rm -f /etc/apt/keyrings/docker.asc; echo "The Docker repository key does not have the expected fingerprint: not installing"; exit 1; }
 	echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
 	echo "    installing Docker Engine"
 	$APT update -qq && $APT install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
@@ -572,6 +576,15 @@ ${AISLAMIENTO_SH}
 sd_aislar_trampas "$DIR/.env" "$DIR/datos" "$(grep '^SENSOR_IMAGEN=' versiones.env | cut -d= -f2-)"
 echo "==> Starting the sensor"
 PASO="start the sensor"
+# El cerrojo que comparte con el actualizador (sensor/internal/actualizador/cerrojo.go): que no
+# recreen a la vez el mismo contenedor («is already in use by container»). Sin flock, como antes.
+[[ -L .cerrojo-compose ]] && rm -f .cerrojo-compose
+exec 8> .cerrojo-compose
+chmod 600 .cerrojo-compose
+if command -v flock > /dev/null && ! flock -w 600 8; then
+	echo "Sugardaddy: the updater has been changing the sensor containers for 10 minutes; try again later." >&2
+	exit 1
+fi
 if ! docker compose --env-file .env --env-file versiones.env up -d --wait; then
 	# En una máquina con varias direcciones, Docker saca a los contenedores por la primera de
 	# la interfaz, que puede no ser la de la máquina: la consola ve llegar al sensor desde otra.
@@ -583,6 +596,7 @@ if ! docker compose --env-file .env --env-file versiones.env up -d --wait; then
 	fi
 	false
 fi
+exec 8>&-
 # Su red y su VLAN, para Sensores: con el token del sensor, que no sale en la línea de órdenes.
 PASO="report its network"
 ${detectarRed}

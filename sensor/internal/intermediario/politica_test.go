@@ -3,6 +3,7 @@ package intermediario
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -359,22 +360,39 @@ func TestPerfilSeccomp(t *testing.T) {
 }
 
 func TestDecidirAislamiento(t *testing.T) {
-	if a := Decidir([]string{"runc", "runsc"}, true, ""); a.Valor != AislamientoRunsc {
+	if a := Decidir([]string{"runc", "runsc"}, true, true, ""); a.Valor != AislamientoRunsc {
 		t.Fatalf("con runsc: %+v", a)
 	}
-	if a := Decidir([]string{"runc"}, true, "sugardaddy-trampa"); a.Valor != AislamientoPerfiles || a.Motivo != MotivoSinRunsc {
+	if a := Decidir([]string{"runc"}, true, true, "sugardaddy-trampa"); a.Valor != AislamientoPerfiles || a.Motivo != MotivoSinRunsc {
 		t.Fatalf("sin runsc, con AppArmor: %+v", a)
 	}
-	if a := Decidir([]string{"runc", "runsc"}, false, ""); a.Valor != AislamientoSeccomp || a.Motivo != MotivoRunscNo {
+	if a := Decidir([]string{"runc", "runsc"}, false, true, ""); a.Valor != AislamientoSeccomp || a.Motivo != MotivoRunscNo {
 		t.Fatalf("runsc desactivado: %+v", a)
 	}
-	// La trampa de enlace va en runc aunque haya gVisor (su acompañante comparte su red).
+	// Sin seccomp en el motor: el hecho lo dice con su motivo y el perfil se pone igual.
+	sin := Decidir([]string{"runc"}, true, false, "sugardaddy-trampa")
+	if sin.Valor != AislamientoPerfiles || sin.Motivo != MotivoSinSeccomp || !sin.SinSeccomp {
+		t.Fatalf("sin seccomp: %+v", sin)
+	}
 	cfg := configPrueba()
-	if v := Decidir([]string{"runsc"}, true, "").Endurecer(cfg, true); v != AislamientoSeccomp || hc(cfg)["Runtime"] != nil {
+	if v := sin.Endurecer(cfg, false); v != AislamientoPerfiles || !strings.Contains(fmt.Sprint(hc(cfg)["SecurityOpt"]), "seccomp=") {
+		t.Fatalf("sin seccomp no se quita el perfil: %s %v", v, hc(cfg)["SecurityOpt"])
+	}
+	if a := Decidir([]string{"runsc"}, true, false, ""); a.Valor != AislamientoRunsc || a.Motivo != "" {
+		t.Fatalf("gVisor sin seccomp: %+v", a)
+	}
+	for o, bien := range map[string]bool{"name=seccomp,profile=builtin": true, "name=seccomp": true, "name=seccompx": false, "name=apparmor": false} {
+		if TieneSeccomp([]string{o}) != bien {
+			t.Fatalf("TieneSeccomp(%q) != %v", o, bien)
+		}
+	}
+	// La trampa de enlace va en runc aunque haya gVisor (su acompañante comparte su red).
+	cfg = configPrueba()
+	if v := Decidir([]string{"runsc"}, true, true, "").Endurecer(cfg, true); v != AislamientoSeccomp || hc(cfg)["Runtime"] != nil {
 		t.Fatalf("trampa de enlace: %s %v", v, hc(cfg)["Runtime"])
 	}
 	cfg = configPrueba()
-	if v := Decidir([]string{"runsc"}, true, "").Endurecer(cfg, false); v != AislamientoRunsc || hc(cfg)["Runtime"] != "runsc" {
+	if v := Decidir([]string{"runsc"}, true, true, "").Endurecer(cfg, false); v != AislamientoRunsc || hc(cfg)["Runtime"] != "runsc" {
 		t.Fatalf("con gVisor: %s", v)
 	}
 }

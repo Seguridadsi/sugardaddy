@@ -18,11 +18,35 @@
 		memoriaLibre: number | null;
 		discoTotal: number | null;
 		discoLibre: number | null;
-		trampas: { id: string; enMarcha: boolean; estado: string; reinicios: number; desde?: string }[];
+		trampas: {
+			id: string;
+			enMarcha: boolean;
+			estado: string;
+			reinicios: number;
+			desde?: string;
+			sinMemoria?: boolean;
+		}[];
+		procesos?: Record<string, { hace: number; fallos: number }> | null;
 		colaPendiente?: number | null;
 		colaSinEntregar?: number | null;
 		colaDescartando?: boolean | null;
 		reloj?: number | null;
+	};
+	type Canario = {
+		cuando: string;
+		clave: string;
+		texto: string;
+		fallos: number;
+		ultimoOk: string | null;
+		segundos: number | null;
+	};
+	type Tarea = {
+		nombre: string;
+		que: string;
+		cadaMs: number;
+		desde: number | null;
+		ultimoOk: number | null;
+		fallos: number;
 	};
 	let {
 		salud,
@@ -42,6 +66,8 @@
 				carga1: number | null;
 			}[];
 			nombresTrampa: Record<string, string>;
+			canario: Record<string, Canario>;
+			tareas: Tarea[];
 		};
 		sensores: { id: string; nombre: string }[];
 		ahora: number;
@@ -82,6 +108,30 @@
 			cuando: p.cuando,
 			valor: p[campo] === null ? null : (p[campo] as number) * escala
 		}));
+	/* Los trabajos del sensor (docs/diseno/salud.md, «Procesos»). */
+	const PROCESOS: Record<string, string> = {
+		plan: 'Fetching its plan',
+		despliegue: 'Deploying honeypots',
+		estado: 'Reporting their state'
+	};
+	const segundosTexto = (n: number) =>
+		n < 90 ? `${n} s` : n < 5400 ? `${Math.round(n / 60)} min` : `${Math.round(n / 3600)} h`;
+	/* La comprobación de punta a punta de una trampa (canario.ts), en una línea. */
+	const canarioTexto = (c: Canario | undefined) => {
+		if (!c) return { texto: 'Not checked yet', clase: 'tenue' };
+		if (c.clave === 'ok')
+			return {
+				texto: `Detects · ${haceCuanto(c.cuando, ahora)}${c.segundos != null ? ` (${segundosTexto(c.segundos)})` : ''}`,
+				clase: 'bien'
+			};
+		if (c.clave === 'no-llego')
+			return {
+				texto: `Event did not arrive${c.fallos > 1 ? ` (${c.fallos} times in a row)` : ''}`,
+				clase: c.fallos >= 2 ? 'mal' : 'ojo'
+			};
+		if (c.clave === 'error') return { texto: 'Could not check it last time', clase: 'ojo' };
+		return { texto: 'Checked by hand only', clase: 'tenue' };
+	};
 	const estadoTrampa: Record<string, string> = {
 		running: 'Running',
 		restarting: 'Restarting',
@@ -172,6 +222,19 @@
 					>
 				</p>
 			{/if}
+			{#if ultima.procesos && Object.keys(ultima.procesos).length}
+				<p class="tenue">
+					{#each Object.entries(ultima.procesos).toSorted( ([a], [b]) => a.localeCompare(b) ) as [n, p], i (n)}
+						{#if i}·{/if}
+						{PROCESOS[n] ?? n}:
+						<span class={p.hace >= 600 ? 'mal' : ''}
+							>{p.hace < 60 ? 'OK' : `no success for ${segundosTexto(p.hace)}`}{p.fallos
+								? `, ${p.fallos} failures in a row`
+								: ''}</span
+						>
+					{/each}
+				</p>
+			{/if}
 		{/if}
 		<div class="series">
 			<SerieSalud
@@ -209,27 +272,85 @@
 						<th>State</th>
 						<th class="num">Restarts</th>
 						<th>Running since</th>
+						{#if !community}<th>End-to-end check</th>{/if}
 					</tr>
 				</thead>
 				<tbody>
 					{#each ultima.trampas as t (t.id)}
+						{@const c = salud.canario[t.id]}
+						{@const ct = canarioTexto(c)}
 						<tr>
 							<td>{salud.nombresTrampa[t.id] ?? t.id}</td>
 							<td class={t.enMarcha ? 'bien' : 'mal'}>{estadoTrampa[t.estado] ?? t.estado}</td>
 							<td class="num">{t.reinicios}</td>
-							<td>{t.desde ? haceCuanto(t.desde, ahora).replace(' ago', '') : '—'}</td>
+							<td
+								>{t.desde ? haceCuanto(t.desde, ahora).replace(' ago', '') : '—'}{#if t.sinMemoria}
+									<span class="mal"> · killed for lack of memory</span>{/if}</td
+							>
+							{#if !community}<td class={ct.clase} title={c?.texto ?? ''}>{ct.texto}</td>{/if}
 						</tr>
 					{/each}
 				</tbody>
 			</table>
 		{/if}
+		{#if !community}
+			<p class="tenue nota">
+				Every 6 hours the console probes each honeypot its sensor can reach on its own and checks
+				that the event gets here (end-to-end check). Those test events do not alert and are hidden
+				from the event list; you see them on the honeypot's own events.
+			</p>
+		{/if}
 		<p class="tenue nota">
 			{community ? 'With Cloud, ' : ''}Alerts and SIEM sends a health alert when the disk passes 85
 			% (and again at 95 %), when less than 10 % of memory is available for 5 minutes, when the CPU
 			stays above 90 % for 15 minutes, when its events wait more than 15 minutes for this console or
-			are being discarded, when its clock is more than 2 minutes off, when a honeypot restarts 3
-			times in half an hour, and when a honeypot that used to receive events receives none for 48
-			hours. Samples are kept for 7 days.
+			are being discarded, when its clock is more than 2 minutes off, when it cannot fetch its plan,
+			deploy or report for 10 minutes, when a honeypot restarts 3 times in half an hour or is killed
+			for lack of memory, when the end-to-end check of a honeypot fails twice in a row, and when a
+			honeypot that used to receive events receives none for 48 hours. Samples are kept for 7 days.
+		</p>
+	</section>
+{/if}
+
+{#if salud.tareas.length}
+	<section class="panel detalle">
+		<h2>Console tasks</h2>
+		<table>
+			<thead>
+				<tr>
+					<th>What it does</th>
+					<th>Every</th>
+					<th>Last success</th>
+					<th>State</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each salud.tareas as t (t.nombre)}
+					{@const colgada =
+						t.desde !== null && ahora - t.desde >= Math.max(1_800_000, 3 * t.cadaMs)}
+					<tr>
+						<td>{t.que.charAt(0).toUpperCase() + t.que.slice(1)}</td>
+						<td>{segundosTexto(Math.round(t.cadaMs / 1000))}</td>
+						<td>{t.ultimoOk ? haceCuanto(new Date(t.ultimoOk).toISOString(), ahora) : '—'}</td>
+						<td class={colgada || t.fallos >= 3 ? 'mal' : t.fallos ? 'ojo' : 'bien'}
+							>{colgada
+								? 'Stuck'
+								: t.fallos
+									? `${t.fallos} failures in a row`
+									: t.desde !== null
+										? 'Running'
+										: t.ultimoOk
+											? 'OK'
+											: 'Not run yet'}</td
+						>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+		<p class="tenue nota">
+			{community ? 'With Cloud, ' : ''}Alerts and SIEM sends a health alert when a task fails 3
+			times in a row or does not finish in three times its interval. If this console stops entirely,
+			the central panel notices the missing heartbeat.
 		</p>
 	</section>
 {/if}

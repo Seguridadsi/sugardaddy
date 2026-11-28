@@ -6,16 +6,17 @@ descripcion: >-
   it negotiates, terminates TLS and asks for credentials through NLA like a real
   one, but gives no one a session and executes nothing. It records every
   connection and negotiation (with the mstshash cookie), the user, domain and
-  machine of each sign-in attempt and the NetNTLMv2 hash received; if you set a
-  seeded password and someone tries it, it is captured in plaintext. A top
+  machine of each sign-in attempt (NetNTLMv2 hash only of computer accounts);
+  a seeded password someone tries is captured in plaintext. A top
   target for brute force and lateral movement.
 alerta:
   fidelidad: interno
 ficha:
   detecta: >-
     RDP brute force, credential theft and lateral movement through port 3389:
-    sign-in attempts (captures user, domain, machine and the NetNTLMv2 hash so
-    you can see who and from where), the tool they use (mstshash cookie and
+    sign-in attempts (captures user, domain and machine so you can see who and
+    from where; the NetNTLMv2 hash only for computer accounts), the tool they
+    use (mstshash cookie and
     JA3/JA4 TLS fingerprint) and, if they try a seeded credential, the plaintext
     password. Anyone touching this 3389 is suspicious.
   donde: >-
@@ -27,9 +28,10 @@ ficha:
     - A Linux sensor with Docker (the node's own or one installed on another machine).
     - Open in that machine's firewall the port you choose (3389 is the believable one).
     - On Windows, 3389 is usually held by Terminal Services; use this decoy on a Linux sensor, not on the workstation.
+    - It keeps the NetNTLMv2 hash of computer accounts only, never of user accounts. Those hashes are sensitive, so limit who can view these events.
   instalacion:
     automatica: true
-versionModulo: 0.1.0
+versionModulo: 0.1.1
 tipo: contenedor
 procedencia:
   proyecto: glutton
@@ -37,8 +39,8 @@ procedencia:
   licencia: MIT AND BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd6@sha256:7480f286110d3c5baba191d9521bbcf9a242f561b0c5a876aa528aa4cb1e35d5
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd6@sha256:7480f286110d3c5baba191d9521bbcf9a242f561b0c5a876aa528aa4cb1e35d5
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd8@sha256:7e7c4c06ebbebe74efb458acaa872c3eed1cfba9adc10f4c6722962935e4145d
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd8@sha256:7e7c4c06ebbebe74efb458acaa872c3eed1cfba9adc10f4c6722962935e4145d
   puertos:
     - { interno: 3389, expuesto: '${puertoRdp}', protocolo: tcp }
   entorno:
@@ -199,7 +201,7 @@ eventos:
     equipo: Customer machine
     password: Password (if sent in plaintext)
     ntlm_version: NTLM type
-    ntlm_hash: NetNTLMv2 hash (hashcat -m 5600)
+    ntlm_hash: NetNTLMv2 hash of the computer account (hashcat -m 5600)
     reto: Server challenge (hex)
     ja3: JA3 TLS fingerprint
     ja4: JA4 TLS fingerprint
@@ -211,7 +213,7 @@ eventos:
     ips_distintas: Distinct IPs silenced
     periodo_s: In the last (s)
     tope_bytes: Daily limit (bytes)
-    motivo: Muted because
+    motivo: Reason
     error: Log error
     rdp.session.connect: Connection
     rdp.session.negotiate: RDP negotiation (mstshash cookie)

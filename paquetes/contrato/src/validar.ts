@@ -8,6 +8,7 @@ import esquemaTrampaV2 from './esquemas/trampa-v2.schema.json' with { type: 'jso
 import { normalizar } from './honeycosa.ts';
 import type {
 	CargaContenedor,
+	CargaIntune,
 	CargaManual,
 	EsquemaParametros,
 	Evento,
@@ -612,6 +613,8 @@ function reglasDeVia(
 			fallos.push('graph@1 exige la fuente rele o conector (nadie lee un fichero en el tenant)');
 		if (v.retirada.tipo !== 'automatica')
 			fallos.push('graph@1 exige retirada automatica (borra lo que subió)');
+	} else if (v.ejecutor === 'intune@1') {
+		fallos.push(...reglasIntune(m, v, props));
 	} else if (new TextEncoder().encode(JSON.stringify(v.carga)).length > 65536) {
 		/* Un ejecutor que esta consola no conoce: su carga se guarda opaca. */
 		fallos.push(`la carga de ${v.ejecutor} pasa de 64 KB`);
@@ -630,6 +633,58 @@ function reglasDeVia(
 		const r = resolver(u, props, xTrampa);
 		if ('fallo' in r) fallos.push(r.fallo);
 	}
+	return fallos;
+}
+
+/*
+ * Regla 12 (docs/diseno/intune.md): intune@1 reparte por Intune los pasos PowerShell de otra
+ * vía de la misma trampa, que tiene que poder correr sola en un equipo sin nadie delante:
+ * manual@1 en powershell, cada paso de colocar y de retirar con su orden, sin secretos (la
+ * clave de un vigía no viaja en un script que guarda Intune) y con la URL de la baliza en
+ * alguna orden de colocar (cada equipo le añade su nombre). La señal vuelve por el relé
+ * (no hay sensor en el equipo) y retira la consola: cambia el script por el de limpieza.
+ */
+function reglasIntune(m: ManifiestoTrampaV2, v: Via, props: Record<string, DefParametro>) {
+	const fallos: string[] = [];
+	const carga = v.carga as CargaIntune;
+	const fuente = v.senal?.fuente;
+	if (m.siembra.clase !== 'token' && m.siembra.clase !== 'fichero')
+		fallos.push('intune@1 solo vale con siembra.clase token o fichero (siembra una baliza)');
+	if (fuente && fuente.tipo !== 'rele')
+		fallos.push('intune@1 exige la fuente rele (en el equipo no hay sensor que lea nada)');
+	if (v.retirada.tipo !== 'automatica')
+		fallos.push('intune@1 exige retirada automatica (la consola manda el script de limpieza)');
+	const esTexto = (p: string) => Object.hasOwn(props, p) && props[p]?.type === 'string';
+	if (!esTexto(carga.grupo))
+		fallos.push(`carga.grupo: ${carga.grupo} no es un parámetro de texto declarado`);
+	for (const p of carga.perfil ?? [])
+		if (!esTexto(p)) fallos.push(`carga.perfil: ${p} no es un parámetro de texto declarado`);
+	if (carga.perfil?.length && carga.cuenta !== 'user')
+		fallos.push('carga.perfil solo vale con cuenta user (system no tiene el perfil de nadie)');
+	const otra = m.vias.find((x) => x.id === carga.via);
+	if (!otra) {
+		fallos.push(`carga.via: ${carga.via} no es una vía de esta trampa`);
+		return fallos;
+	}
+	const manual = otra.carga as CargaManual;
+	if (otra.ejecutor !== 'manual@1' || manual.lenguaje !== 'powershell') {
+		fallos.push(`carga.via: ${carga.via} no es una vía manual@1 en powershell`);
+		return fallos;
+	}
+	if (otra.retirada.tipo !== 'manual')
+		fallos.push(`carga.via: ${carga.via} no tiene pasos de retirada (los de limpieza)`);
+	const todos = [...manual.pasos, ...(otra.retirada.tipo === 'manual' ? otra.retirada.pasos : [])];
+	if (todos.some((p) => p.orden === undefined))
+		fallos.push(
+			`carga.via: cada paso de ${carga.via} necesita su orden (en el equipo no hay nadie que lo haga a mano)`
+		);
+	const { usos } = usosDe(otra);
+	if (usos.some((u) => SECRETOS.some((k) => k.toLowerCase() === u.nombre.toLowerCase())))
+		fallos.push(`carga.via: ${carga.via} usa un secreto, que no viaja en un script de Intune`);
+	if (!manual.pasos.some((p) => p.orden !== undefined && /\$sd\.baliza_url\b/i.test(p.orden)))
+		fallos.push(
+			`carga.via: ninguna orden de colocar de ${carga.via} usa $sd.baliza_url (cada equipo le añade su nombre)`
+		);
 	return fallos;
 }
 

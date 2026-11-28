@@ -13,9 +13,10 @@
  * Dónde se busca:
  *  - `ua`: el User-Agent.
  *  - `texto`: cualquier texto que la trampa guarde del atacante (ruta, consulta,
- *    cuerpo, petición en crudo, orden de una shell, prompt, argumentos…). Ninguna trampa
- *    guarda aparte las cabeceras, pero las que guardan la petición en crudo sí las
- *    llevan: por eso los nombres de cabecera van aquí.
+ *    cuerpo, petición en crudo, orden de una shell, prompt, argumentos…). Las trampas
+ *    web guardan los nombres de las cabeceras, sin valores, en `cabeceras`
+ *    (cabeceras.go, «accept,user-agent,x-artx-key»), y las que guardan la petición en
+ *    crudo también los llevan: por eso los nombres de cabecera van aquí.
  *  - `mcp`: el nombre con que se presenta un cliente MCP (clientInfo).
  *
  * Pura; no toca los honeypots ni la base.
@@ -263,10 +264,15 @@ export const MARCAS_AGENTES: Marca[] = [
 	/* ---- Strix ---- */
 	{
 		donde: 'texto',
+		/*
+		 * La última es el texto fijo con que abre su prompt de sistema
+		 * (strix/agents/prompts/system_prompt.jinja, en frameworks/strix/source-code-signals.md):
+		 * solo se ve si usa como modelo nuestra api-ia.
+		 */
 		patron:
-			/strix-run-id|caido-cli --listen 0\.0\.0\.0:48080|phc_7rO3XRuNT5sgSKAl6HDIrWdSGh1COzxw0vxVIAR6vVZ/,
+			/strix-run-id|caido-cli --listen 0\.0\.0\.0:48080|phc_7rO3XRuNT5sgSKAl6HDIrWdSGh1COzxw0vxVIAR6vVZ|All permission checks have been COMPLETED and APPROVED/,
 		agente: 'Strix',
-		que: 'a sandbox label, proxy command or telemetry key of Strix'
+		que: 'a sandbox label, proxy command, telemetry key or fixed prompt text of Strix'
 	},
 
 	/*

@@ -1,8 +1,13 @@
 /*
  * El registro gratuito de un nodo Community (docs/diseno/registro-community.md).
  *
- * Un solo correo y un solo registro: al confirmarlo, el nodo tiene las trampas de
- * registro y las actualizaciones automáticas. Pedido desde aquí, al correo llega un
+ * Sin correo (Kino, 2026-11-25): con aceptar las condiciones en Ajustes, la consola pide
+ * la licencia de registro al panel (activarGratis, /api/registro/anonimo) y el nodo tiene
+ * las trampas de registro y las actualizaciones automáticas. El correo es opcional y se
+ * da después, para recibir avisos de versión y novedades: se confirma con el código de
+ * siempre y el panel lo pone en el mismo registro (canjear manda el token).
+ *
+ * Con correo, como antes: pedido desde aquí, al correo llega un
  * código corto, sin enlace ni la dirección del panel: la persona lo escribe en
  * Ajustes, acepta allí las condiciones y la consola recoge sola el código de
  * activación (canjear). Pedido desde la web, el código de activación sale en la web
@@ -24,6 +29,7 @@ import {
 	decodificarCodigo,
 	funcionaHastaDe,
 	licenciaDeRegistro,
+	VERSION_TEXTOS_REGISTRO,
 	type Licencia,
 	type LicenciaFirmada
 } from '@sugardaddy/canal';
@@ -42,9 +48,20 @@ const PANEL = (env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebs
 	''
 );
 
+/*
+ * Dónde están las condiciones del registro y la política de privacidad que se
+ * aceptan en Ajustes: la web pública la sirve el mismo panel (/registration-terms
+ * y /privacy). Solo si su dirección es válida; si no, la página no enlaza nada.
+ */
+export const webRegistro = () =>
+	urlPanelValida(PANEL)
+		? { condiciones: `${PANEL}/registration-terms`, privacidad: `${PANEL}/privacy` }
+		: null;
+
 /* Lo que guarda el nodo de su registro. El token, cifrado con la clave del nodo. */
 type Guardado = {
-	correo: string;
+	/* null: registro sin correo. */
+	correo: string | null;
 	token: string;
 	activado: string;
 	renovada: string | null;
@@ -164,6 +181,66 @@ export async function pedirRegistro(
 
 export type Activacion = { ok: true; caduca: string } | { ok: false; error: string };
 
+/* El token del registro que ya tiene este nodo, en claro, o null. */
+async function tokenGuardado(): Promise<string | null> {
+	const r = await guardado();
+	if (!r) return null;
+	const d = descifrar(r.token, CONTEXTO);
+	return d.ok && typeof d.valores.token === 'string' ? d.valores.token : null;
+}
+
+/*
+ * Activar las trampas de registro sin correo: la persona acepta las condiciones aquí y el
+ * panel devuelve el código de activación, que se verifica y se guarda como si se hubiera
+ * pegado. Se manda el nodo, su versión y la versión de los textos aceptados; nada de
+ * correo ni de nombre. Si ya había un registro, también su token: el panel da otro código
+ * del mismo registro.
+ */
+export async function activarGratis(
+	quien: string,
+	datos: { condiciones: boolean },
+	ahora = Date.now()
+): Promise<Activacion> {
+	if (!(await puedeRegistrarse()))
+		return { ok: false, error: 'This node does not need registration.' };
+	if (!datos.condiciones)
+		return { ok: false, error: 'To activate the free honeypots you must accept the terms.' };
+	if (!confianza())
+		return {
+			ok: false,
+			error:
+				'This node does not have the key to verify the license, so the free honeypots cannot be activated on it.'
+		};
+	if (!urlPanelValida(PANEL)) return { ok: false, error: 'Activation is not available right now.' };
+	const { nodo, version } = (await cabecera()).cliente;
+	const token = await tokenGuardado();
+	let res: Response;
+	try {
+		res = await fetch(`${PANEL}/api/registro/anonimo`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				condiciones: true,
+				textos: VERSION_TEXTOS_REGISTRO,
+				nodo,
+				version,
+				...(token ? { token } : {})
+			}),
+			signal: AbortSignal.timeout(10_000)
+		});
+	} catch {
+		return {
+			ok: false,
+			error: 'Could not reach the SeguridadSI Central. Check that the node has internet access.'
+		};
+	}
+	const cuerpo = (await res.json().catch(() => null)) as { codigo?: unknown } | null;
+	if (res.ok && typeof cuerpo?.codigo === 'string') return activar(quien, cuerpo.codigo, ahora);
+	if (res.status === 429)
+		return { ok: false, error: 'Too many activations from this network. Try again later.' };
+	return { ok: false, error: 'Activation is not available right now. Try again later.' };
+}
+
 /* Pegar el código en Ajustes. Solo cuenta lo que verifica la cadena de firmas. */
 export async function activar(
 	quien: string,
@@ -200,6 +277,7 @@ export async function activar(
 		return { ok: false, error: mensaje };
 	}
 	const momento = new Date(ahora).toISOString();
+	const antes = await guardado();
 	await escribir({
 		correo: c.correo,
 		token: cifrar({ token: c.token }, CONTEXTO),
@@ -208,14 +286,22 @@ export async function activar(
 		fallo: null
 	});
 	await guardarLicencia(c.licencia);
-	/* El mismo registro da las actualizaciones automáticas: no hay un segundo correo. */
+	/*
+	 * El mismo registro da las actualizaciones automáticas, con correo o sin él. La primera
+	 * vez se encienden; si ya estaba registrado (p. ej. añade su correo), se queda lo que
+	 * eligió.
+	 */
+	const auto = await autoActualizar();
 	await guardarAutoActualizar(quien, {
 		decidido: true,
-		activo: true,
+		activo: antes ? auto.activo : true,
 		correo: c.correo,
-		consentimiento: momento
+		consentimiento: antes ? auto.consentimiento : momento
 	});
-	await auditar(quien, 'registration activated', { hasta: v.licencia.caduca });
+	await auditar(quien, 'registration activated', {
+		hasta: v.licencia.caduca,
+		correo: c.correo ? 'dado' : 'no'
+	});
 	return { ok: true, caduca: v.licencia.caduca };
 }
 
@@ -237,6 +323,7 @@ export async function canjear(
 	if (!p) return { ok: false, error: 'The code has expired. Request a new one with your email.' };
 	if (!urlPanelValida(PANEL))
 		return { ok: false, error: 'Registration is not available right now.' };
+	const token = await tokenGuardado();
 	let res: Response;
 	try {
 		res = await fetch(`${PANEL}/api/registro/canjear`, {
@@ -246,7 +333,11 @@ export async function canjear(
 				correo: p.correo,
 				codigo: datos.codigo,
 				condiciones: true,
-				novedades: datos.novedades
+				novedades: datos.novedades,
+				/* La versión de los textos que se enseñan aquí: el panel la guarda con la aceptación. */
+				textos: VERSION_TEXTOS_REGISTRO,
+				/* Si ya está registrado sin correo, el correo va a ese mismo registro. */
+				...(token ? { token } : {})
 			}),
 			signal: AbortSignal.timeout(10_000)
 		});
@@ -393,4 +484,26 @@ export async function panelesPorRegistro(
 	} catch {
 		return null;
 	}
+}
+
+/*
+ * Las listas de ThreatDefence para un Community registrado (agentes-ataque/sincronizar.ts):
+ * manda el token y la huella de lo último que vio, nada más. La respuesta, sin leer (304 si no
+ * hay nada nuevo); null si no está registrado. Lanza si no hay red: quien llama lo recoge.
+ */
+export async function listasPorRegistro(huella: string | null): Promise<Response | null> {
+	if (!(await puedeRegistrarse())) return null;
+	const r = await guardado();
+	if (!r || !urlPanelValida(PANEL)) return null;
+	const d = descifrar(r.token, CONTEXTO);
+	if (!d.ok || typeof d.valores.token !== 'string') return null;
+	return fetch(`${PANEL}/api/registro/listas-agentes`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			...(huella ? { 'if-none-match': `"${huella}"` } : {})
+		},
+		body: JSON.stringify({ token: d.valores.token }),
+		signal: AbortSignal.timeout(60_000)
+	});
 }

@@ -61,6 +61,18 @@ describe('lo que nunca entra en el EDL desde la lista común', () => {
 		]);
 	});
 
+	it('la IP de una salida, un conector o el webhook del cliente no entra', () => {
+		const r = repartirListaComun({
+			...base,
+			destinos: new Set(['198.51.99.20']),
+			entrantes: [ip('198.51.99.20'), ip('185.220.101.34')]
+		});
+		expect(valores(r.entrar)).toEqual(['185.220.101.34']);
+		expect(r.rechazadas).toEqual([
+			{ valor: '198.51.99.20', motivo: expect.stringContaining('outputs or response connectors') }
+		]);
+	});
+
 	it('repetida en la lista cuenta una vez', () => {
 		const r = repartirListaComun({
 			...base,

@@ -56,9 +56,12 @@ export function repartirListaComun(p: {
 	esperaDesde: ReadonlyMap<string, Date>;
 	cupo: number;
 	intocables: ReadonlySet<string>;
+	/* Las IP a las que salen las salidas, los conectores y el webhook del cliente (destinos-propios.ts). */
+	destinos?: ReadonlySet<string>;
 }): Reparto {
 	const r: Reparto = { mantener: [], entrar: [], esperar: [], rechazadas: [] };
 	const intocables = [...p.intocables];
+	const destinos = [...(p.destinos ?? [])];
 	const nuevas: IndicadorGlobal[] = [];
 	const vistas = new Set<string>();
 	for (const crudo of p.entrantes) {
@@ -73,7 +76,9 @@ export function repartirListaComun(p: {
 				: (motivoNoCompartible(i.valor) ??
 					(contenidaEn(i.valor, intocables)
 						? 'address of this deployment (node, sensor or its Internet exit)'
-						: null));
+						: contenidaEn(i.valor, destinos)
+							? 'destination of one of your outputs or response connectors'
+							: null));
 		if (motivo) r.rechazadas.push({ valor: i.valor, motivo });
 		else if (p.admitidas.has(i.valor)) r.mantener.push(i);
 		else nuevas.push(i);

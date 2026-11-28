@@ -30,6 +30,9 @@ type Aplicador struct {
 	// Solo, si no está vacío, limita los servicios que se tocan: un sensor en
 	// otra máquina tiene sensor y actualizador, no consola.
 	Solo map[string]bool
+	// Cerrojo es la carpeta del nodo, con el cerrojo que comparte con instalar.sh
+	// (cerrojo.go); vacía, sin cerrojo.
+	Cerrojo string
 }
 
 // Aplicar lleva cada servicio a la imagen de la versión, de uno en uno. Si
@@ -43,6 +46,13 @@ func (a *Aplicador) Aplicar(ctx context.Context, r Release) error {
 		}
 	}
 	sort.Strings(nombres)
+
+	// Renombrar y crear contenedores mientras el instalador hace `compose up` choca por nombre.
+	soltar, err := CerrojoCompose(ctx, a.Cerrojo, 0)
+	if err != nil {
+		return err
+	}
+	defer soltar()
 
 	var hechos []paso
 	for _, s := range nombres {
@@ -73,6 +83,13 @@ func (a *Aplicador) cambiar(ctx context.Context, servicio, imagen string) (*paso
 	if err != nil {
 		return nil, err
 	}
+	if len(lista) == 0 {
+		// Un servicio que este nodo aún no tiene (sd-motor en un nodo anterior a la
+		// 0.30.1): no hay nada que cambiar. Lo crea la próxima versión con
+		// configuración (compose up); no es motivo para deshacer los demás.
+		a.Log("service not on this node; skipped", "servicio", servicio)
+		return nil, nil
+	}
 	if len(lista) != 1 {
 		return nil, fmt.Errorf("expected one container for the service and found %d", len(lista))
 	}
@@ -86,8 +103,10 @@ func (a *Aplicador) cambiar(ctx context.Context, servicio, imagen string) (*paso
 	}
 	nombre := trimBarra(fmt.Sprint(viejo["Name"]))
 	salud, _ := config["Labels"].(map[string]any)[EtiquetaSalud].(string)
-	if salud == "" {
-		return nil, fmt.Errorf("the container does not declare %s: cannot verify that the change works", EtiquetaSalud)
+	// Sin URL de salud (sd-motor no tiene red), vale el healthcheck del propio
+	// contenedor: se espera a que Docker lo dé por sano.
+	if salud == "" && !tieneHealthcheck(config) {
+		return nil, fmt.Errorf("the container does not declare %s nor a healthcheck: cannot verify that the change works", EtiquetaSalud)
 	}
 
 	if err := a.Docker.AsegurarImagen(ctx, imagen); err != nil {
@@ -137,8 +156,10 @@ func (a *Aplicador) cambiar(ctx context.Context, servicio, imagen string) (*paso
 	if err == nil {
 		err = a.Docker.Arrancar(ctx, id)
 	}
-	if err == nil {
+	if err == nil && salud != "" {
 		err = a.esperarSalud(ctx, salud)
+	} else if err == nil {
+		err = a.esperarSaludDocker(ctx, id)
 	}
 	if err != nil {
 		if e := a.deshacer(ctx, p); e != nil {
@@ -175,6 +196,45 @@ func (a *Aplicador) esperarSalud(ctx context.Context, u string) error {
 			ultimo = resp.Status
 		} else {
 			ultimo = err.Error()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	return fmt.Errorf("not healthy within %s (%s)", a.EsperaSalud, ultimo)
+}
+
+// tieneHealthcheck: si la configuración del contenedor trae un healthcheck que
+// Docker ejecuta (no vacío ni «NONE»).
+func tieneHealthcheck(config map[string]any) bool {
+	h, _ := config["Healthcheck"].(map[string]any)
+	test, _ := h["Test"].([]any)
+	return len(test) > 0 && test[0] != "NONE"
+}
+
+// esperarSaludDocker espera a que Docker dé el contenedor por sano con su
+// healthcheck; si se para o lo da por enfermo, falla sin agotar la espera.
+func (a *Aplicador) esperarSaludDocker(ctx context.Context, id string) error {
+	limite := time.Now().Add(a.EsperaSalud)
+	ultimo := "no status"
+	for time.Now().Before(limite) {
+		insp, err := a.Docker.Inspeccionar(ctx, id)
+		if err != nil {
+			ultimo = err.Error()
+		} else {
+			estado, _ := insp["State"].(map[string]any)
+			salud, _ := estado["Health"].(map[string]any)
+			ultimo = fmt.Sprint(salud["Status"])
+			switch {
+			case ultimo == "healthy":
+				return nil
+			case ultimo == "unhealthy":
+				return fmt.Errorf("the container is unhealthy")
+			case estado["Running"] == false:
+				return fmt.Errorf("the container stopped (%v)", estado["Status"])
+			}
 		}
 		select {
 		case <-ctx.Done():

@@ -216,14 +216,15 @@ describe.skipIf(!hayBase)('las sesiones de los usuarios locales', () => {
 			.from(s.sesiones)
 			.where(eq(s.sesiones.correo, `${P}-migracion@ejemplo.com`));
 		expect(filas).toEqual([{ id: sha256(id) }]);
-		/* El navegador trae la cookie de antes: entra y pasa a la nueva. */
+		/* La cookie de antes (sin __Host-) ya no vale: se borra (auditoría 2026-11-24, AUTH-01). */
 		const c = galletas();
 		c.set('sd_sesion', id, { path: '/' });
-		const leida = await sesion.leer(c);
-		expect(leida?.correo).toBe(`${P}-migracion@ejemplo.com`);
+		expect(await sesion.leer(c)).toBeNull();
 		expect(c.get('sd_sesion')).toBeUndefined();
-		expect(c.get(sesion.COOKIE_SESION)).toBe(id);
-		expect(c.opciones.get(sesion.COOKIE_SESION)).toMatchObject({ secure: true, httpOnly: true });
-		expect(await sesion.leer(c)).not.toBeNull();
+		expect(c.get(sesion.COOKIE_SESION)).toBeUndefined();
+		/* Con la nueva, la misma sesión migrada sí entra. */
+		const nueva = galletas();
+		nueva.set(sesion.COOKIE_SESION, id, { path: '/' });
+		expect((await sesion.leer(nueva))?.correo).toBe(`${P}-migracion@ejemplo.com`);
 	});
 });

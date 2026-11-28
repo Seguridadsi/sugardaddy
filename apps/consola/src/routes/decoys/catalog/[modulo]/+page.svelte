@@ -90,7 +90,7 @@
 				{#if !m.disponible}
 					{#if m.activarConRegistro}
 						<p class="nota">
-							{m.porQueNo}: {m.registroCaducado ? 'renew it' : 'register your email'} in
+							{m.porQueNo}: {m.registroCaducado ? 'renew it' : 'activate the free honeypots'} in
 							{#if administra}<a href="{resolve('/settings')}#free-registration">Settings</a
 								>{:else}Settings{/if}
 							and you will be able to deploy it, at no cost.

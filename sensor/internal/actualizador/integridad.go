@@ -161,6 +161,11 @@ func (i *Integridad) versiones(r Release, versiones string) []Desviacion {
 	var ds []Desviacion
 	for _, s := range serviciosOrdenados(r) {
 		k := strings.ToUpper(strings.ReplaceAll(s, "-", "_")) + "_IMAGEN"
+		// sd-motor corre con SENSOR_IMAGEN (es la imagen del sensor): su línea no la lee
+		// compose y los instaladores no la escriben. Solo cuenta si está y no cuadra.
+		if _, hay := env[k]; s == "sd-motor" && !hay {
+			continue
+		}
 		if env[k] != r.Servicios[s] {
 			ds = append(ds, Desviacion{"versiones", fmt.Sprintf("%s in versiones.env is not the image of the signed version", k)})
 		}

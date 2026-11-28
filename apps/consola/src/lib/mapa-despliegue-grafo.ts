@@ -3,14 +3,23 @@
  * trampas (la máquina de un sensor, un servidor, una web, una cuenta de nube), y
  * aquí se decide dónde va cada una dentro de él. El sitio va en el centro y sus
  * trampas alrededor, agrupadas por tipo de servicio cuando son muchas: cada tipo
- * tiene su sector, para que las líneas de un grupo no crucen las de otro.
+ * tiene su sector, para que las líneas de un grupo no crucen las de otro. Si se
+ * pide, se agrupan por la plantilla de la que salieron, sean cuantas sean.
  *
  * Cada anillo se recorre dejando una trampa en cuanto cabe sin pisar nada, así que
  * dos nodos no pueden pisarse, sean cuantos sean. El resultado depende solo de los
  * datos: el mismo sitio se ve siempre igual y no se mueve al actualizarse la página.
  */
 import type { TipoDeServicio } from '@sugardaddy/estilo/pictogramas';
-import { FAMILIAS, type SensorMapa, type SistemaMapa, type TrampaMapa } from './mapa-despliegue';
+import {
+	FAMILIAS,
+	PREFIJO_PLANTILLA,
+	SIN_PLANTILLA,
+	type Agrupar,
+	type SensorMapa,
+	type SistemaMapa,
+	type TrampaMapa
+} from './mapa-despliegue';
 
 /* Lo que ocupa cada nodo. Una trampa: su círculo, y debajo su servicio y su puerto. */
 export const HOJA = { ancho: 92, circulo: 46, debajo: 64 };
@@ -143,9 +152,44 @@ const HASTA = 360 - HUECO_ARRIBA;
 
 type Colocada = { trampa: TrampaMapa; x: number; y: number; caja: Caja };
 
+/* Un grupo de trampas: su clave va en el id de su nodo (f:<sitio>:<clave>). */
+interface Grupo {
+	clave: string;
+	familia: TipoDeServicio | null;
+	nombre: string;
+	trampas: TrampaMapa[];
+}
+
+/* Los grupos de un sitio, primero los más grandes; a igualdad, por su clave. */
+export function gruposDe(trampas: TrampaMapa[], agrupar: Agrupar = 'tipo'): Grupo[] {
+	const grupos = new Map<string, Grupo>();
+	for (const t of trampas) {
+		const g: Omit<Grupo, 'trampas'> =
+			agrupar === 'plantilla'
+				? {
+						clave: `${PREFIJO_PLANTILLA}${t.plantilla?.id ?? ''}`,
+						familia: null,
+						nombre: t.plantilla?.nombre ?? SIN_PLANTILLA
+					}
+				: {
+						clave: String(t.pictograma),
+						familia: t.pictograma,
+						nombre: t.pictograma ? FAMILIAS[t.pictograma] : 'Other'
+					};
+		const hay = grupos.get(g.clave);
+		if (hay) hay.trampas.push(t);
+		else grupos.set(g.clave, { ...g, trampas: [t] });
+	}
+	return [...grupos.values()].toSorted(
+		(a, b) => b.trampas.length - a.trampas.length || a.clave.localeCompare(b.clave)
+	);
+}
+
 interface Reparto {
 	hojas: Colocada[];
 	familias: {
+		clave: string;
+		nombre: string;
 		familia: TipoDeServicio | null;
 		trampas: TrampaMapa[];
 		x: number;
@@ -189,12 +233,8 @@ function estrella(trampas: TrampaMapa[], centro: Tamano): Reparto {
  * lleva. El grupo va en el centro de su sector y sus trampas no salen de él: si no
  * caben en un anillo, siguen en el siguiente.
  */
-function porSectores(trampas: TrampaMapa[], centro: Tamano): Reparto {
-	const grupos = new Map<TipoDeServicio | null, TrampaMapa[]>();
-	for (const t of trampas) grupos.set(t.pictograma, [...(grupos.get(t.pictograma) ?? []), t]);
-	const orden = [...grupos.entries()].toSorted(
-		(a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0]))
-	);
+function porSectores(trampas: TrampaMapa[], centro: Tamano, agrupar: Agrupar): Reparto {
+	const orden = gruposDe(trampas, agrupar).map((g) => [g, g.trampas] as const);
 
 	/* El anillo de los grupos crece para que quepan todos con su nombre. */
 	const conNodo = orden.filter(([, ts]) => ts.length > 1).length;
@@ -224,7 +264,7 @@ function porSectores(trampas: TrampaMapa[], centro: Tamano): Reparto {
 			medios[i] = Math.min(medios[i], medios[i + 1] - minimo);
 	}
 
-	const familias = orden.map(([familia, ts], i) => {
+	const familias = orden.map(([g, ts], i) => {
 		const p = enElipse(rf.x, rf.y, medios[i]);
 		/* Su nombre, solo si cabe entre sus vecinos con nodo. */
 		const distancias = medios
@@ -232,7 +272,9 @@ function porSectores(trampas: TrampaMapa[], centro: Tamano): Reparto {
 			.map((m) => Math.abs(m - medios[i]));
 		const separacion = Math.min(Infinity, ...distancias);
 		return {
-			familia,
+			clave: g.clave,
+			nombre: g.nombre,
+			familia: g.familia,
 			trampas: ts,
 			x: p.x,
 			y: p.y,
@@ -272,16 +314,23 @@ export function armarGrafo(v: {
 	centro: Tamano;
 	/* Si con pocas trampas puede quedarse compacto, con ellas debajo. */
 	compacto?: boolean;
+	/* Por plantilla, los grupos salen aunque sean pocas: es lo que se quiere ver. */
+	agrupar?: Agrupar;
 }): Grafo {
 	const { idCentro, trampas, centro } = v;
+	const agrupar = v.agrupar ?? 'tipo';
 	const aquiEstan = new Set(trampas.map((t) => t.id));
+	const porPlantilla =
+		agrupar === 'plantilla' && trampas.length > 1 && trampas.some((t) => t.plantilla);
 	const reparto: Reparto = !trampas.length
 		? { hojas: [], familias: [] }
-		: v.compacto && trampas.length <= MAX_ABANICO
-			? abanico(trampas, centro)
-			: trampas.length <= MAX_ESTRELLA
-				? estrella(trampas, centro)
-				: porSectores(trampas, centro);
+		: porPlantilla
+			? porSectores(trampas, centro, agrupar)
+			: v.compacto && trampas.length <= MAX_ABANICO
+				? abanico(trampas, centro)
+				: trampas.length <= MAX_ESTRELLA
+					? estrella(trampas, centro)
+					: porSectores(trampas, centro, agrupar);
 
 	/* Lo que ocupa, medido desde el centro. Simétrico a los lados: el sitio queda en medio. */
 	const cajas = reparto.hojas.map((h) => h.caja);
@@ -298,12 +347,12 @@ export function armarGrafo(v: {
 	for (const f of reparto.familias) {
 		/* Un tipo con una sola trampa no necesita nodo propio: va directa al sitio. */
 		if (f.trampas.length < 2) continue;
-		const id = `f:${idCentro}:${f.familia}`;
+		const id = `f:${idCentro}:${f.clave}`;
 		nodos.push({
 			id,
 			tipo: 'familia',
 			familia: f.familia,
-			nombre: f.familia ? FAMILIAS[f.familia] : 'Other',
+			nombre: f.nombre,
 			trampas: f.trampas,
 			conNombre: f.conNombre,
 			x: cx + f.x,
@@ -347,12 +396,18 @@ export const idSensor = (x: Pick<SensorMapa, 'id'>) => `c:${x.id}`;
 export const idSistema = (x: Pick<SistemaMapa, 'id'>) => `s:${x.id}`;
 
 /* El sitio de un sensor: su máquina y las trampas que tiene. */
-export const grafoDeSensor = (x: SensorMapa) =>
-	armarGrafo({ idCentro: idSensor(x), trampas: x.trampas, centro: CENTRO_SENSOR });
+export const grafoDeSensor = (x: SensorMapa, agrupar: Agrupar = 'tipo') =>
+	armarGrafo({ idCentro: idSensor(x), trampas: x.trampas, centro: CENTRO_SENSOR, agrupar });
 
 /* Un sitio sin sensor: un servidor, una web, una cuenta de nube. */
-export const grafoDeSistema = (x: SistemaMapa) =>
-	armarGrafo({ idCentro: idSistema(x), trampas: x.trampas, centro: CENTRO_SITIO, compacto: true });
+export const grafoDeSistema = (x: SistemaMapa, agrupar: Agrupar = 'tipo') =>
+	armarGrafo({
+		idCentro: idSistema(x),
+		trampas: x.trampas,
+		centro: CENTRO_SITIO,
+		compacto: true,
+		agrupar
+	});
 
 /* Los nodos unidos a uno: lo que se resalta al pinchar en él. */
 export function vecinosDe(g: Grafo, id: string): Set<string> {

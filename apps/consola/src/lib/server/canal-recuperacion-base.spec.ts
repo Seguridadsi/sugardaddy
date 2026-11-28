@@ -61,6 +61,10 @@ describe.skipIf(!hayBase)('código de recuperación mandado desde el panel', () 
 			clave: 'contraseña vieja bien larga'
 		});
 		id = c.ok ? c.id : '';
+		/* Con un factor: sin ninguno, el código solo no cambia la contraseña (ZC-4). */
+		await db
+			.insert(s.factoresUsuario)
+			.values({ id: `${P}-f1`, usuarioId: id, tipo: 'totp', nombre: 'móvil', secreto: 'x' });
 	});
 	afterAll(limpiar);
 

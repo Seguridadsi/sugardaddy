@@ -49,6 +49,8 @@ export interface TrampaMapa {
 	/* De qué tipo es y de dónde sale: con esto se pinta su icono (LogoTrampa). */
 	pictograma: TipoDeServicio | null;
 	procedencia: ManifiestoTrampa['procedencia'] | null;
+	/* La plantilla de la que salió (trampas.plantilla), con su nombre; una ya borrada, con su id. */
+	plantilla: { id: string; nombre: string } | null;
 }
 
 export type IconoEquipo = 'servidor' | 'ficheros' | 'maquina' | 'web' | 'nube';
@@ -203,6 +205,15 @@ export const ORDEN_ESTADOS: Visible[] = [
 	'retirando'
 ];
 
+/*
+ * Cómo se agrupan las trampas de un sitio en el grafo: por su tipo de servicio
+ * o por la plantilla de la que salieron (trampas.plantilla).
+ */
+export type Agrupar = 'tipo' | 'plantilla';
+/* La clave de un grupo de plantilla en el id de su nodo: «p:» y el id de la plantilla, vacío sin ella. */
+export const PREFIJO_PLANTILLA = 'p:';
+export const SIN_PLANTILLA = 'No template';
+
 /* Cómo se llama cada grupo de trampas en el grafo: su tipo de servicio. */
 export const FAMILIAS: Readonly<Record<TipoDeServicio, string>> = {
 	'bases-de-datos': 'Databases',
@@ -278,7 +289,14 @@ export type DetalleNodo =
 	| { tipo: 'sensor'; sensor: SensorMapa; zona: ZonaMapa }
 	| { tipo: 'puerta'; zona: ZonaMapa }
 	| { tipo: 'sistema'; sistema: SistemaMapa; recibe: SensorMapa | null }
-	| { tipo: 'familia'; nombre: string; familia: TipoDeServicio | null; trampas: TrampaMapa[] }
+	| {
+			tipo: 'familia';
+			/* tipo: las de un tipo de servicio; plantilla: las que salieron de una misma plantilla. */
+			grupo: Agrupar;
+			nombre: string;
+			familia: TipoDeServicio | null;
+			trampas: TrampaMapa[];
+	  }
 	| { tipo: 'trampa'; trampa: TrampaMapa; equipo: string; ip: string | null };
 
 /* De un id del grafo a lo que hay que enseñar; null si ya no está (se ha actualizado la página). */
@@ -286,9 +304,21 @@ export function detalleNodo(mapa: Mapa, id: string): DetalleNodo | null {
 	const familia = (prefijo: string, trampas: TrampaMapa[]): DetalleNodo | null => {
 		if (!id.startsWith(prefijo)) return null;
 		const clave = id.slice(prefijo.length);
+		if (clave.startsWith(PREFIJO_PLANTILLA)) {
+			const suya = clave.slice(PREFIJO_PLANTILLA.length);
+			const de = trampas.filter((x) => (x.plantilla?.id ?? '') === suya);
+			return {
+				tipo: 'familia',
+				grupo: 'plantilla',
+				familia: null,
+				nombre: de[0]?.plantilla?.nombre ?? SIN_PLANTILLA,
+				trampas: de
+			};
+		}
 		const tipo = clave === 'null' ? null : (clave as TipoDeServicio);
 		return {
 			tipo: 'familia',
+			grupo: 'tipo',
 			familia: tipo,
 			nombre: tipo ? FAMILIAS[tipo] : 'Other',
 			trampas: trampas.filter((x) => x.pictograma === tipo)
@@ -333,6 +363,7 @@ const textoTrampa = (t: TrampaMapa) =>
 		t.ubicacion,
 		t.ipPropia,
 		t.ruta?.destino,
+		t.plantilla?.nombre,
 		...t.puertos.flatMap((p) => [p.servicio, p.puerto, p.escuchaEn])
 	]
 		.filter(Boolean)

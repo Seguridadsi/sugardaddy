@@ -76,7 +76,10 @@ const SIN_DISCO: Record<string, string> = {
 		'Docker does not let the sensor start the privileged helper that mounts the honeypot disks (for example, rootless Docker or user namespace remapping).',
 	'disco.sin-auxiliar':
 		'The sensor does not have the helper that mounts the honeypot disks, because it was installed with an earlier configuration. It gets it with its next update; a Community node installed before this version has to be reinstalled.',
-	'disco.error': 'The helper that mounts the honeypot disks failed on this machine.'
+	'disco.sin-espacio':
+		"This machine does not have enough free space for the honeypot disks: each one can grow to 1 GiB (it only takes what the honeypot writes) and 1 GiB of the machine's disk must stay free. Free up space and restart the sensor, or update it, and it will try again.",
+	'disco.error':
+		'The helper that mounts the honeypot disks failed on this machine. The sensor log says why, next to this support code. The sensor tries again when it restarts or is updated; if the warning stays after an update, send the support code and that line of the log to support.'
 };
 const SIN_DISCO_ENTRETANTO =
 	"Meanwhile, the sensor checks the size of each honeypot's folders every 10 seconds and stops any honeypot that exceeds its quota, but between checks a compromised honeypot could fill this machine's disk.";
@@ -128,6 +131,16 @@ export function avisosSensor(c: Capacidades | null | undefined): Aviso[] {
 			titulo: 'This sensor still talks to Docker directly',
 			texto:
 				'This sensor was installed before sd-motor: it runs as root with the Docker socket, and its honeypots use the default profile of the engine. Update the sensor and it will switch to sd-motor on its own, with gVisor or the Sugardaddy profiles for its honeypots.'
+		});
+	}
+	/* El motor sin seccomp: sd-motor no rebaja el perfil y Docker no crea ninguna trampa en runc. */
+	if (aislamiento?.motivo === 'aislamiento.sin-seccomp') {
+		avisos.push({
+			codigo: 'aislamiento.sin-seccomp',
+			gravedad: 'error',
+			titulo: 'The container engine on this sensor has no seccomp',
+			texto:
+				'Docker reports no seccomp support on this machine (docker info does not list name=seccomp), so it refuses to start the honeypots with the Sugardaddy seccomp profile and they stay pending. Sugardaddy does not run honeypots without it. This usually means the kernel was built without seccomp or the machine is emulated (for example, an amd64 virtual machine on Apple silicon through Rosetta). Run the sensor on a regular amd64 Linux machine or virtual machine whose kernel has seccomp, and the honeypots will be placed on their own.'
 		});
 	}
 	const disco = c.hechos['disco.trampas'];

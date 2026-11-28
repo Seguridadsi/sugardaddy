@@ -7,7 +7,7 @@
  * acceso a la máquina (scripts/emergencia.mjs). Entrar con ella da rol de
  * administrador y queda marcado en la auditoría y en la barra.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { almacenDeRetos } from './retos';
 import {
 	generateAuthenticationOptions,
@@ -50,7 +50,10 @@ export async function codigoValido(codigo: string | null) {
 	if (!codigo) return false;
 	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'emergencia_alta'));
 	const v = f?.valor as { hash: string; caduca: string } | undefined;
-	return !!v && v.hash === hash(codigo) && Date.parse(v.caduca) > Date.now();
+	if (!v || typeof v.hash !== 'string' || v.hash.length !== 64) return false;
+	/* En tiempo constante, como los demás secretos (auditoría 2026-11-24, AUTH-03). */
+	const iguales = timingSafeEqual(Buffer.from(v.hash, 'hex'), Buffer.from(hash(codigo), 'hex'));
+	return iguales && Date.parse(v.caduca) > Date.now();
 }
 
 /*

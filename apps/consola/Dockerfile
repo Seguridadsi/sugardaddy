@@ -54,12 +54,21 @@ ENV NODE_ENV=production \
 WORKDIR /app/apps/consola
 COPY --from=construccion /src/node_modules /app/node_modules
 COPY --from=construccion /src/apps/consola/build ./build
+# Solo package.json de lo que va empaquetado en build/, para el SBOM (paquetes/estilo/empaquetados.js).
+COPY --from=construccion /src/apps/consola/empaquetados ./empaquetados
 COPY --from=construccion /src/apps/consola/package.json ./
 COPY apps/consola/drizzle ./drizzle
 COPY apps/consola/scripts/arrancar.mjs apps/consola/scripts/preparar-base.mjs apps/consola/scripts/destinos.mjs apps/consola/scripts/emergencia.mjs apps/consola/scripts/clave.mjs apps/consola/scripts/codigo-emergencia.mjs apps/consola/scripts/red.mjs apps/consola/scripts/auditoria.mjs apps/consola/scripts/verificar-auditoria.mjs ./scripts/
 COPY --from=catalogo /catalogo /app/modulos
 COPY --from=geo /geo /app/geo
-# Sin root y sin nada que escribir: el contenedor puede ir en solo lectura.
+# DB-IP no publica sumas: se comprueba que cada base es la que dice ser (tipo,
+# fecha e IP conocidas) y sus huellas quedan en /app/geo/HUELLAS (SC-04).
+COPY apps/consola/scripts/comprobar-geo.mjs /app/comprobar-geo.mjs
+RUN node /app/comprobar-geo.mjs /app/geo && rm /app/comprobar-geo.mjs
+# Las copias de artefactos (captura-almacen.ts) van a un volumen del nodo; la carpeta
+# nace aquí a nombre de node para que el volumen, al crearse, la herede así.
+RUN mkdir -p /datos/artefactos && chown node:node /datos/artefactos && chmod 0700 /datos/artefactos
+# Sin root y sin nada más que escribir: el contenedor puede ir en solo lectura.
 USER node
 EXPOSE 3000
 LABEL org.opencontainers.image.title="Sugardaddy consola" org.opencontainers.image.version=$VERSION

@@ -22,7 +22,7 @@
     "licencia": "BSD-3-Clause"
   },
   "contenedor": {
-    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd14@sha256:5debb8206e6c6e3a59e8d7219df1c87992c0f3018b872548079578f4ca17bf69",
+    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd15@sha256:8e6721c39a715644cad333e8376a5aaffcc06ce5f6952bf3757f969a39d2bb0e",
     "puertos": [
       {
         "interno": 2222,
@@ -274,6 +274,8 @@
       "teclas",
       "teclas_ms",
       "borrados",
+      "retorno_ms",
+      "sesiones_origen",
       "recortado",
       "aviso",
       "lleno",
@@ -328,6 +330,8 @@
       "teclas": "Keystrokes",
       "teclas_ms": "Median gap between keystrokes (ms)",
       "borrados": "Corrections",
+      "retorno_ms": "Median gap between a line and its Enter (ms)",
+      "sesiones_origen": "Single-command connections from this source",
       "recortado": "Truncated (original size)",
       "aviso": "Alert",
       "lleno": "Part full",

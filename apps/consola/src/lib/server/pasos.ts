@@ -28,6 +28,7 @@ import type {
 } from '@sugardaddy/contrato';
 import { honeycosas } from './catalogo';
 import { db, schema as s } from './db';
+import { rotacionEnCurso } from './rotacion-manual';
 import type { Bd } from './destinos';
 import { hechosDe } from './hechos';
 import { nonceAbierto } from './pruebas';
@@ -62,11 +63,20 @@ export function objetivosDe(h: Honeycosa, parametros: Record<string, unknown>): 
 /* Las colocaciones en que una trampa recibe y puede ser la señal de otra (§2.4), como el elector. */
 const RECIBEN: readonly Colocacion[] = ['colocada', 'comprobada', 'degradada'];
 
-export type OpcionObjetivo = { id: string; nombre: string; destino: string; motivo: string | null };
+export type OpcionObjetivo = {
+	id: string;
+	nombre: string;
+	destino: string;
+	motivo: string | null;
+	/* De cara a internet: se puede elegir, pero van después y se dice. */
+	externa: boolean;
+};
 
 /*
  * El desplegable de cada parámetro x-trampa (§2.5): las trampas del cliente
- * de esos módulos, primero las que valen. Las que no (no están puestas, se
+ * de esos módulos, primero las que valen y, de ellas, las de dentro de la red
+ * antes que las de cara a internet (lo sembrado está dentro: quien lo encuentra
+ * llega por la red, y un RDP expuesto mezclaría su señal con el ruido de fuera). Las que no (no están puestas, se
  * están retirando o su destino no tiene dirección) salen con su motivo, sin
  * poder elegirlas. El servidor lo vuelve a mirar al guardar (el elector).
  */
@@ -85,10 +95,17 @@ export function opcionesDeObjetivo(
 			parametro,
 			Object.entries(trampas)
 				.filter(([, t]) => modulos.includes(t.modulo))
-				.map(([id, t]) => ({ id, nombre: t.nombre, destino: t.destinoNombre, motivo: motivoDe(t) }))
+				.map(([id, t]) => ({
+					id,
+					nombre: t.nombre,
+					destino: t.destinoNombre,
+					motivo: motivoDe(t),
+					externa: t.externa === true
+				}))
 				.sort(
 					(a, b) =>
 						Number(a.motivo !== null) - Number(b.motivo !== null) ||
+						Number(a.externa) - Number(b.externa) ||
 						a.nombre.localeCompare(b.nombre, 'en')
 				)
 		])
@@ -235,7 +252,9 @@ export async function descargarPasos(
 	quien: string,
 	id: string,
 	formato: FormatoPasos,
-	parte: PartePasos
+	parte: PartePasos,
+	/* Los de la rotación a mano en curso (rotacion-manual.ts): los que ponen la copia nueva. */
+	o: { rotacion?: boolean } = {}
 ): Promise<
 	| { nombre: string; tipo: string; contenido: Uint8Array }
 	| 'no-existe'
@@ -252,8 +271,9 @@ export async function descargarPasos(
 		.from(s.trampas)
 		.where(eq(s.trampas.id, id));
 	if (!t) return 'no-existe';
-	const p = t.manual;
+	const p = o.rotacion ? ((await rotacionEnCurso(db, id))?.colocacion.pasos ?? null) : t.manual;
 	if (!p) return 'sin-pasos';
+	if (o.rotacion && parte === 'probar') return 'sin-prueba';
 	const nonce = parte === 'probar' && p.prueba ? await nonceAbierto(id) : null;
 	if (parte === 'probar' && !nonce) return 'sin-prueba';
 	if (!formatosDe(p).includes(formato)) return 'otro-lenguaje';
@@ -275,7 +295,7 @@ export async function descargarPasos(
 	await db.insert(s.auditoria).values({
 		quien,
 		accion: 'steps downloaded',
-		detalle: { id, formato, parte, pasos: p.sha256 }
+		detalle: { id, formato, parte, pasos: p.sha256, ...(o.rotacion ? { rotacion: true } : {}) }
 	});
 	return f;
 }

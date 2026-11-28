@@ -94,6 +94,9 @@ type Reglas struct {
 	// EsNuestro dice si un contenedor (id o nombre) es una trampa del sensor y de
 	// cuál: el acompañante de captura solo se une a la red de una trampa.
 	TrampaDe func(contenedor string) (id string, ok bool)
+	// GruposVetados: números de grupo de esta máquina con los que una trampa no
+	// corre, además de los de gruposVetados (el del socket de Docker, ZS-4).
+	GruposVetados []string
 }
 
 // Tipo de lo que se pide crear.
@@ -192,6 +195,9 @@ func comun(cfg map[string]any) error {
 		}
 		_ = v
 	}
+	if err := anidadosCerrados(h); err != nil {
+		return err
+	}
 	if !contiene(lista(h["CapDrop"]), "ALL") {
 		return rechazar("all capabilities must be dropped (CapDrop ALL)")
 	}
@@ -280,6 +286,8 @@ func (r Reglas) trampa(p Peticion) error {
 	if u, ok := cfg["User"]; ok {
 		if s, _ := u.(string); esRoot(s) {
 			return &Rechazo{Codigo: CodigoRootTramp, Texto: "a decoy never runs as root"}
+		} else if grupoVetado(s, r.GruposVetados) {
+			return &Rechazo{Codigo: CodigoRootTramp, Texto: "a decoy never runs with a privileged group of the machine"}
 		}
 	} else if r.UsuarioImagen != nil {
 		u, err := r.UsuarioImagen(imagen)
@@ -288,6 +296,9 @@ func (r Reglas) trampa(p Peticion) error {
 		}
 		if esRoot(u) {
 			return &Rechazo{Codigo: CodigoRootTramp, Texto: "the decoy image runs as root; decoys never run as root"}
+		}
+		if grupoVetado(u, r.GruposVetados) {
+			return &Rechazo{Codigo: CodigoRootTramp, Texto: "the decoy image runs with a privileged group of the machine"}
 		}
 	}
 	if len(lista(h["CapAdd"])) > 0 {
@@ -345,7 +356,14 @@ func digest(ref string) string {
 func esRoot(u string) bool {
 	u = strings.TrimSpace(u)
 	usuario, _, _ := strings.Cut(u, ":")
-	return usuario == "" || usuario == "0" || usuario == "root"
+	usuario = strings.TrimSpace(usuario)
+	// Por su valor: runc lee «00» como 0 (auditoría 2026-11-26). Un usuario que no es
+	// ni un número ni un nombre normal cuenta como root: no se adivina.
+	if numeroGrupo.MatchString(usuario) {
+		n, err := strconv.Atoi(usuario)
+		return err != nil || n == 0
+	}
+	return usuario == "" || usuario == "root" || !nombreGrupo.MatchString(usuario)
 }
 
 func tmpfs(v any) error {
@@ -523,6 +541,9 @@ func (r Reglas) volumen(id, sensor, nombre string, opciones any) error {
 			return rechazar("volume option %q is not allowed", k)
 		}
 	}
+	if err := clavesCerradas(vo["DriverConfig"], "volume DriverConfig", "Name", "Options"); err != nil {
+		return err
+	}
 	dc, ok := vo["DriverConfig"].(map[string]any)
 	if !ok {
 		return nil
@@ -564,6 +585,19 @@ func dentro(ruta, dir string) bool {
 // mount(2) del motor sigue habiendo una ventana: las carpetas del camino son del
 // sensor y él puede cambiarlas. Cerrarla del todo pide que no sean suyas
 // (pendiente de decidir el reparto de dueños de la carpeta del sensor).
+//
+// Por qué no se cierra desde aquí (revisado el 2026-11-25): la API de Docker solo
+// acepta rutas, y es dockerd (runc) quien las resuelve en el anfitrión, sin
+// RESOLVE_NO_SYMLINKS para el origen de un bind. Abrir la carpeta con openat2 u
+// os.Root solo protege lo que lee sd-motor. Pasar un descriptor
+// (/proc/<pid>/fd/N) tampoco vale: las trampas van con unless-stopped y dockerd
+// las vuelve a arrancar solo (tras un fallo, un reinicio de Docker o de la
+// máquina), resolviendo otra vez la ruta, sin pasar por sd-motor y con el
+// descriptor ya cerrado. Lo único que la cierra es que el sensor no pueda cambiar
+// ninguna parte del camino: `datos` y `datos/registros` de root (con bit pegajoso
+// si el sensor tiene que crear dentro), `registros/<id>` creado por root para la
+// trampa, `licencia.json` escrito por sd-motor y el borrado de lo rotado también
+// por sd-motor; y en los nodos que ya están, el cambio de dueños al actualizar.
 var sinEnlaceFuera = func(ruta, datos string) error {
 	rel, err := filepath.Rel(datos, ruta)
 	if err != nil || strings.HasPrefix(rel, "..") {

@@ -27,6 +27,9 @@
 		caducada: boolean;
 		rotacionVencida: boolean;
 		sustituye: string | null;
+		graciaHasta?: string | null;
+		confirmadaPor?: string | null;
+		rotando?: boolean;
 		retirada: string | null;
 		retiradaPor: string | null;
 	};
@@ -35,7 +38,8 @@
 
 	const COMO: Record<string, string> = {
 		'manual@1': 'Manual steps',
-		'graph@1': 'Microsoft 365 connection'
+		'graph@1': 'Microsoft 365 connection',
+		'intune@1': 'Intune connection'
 	};
 	/* Solo enlaces a SharePoint u OneDrive: lo demás es una ruta, no una dirección. */
 	const enlazable = (w: string | null) =>
@@ -102,6 +106,13 @@
 							>checked {fechaCorta(c.vista)}</small
 						>{/if}
 					{#if c.sustituye}<small>replaces <span class="mono">{c.sustituye}</span></small>{/if}
+					{#if c.rotando}<small>a rotation will replace it</small>{/if}
+					{#if c.sustituye && c.confirmadaPor && c.graciaHasta}<small
+							>{c.confirmadaPor === 'senal'
+								? 'confirmed by its first alert'
+								: 'confirmed by a user'}
+							· old token until {fechaCorta(c.graciaHasta)}</small
+						>{/if}
 				</td>
 			</tr>
 		{/each}

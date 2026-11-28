@@ -27,3 +27,16 @@ export function ponerCabeceras(h: Headers) {
 	h.set('Strict-Transport-Security', HSTS);
 	if (!h.has('content-security-policy')) h.set('Content-Security-Policy', CSP_SIN_PAGINA);
 }
+
+/*
+ * Content-Disposition de una descarga con un nombre que pone alguien (el de un
+ * fichero cebo): en `filename` solo lo que no rompe la cabecera, y el nombre de
+ * verdad en `filename*` (RFC 6266). Antes iba tal cual entre comillas
+ * (auditoría 2026-11-24).
+ */
+export function adjunto(nombre: string): string {
+	// eslint-disable-next-line no-control-regex
+	const limpio = nombre.replace(/[\u0000-\u001f\u007f]/g, '').trim() || 'download';
+	const ascii = limpio.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'download';
+	return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(limpio.slice(0, 200))}`;
+}

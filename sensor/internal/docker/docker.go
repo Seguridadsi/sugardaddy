@@ -383,6 +383,32 @@ func (c *Cliente) pedir(ctx context.Context, metodo, ruta string, cuerpo, salida
 	return nil
 }
 
+// referenciaOCI es la gramática de una referencia de imagen (distribution/reference):
+// [dominio[:puerto]/]ruta[:etiqueta][@digest], anclada de punta a punta.
+var referenciaOCI = func() *regexp.Regexp {
+	const (
+		componenteDominio = `(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])`
+		dominio           = componenteDominio + `(?:\.` + componenteDominio + `)*(?::[0-9]{1,5})?`
+		componenteRuta    = `[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*`
+		nombre            = `(?:` + dominio + `/)?` + componenteRuta + `(?:/` + componenteRuta + `)*`
+		etiqueta          = `[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`
+		digest            = `[A-Za-z][A-Za-z0-9]*(?:[-_+.][A-Za-z][A-Za-z0-9]*)*:[0-9a-fA-F]{32,}`
+	)
+	return regexp.MustCompile(`^` + nombre + `(?::` + etiqueta + `)?(?:@` + digest + `)?$`)
+}()
+
+// ReferenciaValida dice si imagen es una referencia de imagen bien formada. La imagen
+// sale del manifiesto (firmado) y llega al motor por su API HTTP, nunca por la línea de
+// órdenes: va en el cuerpo JSON de /containers/create («Image») y escapada en la ruta o
+// en la consulta de /images, así que no hay inyección de argumentos posible. Aun así se
+// rechaza antes de pedir nada lo que no sea una referencia (auditoría del 2026-11-24,
+// S-05): un «..», una barra o un «?» de más no llega a cambiar la petición al motor.
+// Lo usa despliegue con la imagen de cada trampa (config y pedirImagen); las del nodo
+// salen de la versión firmada por el panel.
+func ReferenciaValida(imagen string) bool {
+	return len(imagen) <= 512 && referenciaOCI.MatchString(imagen)
+}
+
 // ImagenPresente dice si la imagen ya está en la máquina.
 func (c *Cliente) ImagenPresente(ctx context.Context, imagen string) bool {
 	return c.llamar(ctx, http.MethodGet, "/images/"+url.PathEscape(imagen)+"/json", nil, nil) == nil
@@ -719,6 +745,22 @@ type Contenedor struct {
 	Ports  []PuertoPublicado `json:"Ports"`
 	// Created: cuándo se creó, en segundos Unix (lo da la lista del motor).
 	Created int64 `json:"Created,omitempty"`
+	// NetworkSettings: las redes a las que está unido, por nombre.
+	NetworkSettings struct {
+		Networks map[string]PuntoDeRed `json:"Networks"`
+	} `json:"NetworkSettings"`
+}
+
+// PuntoDeRed es la unión de un contenedor a una red, tal cual la da la lista del motor.
+type PuntoDeRed struct {
+	NetworkID         string `json:"NetworkID"`
+	IPAddress         string `json:"IPAddress"`
+	GlobalIPv6Address string `json:"GlobalIPv6Address"`
+	// IPAMConfig: la IP fija pedida al crearlo (la tiene aunque esté parado).
+	IPAMConfig *struct {
+		IPv4Address string `json:"IPv4Address"`
+		IPv6Address string `json:"IPv6Address"`
+	} `json:"IPAMConfig"`
 }
 
 // PuertoPublicado es un puerto del contenedor publicado en el anfitrión

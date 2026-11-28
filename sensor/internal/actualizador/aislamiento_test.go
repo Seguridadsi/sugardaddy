@@ -51,6 +51,26 @@ func TestElAislamientoEsElDeInstalar(t *testing.T) {
 	}
 }
 
+// sd-discos monta en la máquina: nada en su unidad puede darle un espacio de montaje
+// propio. PrivateNetwork lo hace en systemd 255 (Ubuntu 24.04): los discos se quedaban
+// dentro y cada sensor iba sin disco fijo (disco.sin-propagacion).
+func TestSdDiscosSinEspacioDeMontajePropio(t *testing.T) {
+	servicio, _ := UnidadesDiscos("/opt/sugardaddy/datos/sensor")
+	for _, o := range []string{"PrivateNetwork=", "PrivateMounts=", "PrivateTmp=", "PrivateDevices=",
+		"ProtectSystem=", "ProtectHome=", "ProtectKernel", "ProtectControlGroups=", "ProtectClock=",
+		"ProtectHostname=", "ReadOnlyPaths=", "ReadWritePaths=", "InaccessiblePaths=", "TemporaryFileSystem=",
+		"BindPaths=", "BindReadOnlyPaths=", "RootDirectory=", "RootImage=", "MountFlags=", "NetworkNamespacePath="} {
+		for _, l := range strings.Split(servicio, "\n") {
+			if strings.HasPrefix(l, o) {
+				t.Errorf("sd-discos.service has %q: it gives the unit its own mount namespace", l)
+			}
+		}
+	}
+	if !strings.Contains(servicio, "\nIPAddressDeny=any\n") || !strings.Contains(servicio, "\nRestrictAddressFamilies=AF_UNIX\n") {
+		t.Error("sd-discos.service must stay without network")
+	}
+}
+
 func TestRutaDatosValida(t *testing.T) {
 	for p, ok := range map[string]bool{
 		"/opt/sugardaddy/datos/sensor": true, "/srv/sd_1/datos": true,

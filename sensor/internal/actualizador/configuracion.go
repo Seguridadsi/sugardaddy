@@ -22,6 +22,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,6 +53,8 @@ type Aplicacion struct {
 	// Para las pruebas: en producción, time.Now y un segundo.
 	Ahora func() time.Time
 	Pausa time.Duration // unidad de las esperas (cero: un segundo)
+	// Cuánto esperar al cerrojo de compose (cero: EsperaCerrojoCompose).
+	EsperaCerrojo time.Duration
 
 	// Lo que no salió al poner el aislamiento de las trampas en la máquina: no
 	// para la versión, pero va en su resultado.
@@ -615,6 +618,14 @@ func (a *Aplicacion) descargarImagenes(ctx context.Context) error {
 }
 
 func (a *Aplicacion) compose(ctx context.Context, args ...string) (string, error) {
+	// Con el cerrojo del instalador (cerrojo.go): que no recreen a la vez el mismo contenedor.
+	if !composeSinCerrojo(args) {
+		soltar, err := CerrojoCompose(ctx, a.Dir, a.EsperaCerrojo)
+		if err != nil {
+			return "", err
+		}
+		defer soltar()
+	}
 	base := []string{
 		"-p", a.Proyecto, "--project-directory", a.Dir,
 		"-f", a.ruta("compose.yml"),
@@ -780,16 +791,31 @@ func (a *Aplicacion) publicarRaiz(ctx context.Context, raiz []byte) {
 // raizDeCA solo da por bueno un fichero normal (no un enlace) con un único
 // certificado de CA, y devuelve ese certificado recodificado, nada más.
 func raizDeCA(ruta string) ([]byte, error) {
-	fi, err := os.Lstat(ruta)
+	// Se abre una vez, sin seguir un enlace (O_NOFOLLOW) ni esperar a un FIFO
+	// (O_NONBLOCK), y se mira y se lee ESE descriptor: entre un Lstat y un ReadFile
+	// por ruta cabía cambiar el fichero por un enlace (auditoría del 2026-11-24, S-06).
+	f, err := os.OpenFile(ruta, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		if errors.Is(err, syscall.ELOOP) {
+			return nil, fmt.Errorf("%s is not a regular file", filepath.Base(ruta))
+		}
+		return nil, err
+	}
+	defer f.Close()
+	const tope = 64 << 10
+	fi, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	if !fi.Mode().IsRegular() || fi.Size() > 64<<10 {
+	if !fi.Mode().IsRegular() || fi.Size() > tope {
 		return nil, fmt.Errorf("%s is not a regular file", filepath.Base(ruta))
 	}
-	b, err := os.ReadFile(ruta)
+	b, err := io.ReadAll(io.LimitReader(f, tope+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(b) > tope {
+		return nil, fmt.Errorf("%s is not a regular file", filepath.Base(ruta))
 	}
 	bloque, resto := pem.Decode(b)
 	if bloque == nil || bloque.Type != "CERTIFICATE" || len(bytes.TrimSpace(resto)) > 0 {

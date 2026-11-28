@@ -253,5 +253,33 @@ export const EJECUTORES: Readonly<Record<string, Ejecutor>> = congelar({
 		],
 		pausable: false,
 		retirada: 'automatica'
+	},
+	/*
+	 * Intune (docs/diseno/intune.md): la consola reparte a los equipos Windows gestionados
+	 * del cliente los pasos PowerShell de otra vía manual@1 de la trampa, como un script de
+	 * plataforma de Intune asignado a un grupo de Entra. Lo hace con una aplicación de Entra
+	 * propia de esta conexión (DeviceManagementScripts.ReadWrite.All y Group.Read.All), no con
+	 * la de SharePoint: quien tenga su secreto ejecuta código en los equipos del grupo. Cada
+	 * equipo añade su nombre a la URL de la baliza (/d/<equipo>), así que el evento dice cuál
+	 * fue. Retira ella misma: cambia el script por el de limpieza, espera y lo borra.
+	 */
+	'intune@1': {
+		id: 'intune@1',
+		nombre: 'Intune (managed Windows devices)',
+		clase: 'conector',
+		corre: 'consola',
+		destinos: ['tenant'],
+		fuentes: ['rele'],
+		requisitos: [
+			{
+				hecho: 'conexion.intune.estado',
+				igual: 'activa',
+				siFalta: 'descarta',
+				motivo: 'This tenant has no working Intune connection.',
+				remedio: 'Open the target under Targets, set up its Intune connection and test it.'
+			}
+		],
+		pausable: false,
+		retirada: 'automatica'
 	}
 } satisfies Record<string, Ejecutor>);

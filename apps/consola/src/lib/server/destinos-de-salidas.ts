@@ -1,6 +1,7 @@
 /*
- * A dónde salen las salidas de avisos es de Cloud. En esta edición no hay salidas:
- * la salida restringida del cortafuegos estricto no tiene nada que añadir de ellas.
+ * A dónde salen las salidas de avisos y los conectores de respuesta es de Cloud. En
+ * esta edición no hay ni unas ni otros: la salida restringida del cortafuegos estricto
+ * y la lista compartida no tienen nada que añadir de ellos.
  */
 export async function destinosDeSalidas(
 	_normalizar: (destino: string) => string | null,

@@ -1,6 +1,7 @@
 /*
- * Colocar ficheros cebo en SharePoint y OneDrive (D3) es de Cloud. En esta edición no hay
- * conexión de Microsoft 365 ni nada que colocar, retirar o vigilar por un conector.
+ * Colocar trampas en SharePoint y OneDrive (D3) o por Intune es de Cloud. En esta edición no
+ * hay conexión de Microsoft 365 ni de Intune, ni nada que colocar, retirar o vigilar por un
+ * conector.
  */
 export type VistaConexion = {
 	tenant: string;
@@ -12,6 +13,10 @@ export type VistaConexion = {
 };
 export type ResultadoPruebaConexion =
 	| { ok: true; avisos: string[]; carpeta?: { web: string } }
+	| { ok: false; error: string; avisos: string[] };
+export type VistaConexionIntune = VistaConexion & { limpiezaDias: number };
+export type ResultadoPruebaIntune =
+	| { ok: true; avisos: string[]; grupo?: { id: string; nombre: string } }
 	| { ok: false; error: string; avisos: string[] };
 
 const NO_ESTA = 'Not available in this edition.';
@@ -36,6 +41,26 @@ export async function probarConexion(
 ): Promise<ResultadoPruebaConexion> {
 	return { ok: false, error: NO_ESTA, avisos: [] };
 }
+export async function conexionIntuneDeDestino(
+	_destino: string
+): Promise<{ conexion: VistaConexionIntune | null } | null> {
+	return null;
+}
+export async function guardarConexionIntune(
+	_quien: string,
+	_destino: string,
+	_f: FormData
+): Promise<{ ok: true } | { ok: false; error: string }> {
+	return { ok: false, error: NO_ESTA };
+}
+export async function quitarConexionIntune(_quien: string, _destino: string): Promise<void> {}
+export async function probarConexionIntune(
+	_quien: string,
+	_destino: string,
+	_grupo?: string
+): Promise<ResultadoPruebaIntune> {
+	return { ok: false, error: NO_ESTA, avisos: [] };
+}
 export async function colocarPorConector(
 	_id: string
 ): Promise<'colocada' | 'fallo' | 'nada' | 'ocupada'> {
@@ -44,7 +69,7 @@ export async function colocarPorConector(
 export async function retirarPorConector(
 	_id: string,
 	_quien: string
-): Promise<'retirada' | 'cambiada' | 'fallo' | 'nada' | 'ocupada'> {
+): Promise<'retirada' | 'cambiada' | 'limpiando' | 'fallo' | 'nada' | 'ocupada'> {
 	return 'nada';
 }
 export async function vigilarConectores(): Promise<void> {}

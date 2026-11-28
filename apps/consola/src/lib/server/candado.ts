@@ -19,6 +19,7 @@
 import { eq } from 'drizzle-orm';
 import {
 	funcionaHastaDe,
+	huellaTexto,
 	licenciaDeRegistro,
 	licenciaFunciona,
 	licenciaPermite,
@@ -95,12 +96,66 @@ export async function modulosDeRegistro(): Promise<string[]> {
 	return v.ok ? v.licencia.modulos : [];
 }
 
+/*
+ * El registro de transparencia de la licencia (docs/diseno/firmas-raiz.md §4, «Documentos»):
+ * lo comprueba el actualizador, que tiene la cabeza firmada de la copia pública, y deja aquí
+ * qué no vale con la política de su .env (REGISTRO_EXIGIR_DOCUMENTOS). Por defecto solo avisa.
+ */
+export type DocumentoRegistro = { tipo: 'licencia' | 'delegacion'; texto: string };
+export type VeredictoRegistro = { tipo: string; huella: string; estado: string; bloquear: boolean };
+
+/* Los documentos firmados de este nodo que tiene que mirar el actualizador. */
+export function documentosDeLicencia(lic: LicenciaFirmada | null): DocumentoRegistro[] {
+	if (!lic || typeof lic.licencia !== 'string') return [];
+	const docs: DocumentoRegistro[] = [{ tipo: 'licencia', texto: lic.licencia }];
+	if (typeof lic.delegacion?.delegacion === 'string')
+		docs.push({ tipo: 'delegacion', texto: lic.delegacion.delegacion });
+	return docs;
+}
+
+const ESTADOS_REGISTRO = ['incluida', 'ausente', 'sin-prueba', 'sin-registro'];
+
+/* Lo que manda el actualizador, validado. Null si no se entiende. */
+export function leerVeredictos(b: unknown): VeredictoRegistro[] | null {
+	const lista = (b as { documentos?: unknown } | null)?.documentos;
+	if (!Array.isArray(lista) || lista.length > 8) return null;
+	const out: VeredictoRegistro[] = [];
+	for (const x of lista as Record<string, unknown>[]) {
+		if (
+			!x ||
+			(x.tipo !== 'licencia' && x.tipo !== 'delegacion') ||
+			typeof x.huella !== 'string' ||
+			!/^[0-9a-f]{64}$/.test(x.huella) ||
+			!ESTADOS_REGISTRO.includes(x.estado as string) ||
+			typeof x.bloquear !== 'boolean'
+		)
+			return null;
+		out.push({ tipo: x.tipo, huella: x.huella, estado: x.estado as string, bloquear: x.bloquear });
+	}
+	return out;
+}
+
+export async function registroDocumentos(): Promise<VeredictoRegistro[]> {
+	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'registro-documentos'));
+	return Array.isArray(f?.valor) ? (f.valor as VeredictoRegistro[]) : [];
+}
+
+/* Si el actualizador ha dicho que la licencia (o su certificado de MSP) no vale. */
+export function bloqueadaPorRegistro(
+	lic: LicenciaFirmada,
+	veredictos: VeredictoRegistro[]
+): boolean {
+	const huellas = new Set(documentosDeLicencia(lic).map((d) => huellaTexto(d.texto)));
+	return veredictos.some((v) => v.bloquear && huellas.has(v.huella));
+}
+
 /* Cubierta, o el código de espera con que se queda fuera del plan. */
 export type Cobertura =
 	| 'cubierta'
 	| 'licencia.sin'
 	| 'licencia.caducada'
 	| 'licencia.revocada'
+	| 'licencia.sin-registro'
 	| 'registro.sin'
 	| 'registro.caducado';
 
@@ -127,6 +182,8 @@ export async function coberturaLicencia(): Promise<
 		lic && autentica?.ok
 			? !!revocacionDe(clave, await revocacionesGuardadas(), lic, autentica.licencia)
 			: false;
+	/* Lo que el actualizador ha dicho que no vale por no estar en el registro de transparencia. */
+	const sinRegistro = lic ? bloqueadaPorRegistro(lic, await registroDocumentos()) : false;
 	/*
 	 * Si valía cuando se puso la trampa y aún funciona (funcionaHasta, lo mismo que comprueba
 	 * la trampa al arrancar).
@@ -143,6 +200,7 @@ export async function coberturaLicencia(): Promise<
 		if (!esDePago(modulo)) return 'cubierta';
 		if (!v) return sin(modulo);
 		if (revocada) return 'licencia.revocada';
+		if (sinRegistro) return 'licencia.sin-registro';
 		if (!v.ok) {
 			if (!/caducad|expired/i.test(v.motivo)) return sin(modulo);
 			if (desplegada && valiaEn(desplegada, modulo)) return 'cubierta';

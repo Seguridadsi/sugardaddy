@@ -24,3 +24,16 @@ describe('cabeceras de seguridad', () => {
 		expect(h.get('content-security-policy')).toBe(propia);
 	});
 });
+
+describe('adjunto', () => {
+	it('no deja romper la cabecera y guarda el nombre en filename*', async () => {
+		const { adjunto } = await import('./cabeceras');
+		expect(adjunto('informe.docx')).toBe(
+			`attachment; filename="informe.docx"; filename*=UTF-8''informe.docx`
+		);
+		const raro = adjunto('a"; x=1\r\nSet-Cookie: y.pdf');
+		expect(raro).not.toMatch(/[\r\n]/);
+		expect(raro.split('"').length).toBe(3);
+		expect(adjunto('nóminas 2026.xlsx')).toContain(`filename*=UTF-8''n%C3%B3minas%202026.xlsx`);
+	});
+});

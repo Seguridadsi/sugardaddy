@@ -101,7 +101,7 @@
 	{#if pide('so')}
 		<div class="ancho">
 			<label for="d-so">
-				Operating system
+				{tipo === 'tenant' ? 'Operating system you run its steps from' : 'Operating system'}
 				{#if tipo !== 'maquina' && tipo !== 'fileserver'}<small>optional</small>{/if}
 			</label>
 			{#if fijo('so')}

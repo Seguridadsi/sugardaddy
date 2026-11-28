@@ -91,7 +91,7 @@ const locals = (roles = ['admin']) => ({
 
 /* Una acción de la ficha de una trampa: lo que devuelve, o el redirect o el error que lanza. */
 async function accion(
-	nombre: 'guardar' | 'hecho' | 'retirar' | 'quitado' | 'regenerar' | 'sitio',
+	nombre: 'guardar' | 'hecho' | 'retirar' | 'quitado' | 'regenerar' | 'sitio' | 'apuntar',
 	id: string,
 	campos: Record<string, string> = {},
 	roles?: string[]
@@ -127,7 +127,10 @@ type Fallo = { status: number; data: { errores: string[]; motivos: { codigo: str
 const codigos = (r: unknown) => (r as Fallo).data.motivos.map((m) => m.codigo);
 
 /* Una acción de la lista de Trampas. */
-async function enLista(nombre: 'estado' | 'retirar', campos: Record<string, string>) {
+async function enLista(
+	nombre: 'estado' | 'retirar' | 'moverYRetirar',
+	campos: Record<string, string>
+) {
 	const f = new FormData();
 	for (const [k, v] of Object.entries(campos)) f.append(k, v);
 	try {
@@ -305,7 +308,7 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 			const r = (await descargar(ID, 'ps1')) as Response;
 			expect(r.status).toBe(200);
 			expect(r.headers.get('content-disposition')).toBe(
-				`attachment; filename="sugardaddy-${ID}-deploy.ps1"`
+				`attachment; filename="sugardaddy-${ID}-deploy.ps1"; filename*=UTF-8''sugardaddy-${ID}-deploy.ps1`
 			);
 			const bytes = new Uint8Array(await r.arrayBuffer());
 			expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
@@ -393,7 +396,9 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 			const d = await ficha(ID);
 			expect(d.estado).toMatchObject({ estado: 'retirando', codigo: 'retirada.pendiente' });
 			const r = (await descargar(ID, 'ps1', 'retirar')) as Response;
-			expect(r.headers.get('content-disposition')).toMatch(/-remove\.ps1"$/);
+			expect(r.headers.get('content-disposition')).toMatch(
+				/-remove\.ps1"; filename\*=UTF-8''[^;]+-remove\.ps1$/
+			);
 			expect(await r.text()).toContain('Borra la sesión «nas42» de PuTTY.');
 			/* Retirar otra vez no cambia nada; desde la lista, tampoco. */
 			expect(await enLista('retirar', { id: ID })).toMatchObject({
@@ -547,12 +552,19 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 				const f = (await rutaAlta!.load({ params: { modulo: 'credencial-ssh' }, url } as never))
 					.forma!;
 				expect(f.objetivos.objetivo).toEqual([
-					{ id: OBJETIVO, nombre: 'Cowrie de local', destino: `Sensor ${LOCAL}`, motivo: null },
+					{
+						id: OBJETIVO,
+						nombre: 'Cowrie de local',
+						destino: `Sensor ${LOCAL}`,
+						motivo: null,
+						externa: false
+					},
 					{
 						id: otra,
 						nombre: 'Cowrie pendiente',
 						destino: `Sensor ${LOCAL}`,
-						motivo: 'it is not deployed yet'
+						motivo: 'it is not deployed yet',
+						externa: false
 					}
 				]);
 				/* Guardar con ella, el elector lo vuelve a mirar: no vale. */
@@ -769,10 +781,12 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 
 		it('retirada la credencial, ya se para', async () => {
 			expect(await accion('retirar', CRED)).toMatchObject({ hecho: expect.any(String) });
-			/* Mientras se retira, lo sembrado sigue ahí: tampoco. */
-			expect(await cambiarTrampa(QUIEN, OBJETIVO, false)).toEqual({
-				dependientes: ['Credencial de pc01']
-			});
+			/*
+			 * Mientras se retira ya no cuenta: quien la retira sabe que se va, y así se
+			 * puede quitar el objetivo tras llevar sus credenciales a otro (reapuntar.ts).
+			 */
+			expect(await cambiarTrampa(QUIEN, OBJETIVO, false)).toBe('hecho');
+			expect(await cambiarTrampa(QUIEN, OBJETIVO, true)).toBe('hecho');
 			expect(await accion('quitado', CRED)).toMatchObject({ status: 303 });
 			expect(await cambiarTrampa(QUIEN, OBJETIVO, false)).toBe('hecho');
 			expect(await cambiarTrampa(QUIEN, OBJETIVO, true)).toBe('hecho');
@@ -900,6 +914,106 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 			const r = (await accion('sitio', ID, { destino: WIN2 }, ['lector'])) as { status: number };
 			expect(r.status).toBe(403);
 			expect((await trampa(ID)).destino).toBe(WIN);
+		});
+	});
+	describe('apuntar a otra trampa', () => {
+		const OTRA = `${P}-cowrie-dentro`;
+		const EXPUESTA = `${P}-cowrie-fuera`;
+		const CRED = `${P}-cred-mover`;
+		const PUESTA = `${P}-cred-puesta`;
+		const cowrie = (id: string, nombre: string, puerto: number) => ({
+			id,
+			nombre,
+			modulo: SSH,
+			tipo: 'contenedor' as const,
+			sensor: LOCAL,
+			destino: LOCAL,
+			parametros: { puertoSsh: puerto },
+			donde: `0.0.0.0:${puerto}`,
+			colocacion: 'comprobada' as const,
+			comprobada: new Date()
+		});
+		beforeAll(async () => {
+			await db
+				.insert(s.trampas)
+				.values([
+					cowrie(OTRA, 'Cowrie interna', 2232),
+					{ ...cowrie(EXPUESTA, 'Cowrie expuesta', 2233), entorno: 'perimetro-web' }
+				]);
+			for (const [id, sesion] of [
+				[CRED, 'fs21'],
+				[PUESTA, 'fs22']
+			])
+				expect(
+					await alta('credencial-ssh', {
+						id,
+						nombre: `Credencial ${id}`,
+						destino: WIN,
+						via: 'windows',
+						'p.objetivo': EXPUESTA,
+						'p.usuario': `svc_${sesion}`,
+						'p.sesion': sesion
+					})
+				).toMatchObject({ status: 303 });
+			expect(await accion('hecho', PUESTA)).toMatchObject({ hecho: expect.any(String) });
+		});
+
+		it('las de cara a internet salen después y se dicen; la ficha ofrece las demás', async () => {
+			const d = await ficha(CRED);
+			const ids = d.otrosObjetivos.map((o) => o.id);
+			expect(ids).not.toContain(EXPUESTA);
+			expect(ids.indexOf(OTRA)).toBeGreaterThanOrEqual(0);
+			const { opcionesDeObjetivo } = await import('./pasos');
+			const { trampasDelCliente } = await import('./destinos');
+			const h = honeycosas().find((x) => x.id === 'credencial-ssh')!;
+			const todas = opcionesDeObjetivo(h, await trampasDelCliente()).objetivo;
+			const validas = todas.filter((o) => o.motivo === null);
+			expect(validas.at(-1)).toMatchObject({ id: EXPUESTA, externa: true });
+		});
+
+		it('por colocar, cambia de objetivo y sus pasos se generan otra vez', async () => {
+			const antes = (await trampa(CRED)).manual!.sha256;
+			expect(await accion('apuntar', CRED, { objetivo: OTRA })).toMatchObject({
+				hecho: expect.any(String)
+			});
+			const t = await trampa(CRED);
+			expect(t).toMatchObject({ senalTrampa: OTRA, colocacion: 'por-colocar' });
+			expect(t.parametros.objetivo).toBe(OTRA);
+			expect(t.manual!.sha256).not.toBe(antes);
+		});
+
+		it('puesta, deja una gemela por poner con el objetivo nuevo y la vieja retirando', async () => {
+			const r = await accion('apuntar', PUESTA, { objetivo: OTRA });
+			expect(r).toMatchObject({ status: 303 });
+			const gemela = decodeURIComponent(
+				(r as { location: string }).location.split('/decoys/')[1].split('?')[0]
+			);
+			expect(gemela).toBe(`${PUESTA}-2`);
+			const g = await trampa(gemela);
+			expect(g).toMatchObject({ senalTrampa: OTRA, colocacion: 'por-colocar', destino: WIN });
+			expect(g.parametros.sesion).not.toBe('fs22');
+			expect(await trampa(PUESTA)).toMatchObject({ colocacion: 'retirando' });
+		});
+
+		it('retirar la expuesta: ya nada la sostiene', async () => {
+			expect(await enLista('retirar', { id: EXPUESTA })).toMatchObject({
+				mensaje: expect.any(String)
+			});
+			expect(await trampa(EXPUESTA)).toBeUndefined();
+		});
+
+		it('en la lista, retirar una con dependientes ofrece moverlas y «Mover y retirar» lo hace', async () => {
+			const r = await enLista('retirar', { id: OTRA });
+			expect(r).toMatchObject({ status: 400 });
+			const mover = (r as { data: { mover: { opciones: { id: string }[] } } }).data.mover;
+			expect(mover.opciones.map((o) => o.id)).toContain(OBJETIVO);
+			expect(mover.opciones.map((o) => o.id)).not.toContain(OTRA);
+			expect(await enLista('moverYRetirar', { id: OTRA, objetivo: OBJETIVO })).toMatchObject({
+				mensaje: expect.stringContaining('removed the honeypot')
+			});
+			expect(await trampa(OTRA)).toBeUndefined();
+			expect(await trampa(CRED)).toMatchObject({ senalTrampa: OBJETIVO });
+			expect(await trampa(`${PUESTA}-2`)).toMatchObject({ senalTrampa: OBJETIVO });
 		});
 	});
 });

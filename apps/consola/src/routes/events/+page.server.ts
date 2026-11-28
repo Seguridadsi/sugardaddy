@@ -34,6 +34,8 @@ export const load = async ({ url, locals }) => {
 	const origen = url.searchParams.get('origen')?.trim() ?? '';
 	/* El usuario EXACTO (p. ej. desde el perfil de un usuario); sin trim, se guarda verbatim. */
 	const usuario = url.searchParams.get('usuario') ?? '';
+	/* El atacante EXACTO (desde los agentes de IA de Inicio), como se guardó al recibir. */
+	const atacante = url.searchParams.get('atacante')?.slice(0, 120) ?? '';
 	const q = url.searchParams.get('q')?.trim() ?? '';
 	const triaje = triajeDe(url.searchParams.get('triaje'));
 	/* Las visitas de un escáner conocido se ven; aquí se dejan solas o se quitan. */
@@ -50,6 +52,7 @@ export const load = async ({ url, locals }) => {
 		trampa: trampa || undefined,
 		origen: origen || undefined,
 		usuario: usuario || undefined,
+		atacante: atacante || undefined,
 		q: q || undefined,
 		triaje,
 		escaner
@@ -69,6 +72,7 @@ export const load = async ({ url, locals }) => {
 			trampa,
 			origen,
 			usuario,
+			atacante,
 			q,
 			triaje: triaje ?? '',
 			escaner: escaner ?? '',

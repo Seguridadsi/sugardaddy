@@ -30,6 +30,12 @@ export const PUBLICO = [
  */
 export const PUBLICO_CARPETA: string[] = [];
 
+/*
+ * Las de PUBLICO que acaban en «/» abren lo que hay dentro; las demás, la ruta
+ * exacta y lo que cuelga de ella, nunca otra que solo empiece igual
+ * («/api/salud-interna», «/emergencyx»; auditoría 2026-11-24, AUTH-05).
+ */
 export const esPublica = (ruta: string) =>
-	PUBLICO.some((p) => ruta === p || ruta.startsWith(p)) ||
-	PUBLICO_CARPETA.some((p) => ruta === p || ruta.startsWith(p + '/'));
+	PUBLICO.some((p) =>
+		p.endsWith('/') ? ruta.startsWith(p) : ruta === p || ruta.startsWith(p + '/')
+	) || PUBLICO_CARPETA.some((p) => ruta === p || ruta.startsWith(p + '/'));

@@ -22,6 +22,8 @@ type maquinaFalsa struct {
 	e2fsck   []int // códigos de salida de cada e2fsck, por orden
 	libre    int64
 	cpFalla  bool
+	// noConoce: características que este mkfs.ext4 no conoce (un e2fsprogs viejo).
+	noConoce []string
 }
 
 func salida(codigo int) error {
@@ -36,6 +38,12 @@ func (m *maquinaFalsa) ejecutar(ctx context.Context, orden string, args ...strin
 		return m.salidas[orden], err
 	}
 	switch orden {
+	case "mkfs.ext4":
+		for _, c := range m.noConoce {
+			if strings.Contains(linea, c) {
+				return "Invalid filesystem option set: ^orphan_file,^metadata_csum_seed\n", errors.New("exit status 1")
+			}
+		}
 	case "mount":
 		m.montados[args[len(args)-1]] = true
 	case "umount":
@@ -404,5 +412,46 @@ func TestLoMontadoTieneQueSerSuFichero(t *testing.T) {
 	}
 	if _, err := os.Stat(Fichero(datos, "t1")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("el disco nuevo se borra")
+	}
+}
+
+// Ubuntu 22.04 (e2fsprogs 1.46.5) no conoce orphan_file: rechaza «^orphan_file»
+// y el disco se formatea sin pedir quitarlo (KEBAPS, 0.33.3: disco.error).
+func TestMkfsSinOrphanFile(t *testing.T) {
+	m, a, datos := nuevaMaquina(t)
+	m.noConoce = []string{"orphan_file"}
+	r := a.Aplicar(context.Background(), Pedido{Datos: datos, TamMb: 1024, Montar: []Montaje{{ID: "t1", Escribibles: 1}}})
+	if r.Codigo != "" || r.Discos["t1"].Codigo != "" || !r.Discos["t1"].Nuevo {
+		t.Fatalf("resultado: %+v, órdenes: %v", r, m.ordenes)
+	}
+	if !m.hizo("mkfs.ext4 -q -F -m 0 -J size=4 -i 65536 -O ^metadata_csum_seed -E root_owner=0:0 ") {
+		t.Fatalf("órdenes: %v", m.ordenes)
+	}
+}
+
+// Uno aún más viejo, sin metadata_csum_seed: sin -O.
+func TestMkfsSinNingunaCaracteristica(t *testing.T) {
+	m, a, datos := nuevaMaquina(t)
+	m.noConoce = []string{"orphan_file", "metadata_csum_seed"}
+	r := a.Aplicar(context.Background(), Pedido{Datos: datos, TamMb: 1024, Montar: []Montaje{{ID: "t1", Escribibles: 1}}})
+	if r.Discos["t1"].Codigo != "" || !m.hizo("mkfs.ext4 -q -F -m 0 -J size=4 -i 65536 -E root_owner=0:0 ") {
+		t.Fatalf("resultado: %+v, órdenes: %v", r, m.ordenes)
+	}
+}
+
+// Otro fallo de mkfs no se reintenta: se dice.
+func TestMkfsOtroFalloNoReintenta(t *testing.T) {
+	m, a, datos := nuevaMaquina(t)
+	m.fallos["mkfs.ext4"] = errors.New("exit status 1")
+	m.salidas["mkfs.ext4"] = "mkfs.ext4: Device size reported to be zero."
+	r := a.Aplicar(context.Background(), Pedido{Datos: datos, TamMb: 1024, Montar: []Montaje{{ID: "t1", Escribibles: 1}}})
+	n := 0
+	for _, o := range m.ordenes {
+		if strings.HasPrefix(o, "mkfs.ext4") {
+			n++
+		}
+	}
+	if r.Discos["t1"].Codigo != CodigoError || n != 1 {
+		t.Fatalf("resultado: %+v, mkfs: %d", r, n)
 	}
 }

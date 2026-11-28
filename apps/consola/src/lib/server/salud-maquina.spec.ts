@@ -229,3 +229,54 @@ describe('usado', () => {
 		expect(m.usado(0, 0)).toBeNull();
 	});
 });
+
+describe('procesos del sensor y falta de memoria', () => {
+	it('lee solo los trabajos que conoce', () => {
+		const r = m.leerMuestra(
+			{
+				v: 1,
+				procesos: {
+					plan: { hace: 12.4, fallos: 3 },
+					despliegue: { hace: -1, fallos: 0 },
+					nuevo: { hace: 5, fallos: 0 },
+					estado: { hace: 0 }
+				},
+				trampas: [{ id: 't1', enMarcha: true, estado: 'running', reinicios: 1, sinMemoria: true }]
+			},
+			new Date(AHORA)
+		);
+		expect(r?.procesos).toEqual({ plan: { hace: 12, fallos: 3 }, estado: { hace: 0, fallos: 0 } });
+		expect(r?.trampas[0].sinMemoria).toBe(true);
+		/* Un sensor anterior no manda procesos. */
+		expect(m.leerMuestra({ v: 1 })?.procesos).toBeNull();
+	});
+
+	it('un trabajo que lleva 10 minutos sin salir bien', () => {
+		const p = (hace: number) => ({
+			plan: { hace, fallos: 4 },
+			despliegue: { hace: 0, fallos: 0 },
+			estado: { hace, fallos: 4 }
+		});
+		expect(problemas([muestra(0, { procesos: p(599) })])).toEqual([]);
+		const r = problemas([muestra(0, { procesos: p(900) })]);
+		expect(r.map((x) => [x.clave, x.codigo])).toEqual([['proceso:s1', 'salud.sensor-proceso']]);
+		expect(r[0].titulo).toContain('15 minutes');
+		expect(r[0].texto).toContain('fetch its plan');
+		expect(r[0].texto).toContain('report the state');
+		expect(r[0].texto).not.toContain('deploy its');
+	});
+
+	it('una trampa muerta por memoria: solo si se ha parado en la media hora o sigue parada', () => {
+		const nombres = new Map([['t1', 'SSH oficina']]);
+		const t = (reinicios: number, enMarcha = true) => [
+			{ id: 't1', enMarcha, estado: enMarcha ? 'running' : 'exited', reinicios, sinMemoria: true }
+		];
+		const codigos = (ms: Muestra[]) => problemas(ms, nombres).map((x) => x.clave);
+		/* Lleva media hora corriendo: el OOMKilled es de una parada vieja. */
+		expect(codigos([muestra(0, { trampas: t(1) }), muestra(29, { trampas: t(1) })])).toEqual([]);
+		expect(codigos([muestra(0, { trampas: t(2) }), muestra(29, { trampas: t(1) })])).toEqual([
+			'oom:t1'
+		]);
+		expect(codigos([muestra(0, { trampas: t(1, false) })])).toEqual(['oom:t1']);
+	});
+});

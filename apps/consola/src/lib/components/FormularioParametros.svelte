@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { TEXTO_DERECHO } from '$lib/clonar-derecho';
+	import { AVISO_SIN_IMAGENES, TEXTO_AJENO, TEXTO_DERECHO } from '$lib/clonar-derecho';
 	import type { EsquemaParametros } from '@sugardaddy/contrato';
 
 	/*
@@ -42,7 +42,13 @@
 		'x-segun'?: { campo: string; valores: Record<string, unknown> };
 	};
 	/* Una trampa a la que puede apuntar un parámetro x-trampa; con motivo, no se puede elegir. */
-	type Objetivo = { id: string; nombre: string; destino: string; motivo: string | null };
+	type Objetivo = {
+		id: string;
+		nombre: string;
+		destino: string;
+		motivo: string | null;
+		externa?: boolean;
+	};
 
 	let {
 		esquema,
@@ -147,12 +153,31 @@
 			)
 		)
 	);
-	/* derecho: la casilla de que se puede copiar la página; el servidor la vuelve a exigir. */
-	let clon = $state<
-		Record<string, { url: string; derecho: boolean; ocupado: boolean; aviso: string; mal: boolean }>
-	>({});
-	const estadoClon = (k: string) =>
-		clon[k] ?? { url: '', derecho: false, ocupado: false, aviso: '', mal: false };
+	/*
+	 * derecho: la casilla de que se puede copiar la página; el servidor la vuelve a exigir.
+	 * pideAjeno: el servidor contestó que la dirección no es de la empresa (409), y hace
+	 * falta la segunda casilla (ajeno) para volver a pedirla.
+	 */
+	type EstadoClon = {
+		url: string;
+		derecho: boolean;
+		ajeno: boolean;
+		pideAjeno: boolean;
+		ocupado: boolean;
+		aviso: string;
+		mal: boolean;
+	};
+	let clon = $state<Record<string, EstadoClon>>({});
+	const estadoClon = (k: string): EstadoClon =>
+		clon[k] ?? {
+			url: '',
+			derecho: false,
+			ajeno: false,
+			pideAjeno: false,
+			ocupado: false,
+			aviso: '',
+			mal: false
+		};
 	const kb = (n: number) => `${Math.ceil(n / 1000)} KB`;
 	async function subirHtml(k: string, c: Campo, e: Event & { currentTarget: HTMLInputElement }) {
 		const fichero = e.currentTarget.files?.[0];
@@ -195,29 +220,43 @@
 		avisoCarga = { ...avisoCarga, [k]: `${fichero.name} loaded: it is stored when you save` };
 	}
 	async function clonarHtml(k: string) {
-		const { url: escrita, derecho } = estadoClon(k);
-		const url = escrita.trim();
-		if (!url || !derecho) return;
-		clon[k] = { url, derecho, ocupado: true, aviso: '', mal: false };
+		const actual = estadoClon(k);
+		const url = actual.url.trim();
+		const { derecho, pideAjeno } = actual;
+		const ajeno = pideAjeno && actual.ajeno;
+		if (!url || !derecho || (pideAjeno && !ajeno)) return;
+		clon[k] = { ...actual, url, ocupado: true, aviso: '', mal: false };
 		try {
 			const r = await fetch(resolve('/decoys/clone'), {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ url, derecho })
+				body: JSON.stringify({ url, derecho, ...(ajeno ? { ajeno } : {}) })
 			});
-			const d = (await r.json()) as { html?: string; error?: string };
+			const d = (await r.json()) as { html?: string; error?: string; ajeno?: boolean };
+			if (r.status === 409 && d.ajeno) {
+				clon[k] = {
+					...actual,
+					url,
+					ajeno: false,
+					pideAjeno: true,
+					ocupado: false,
+					mal: true,
+					aviso: d.error ?? "This address is not one of your organization's domains."
+				};
+				return;
+			}
 			if (!r.ok || typeof d.html !== 'string')
 				throw new Error(d.error ?? 'Could not clone the page');
 			html[k] = d.html;
 			clon[k] = {
+				...actual,
 				url,
-				derecho,
 				ocupado: false,
 				mal: false,
-				aviso: `Page cloned (${kb(d.html.length)}). Review it before saving.`
+				aviso: `Page cloned (${kb(d.html.length)}). ${AVISO_SIN_IMAGENES} Review it before saving.`
 			};
 		} catch (err) {
-			clon[k] = { url, derecho, ocupado: false, mal: true, aviso: (err as Error).message };
+			clon[k] = { ...actual, url, ocupado: false, mal: true, aviso: (err as Error).message };
 		}
 	}
 
@@ -263,9 +302,9 @@
 				>
 				{#each opciones as o (o.id)}
 					<option value={o.id} disabled={!!o.motivo}
-						>{o.nombre}{o.destino ? ` · on ${o.destino}` : ''}{o.motivo
-							? ` (${o.motivo})`
-							: ''}</option
+						>{o.nombre}{o.destino ? ` · on ${o.destino}` : ''}{o.externa
+							? ' · faces the internet'
+							: ''}{o.motivo ? ` (${o.motivo})` : ''}</option
 					>
 				{/each}
 			</select>
@@ -320,7 +359,8 @@
 					placeholder="https://intranet.example.com/login"
 					aria-label="Address of the page to clone"
 					value={ec.url}
-					oninput={(e) => (clon[clave] = { ...ec, url: e.currentTarget.value })}
+					oninput={(e) =>
+						(clon[clave] = { ...ec, url: e.currentTarget.value, ajeno: false, pideAjeno: false })}
 					onkeydown={(e) => {
 						if (e.key === 'Enter') {
 							e.preventDefault();
@@ -331,7 +371,7 @@
 				<button
 					type="button"
 					class="boton"
-					disabled={ec.ocupado || !ec.url.trim() || !ec.derecho}
+					disabled={ec.ocupado || !ec.url.trim() || !ec.derecho || (ec.pideAjeno && !ec.ajeno)}
 					onclick={() => clonarHtml(clave)}>{ec.ocupado ? 'Cloning…' : 'Clone page'}</button
 				>
 			</div>
@@ -343,6 +383,16 @@
 				/>
 				<span>{TEXTO_DERECHO}</span>
 			</label>
+			{#if ec.pideAjeno}
+				<label class="derecho">
+					<input
+						type="checkbox"
+						checked={ec.ajeno}
+						onchange={(e) => (clon[clave] = { ...ec, ajeno: e.currentTarget.checked })}
+					/>
+					<span>{TEXTO_AJENO}</span>
+				</label>
+			{/if}
 			{#if ec.aviso}<p class="ayuda" class:mal={ec.mal} role="status">{ec.aviso}</p>{/if}
 			<textarea
 				id="{prefijo}-{clave}"

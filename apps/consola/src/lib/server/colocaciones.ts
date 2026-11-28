@@ -13,7 +13,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, lte, ne, notInArray } from 'drizzle-orm';
-import type { Honeycosa } from '@sugardaddy/contrato';
+import type { Honeycosa, PasosGenerados } from '@sugardaddy/contrato';
 import { db, schema as s } from './db';
 import type { EstadoColocacion, ReferenciaColocacion } from './db/schema';
 import type { Bd, Tx } from './destinos';
@@ -41,8 +41,12 @@ export const RETIRADA_POR: Readonly<Record<string, string>> = {
 	manual: 'Removed by a user',
 	caducada: 'Expired',
 	rotada: 'Rotated',
-	'trampa-retirada': 'Its honeypot was removed'
+	'trampa-retirada': 'Its honeypot was removed',
+	'rotacion-cancelada': 'Rotation cancelled'
 };
+
+/* La de una rotación a mano que espera a que el cliente sustituya la copia (rotacion-manual.ts). */
+export const ETIQUETA_ROTANDO = 'Rotation: waiting for the replacement';
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
@@ -87,6 +91,9 @@ export async function abrirColocacion(
 		estado?: 'pendiente' | 'colocada';
 		referencia?: ReferenciaColocacion | null;
 		sustituye?: string | null;
+		/* Rotación a mano: los pasos que la ponen y hasta cuándo avisa aún la que sustituye. */
+		pasos?: PasosGenerados | null;
+		graciaHasta?: Date | null;
 		ahora?: Date;
 	}
 ): Promise<string> {
@@ -109,7 +116,9 @@ export async function abrirColocacion(
 		estado,
 		sembrada: estado === 'colocada' ? (v.ahora ?? new Date()) : null,
 		vista: estado === 'colocada' ? (v.ahora ?? new Date()) : null,
-		sustituye: v.sustituye ?? null
+		sustituye: v.sustituye ?? null,
+		pasos: v.pasos ?? null,
+		graciaHasta: v.graciaHasta ?? null
 	});
 	return id;
 }
@@ -310,8 +319,16 @@ export type FilaInventario = {
 	caducada: boolean;
 	rotacionVencida: boolean;
 	sustituye: string | null;
+	/* Rotación a mano: hasta cuándo avisa el token de la que sustituye, y quién la confirmó. */
+	graciaHasta: string | null;
+	confirmadaPor: string | null;
+	/* Tiene una rotación a mano en curso que la sustituirá (la nueva espera al cliente). */
+	rotando: boolean;
 	retirada: string | null;
 	retiradaPor: string | null;
+	/* El código de por qué se retiró (manual, caducada, rotada, trampa-retirada): la API y el CSV. */
+	retiradaCodigo: string | null;
+	sha256: string | null;
 };
 
 /*
@@ -343,6 +360,9 @@ export async function inventario(
 		.where(and(filtro, notInArray(s.colocaciones.estado, [...ABIERTAS])))
 		.orderBy(desc(s.colocaciones.retirada), desc(s.colocaciones.creado))
 		.limit(v.historia ?? 500);
+	const sustituidas = new Set(
+		abiertas.filter(({ c }) => c.estado === 'pendiente' && c.sustituye).map(({ c }) => c.sustituye)
+	);
 	return [...abiertas, ...cerradas].map(({ c, caduca, rotarDias }) => {
 		const venc = vencimientos(c, { caduca: caduca ?? null, rotarDias: rotarDias ?? null }, ahora);
 		return {
@@ -357,7 +377,10 @@ export async function inventario(
 			web: c.referencia?.web ?? null,
 			plantillaVersion: c.plantillaVersion,
 			estado: c.estado,
-			etiqueta: ETIQUETA_COLOCACION[c.estado] ?? c.estado,
+			etiqueta:
+				c.estado === 'pendiente' && c.sustituye
+					? ETIQUETA_ROTANDO
+					: (ETIQUETA_COLOCACION[c.estado] ?? c.estado),
 			motivo: c.motivo,
 			sembrada: c.sembrada?.toISOString() ?? null,
 			vista: c.vista?.toISOString() ?? null,
@@ -367,8 +390,13 @@ export async function inventario(
 			caducada: venc.caducada,
 			rotacionVencida: venc.rotacionVencida,
 			sustituye: c.sustituye,
+			graciaHasta: c.graciaHasta?.toISOString() ?? null,
+			confirmadaPor: c.confirmadaPor,
+			rotando: sustituidas.has(c.id),
 			retirada: c.retirada?.toISOString() ?? null,
-			retiradaPor: c.retiradaPor ? (RETIRADA_POR[c.retiradaPor] ?? c.retiradaPor) : null
+			retiradaPor: c.retiradaPor ? (RETIRADA_POR[c.retiradaPor] ?? c.retiradaPor) : null,
+			retiradaCodigo: c.retiradaPor,
+			sha256: c.sha256
 		};
 	});
 }

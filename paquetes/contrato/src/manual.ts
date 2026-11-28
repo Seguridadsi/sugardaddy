@@ -605,7 +605,10 @@ const AVISO_HUELLA =
  * con valores cambiados tras la descarga. SHA256 va en .NET, que PowerShell 5.1
  * ya trae. [char]10 es el salto que usa huellaDeBloque.
  */
-function verificacionPowershell(entradas: readonly (readonly [string, string])[]): string[] {
+function verificacionPowershell(
+	entradas: readonly (readonly [string, string])[],
+	aviso = AVISO_HUELLA
+): string[] {
 	if (!entradas.length) return [];
 	const huella = huellaDeBloque(entradas, (k) => k);
 	return [
@@ -620,7 +623,7 @@ function verificacionPowershell(entradas: readonly (readonly [string, string])[]
 		),
 		"$sdHuella = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes($sdParaHuella))).Replace('-','').ToLowerInvariant()",
 		`if ($sdHuella -ne ${literalPowershell(huella)}) {`,
-		`  throw ${literalPowershell(AVISO_HUELLA)}`,
+		`  throw ${literalPowershell(aviso)}`,
 		'}'
 	];
 }
@@ -665,30 +668,46 @@ function scriptPowershell(
 	p: PasosGenerados,
 	parte: PartePasos,
 	pasos: PasoGenerado[],
-	variables: Record<string, string>
+	variables: Record<string, string>,
+	/*
+	 * Lo que cambia el script de Intune: código tras la comprobación del bloque, otro final y
+	 * discreto (sin los textos de los pasos ni el nombre del producto: el script y su salida
+	 * se quedan en el portal de Intune y en el registro del equipo, que puede leer quien
+	 * entre en él).
+	 */
+	o: { prologo?: string[]; fin?: string; discreto?: boolean } = {}
 ): string {
 	const entradas = delBloque(variables);
+	const marca = o.discreto ? '' : 'Sugardaddy: ';
 	const l = [
-		...comentario(cabecera(p)),
-		...comentario(subtitulo(p, parte)),
+		...(o.discreto
+			? comentario(`sha256 ${p.sha256}`)
+			: [...comentario(cabecera(p)), ...comentario(subtitulo(p, parte))]),
 		'#Requires -Version 5.1',
 		'Set-StrictMode -Version 3',
 		"$ErrorActionPreference = 'Stop'",
 		'$sd = @{',
 		...entradas.map(([k, v]) => `  ${literalPowershell(k)} = ${literalPowershell(v)}`),
 		'}',
-		...verificacionPowershell(entradas)
+		...verificacionPowershell(
+			entradas,
+			o.discreto ? 'The values do not match the reviewed steps; not running.' : AVISO_HUELLA
+		),
+		...(o.prologo ?? [])
 	];
 	for (const x of pasos) {
 		const de = `${x.n} of ${pasos.length}`;
-		l.push('', `# Step ${de}`, ...comentario(x.texto));
-		l.push(`Write-Host ${literalPowershell(`Step ${de}: ${x.texto}`)}`);
+		if (o.discreto) l.push('', `# Step ${de}`, `Write-Host ${literalPowershell(`Step ${de}`)}`);
+		else {
+			l.push('', `# Step ${de}`, ...comentario(x.texto));
+			l.push(`Write-Host ${literalPowershell(`Step ${de}: ${x.texto}`)}`);
+		}
 		if (x.orden !== undefined)
 			l.push(
 				'try {',
 				...codigo(x.orden),
 				'} catch {',
-				`  throw (${literalPowershell(`Sugardaddy: step ${de} failed: `)} + $_)`,
+				`  throw (${literalPowershell(`${marca}step ${de} failed: `)} + $_)`,
 				'}'
 			);
 		if (x.comprobar !== undefined)
@@ -697,12 +716,82 @@ function scriptPowershell(
 				...codigo(x.comprobar),
 				'})',
 				'if ($sdComprobado.Count -eq 0 -or $sdComprobado[-1] -isnot [bool] -or -not $sdComprobado[-1]) {',
-				`  throw ${literalPowershell(`Sugardaddy: step ${de} did not pass its check: ${x.texto}`)}`,
+				`  throw ${literalPowershell(o.discreto ? `step ${de} did not pass its check` : `Sugardaddy: step ${de} did not pass its check: ${x.texto}`)}`,
 				'}'
 			);
 	}
-	l.push('', `Write-Host ${literalPowershell(FIN[parte])}`);
+	l.push('', `Write-Host ${literalPowershell(o.fin ?? FIN[parte])}`);
 	return `\uFEFF${l.join('\r\n')}\r\n`;
+}
+
+/* Lo que reparte intune@1: el script de colocar o el de limpieza (los pasos de retirar). */
+export type ParteIntune = 'colocar' | 'retirar';
+
+/* Lo más que admite Intune en un script de plataforma (200 KB). */
+export const MAX_SCRIPT_INTUNE = 200 * 1024;
+
+/* Sin decir qué es: la salida del script se ve en el portal de Intune y en el equipo. */
+const FIN_INTUNE: Record<ParteIntune, string> = {
+	colocar: 'Done: configuration applied.',
+	retirar: 'Done: configuration removed.'
+};
+
+/*
+ * El script de plataforma de Windows que reparte intune@1 (docs/diseno/intune.md): los pasos
+ * de colocar o de retirar de unos pasos generados de una vía manual@1 en powershell, con su
+ * bloque de variables y su comprobación, como el .ps1 que se descarga. Dos cosas más, tras
+ * comprobar el bloque:
+ * - porEquipo: la URL de la baliza lleva detrás /d/<nombre del equipo> (solo letras, cifras
+ *   y guiones). El relé toma el token hasta la barra siguiente y guarda la ruta entera: el
+ *   evento dice qué equipo fue. El script de limpieza no lo lleva: la retirada de la vía
+ *   busca la URL base, que está dentro de la de cada equipo.
+ * - perfil: los parámetros de ruta que, si no son absolutos, se toman desde el perfil de
+ *   quien ha entrado ($env:USERPROFILE), para que una misma ruta valga en todos los equipos.
+ * Va discreto: sin los textos de los pasos ni el nombre del producto, porque el script y lo
+ * que escribe se quedan en el portal de Intune y en el registro de la extensión de Intune
+ * del equipo, que puede leer quien entre en él. Lleva el sha256 de los pasos, para cotejarlo.
+ * Lanza si los pasos no cuadran con su sha256, no son de PowerShell, llevan secretos o el
+ * script pasa del tope de Intune.
+ */
+export function scriptIntune(
+	p: PasosGenerados,
+	parte: ParteIntune,
+	o: { porEquipo: boolean; perfil?: readonly string[] }
+): string {
+	if (sha256Pasos(p) !== p.sha256)
+		throw new Error(`los pasos de ${p.trampa} no cuadran con su sha256: no se reparten`);
+	if (p.lenguaje !== 'powershell')
+		throw new Error(`los pasos de ${p.trampa} son ${p.lenguaje}: Intune solo corre PowerShell`);
+	if (p.secretos?.length)
+		throw new Error(`los pasos de ${p.trampa} llevan secretos: no se reparten por Intune`);
+	const variables = p.variables;
+	const prologo: string[] = [];
+	const perfil = (o.perfil ?? []).filter((k) => Object.hasOwn(variables, k));
+	if (perfil.length)
+		prologo.push(
+			'',
+			...comentario('A relative path is taken from the profile of the signed-in user.'),
+			...perfil.map(
+				(k) =>
+					`if (-not [System.IO.Path]::IsPathRooted($sd[${literalPowershell(k)}])) { $sd[${literalPowershell(k)}] = Join-Path $env:USERPROFILE $sd[${literalPowershell(k)}] }`
+			)
+		);
+	if (o.porEquipo && parte === 'colocar' && Object.hasOwn(variables, 'baliza_url'))
+		prologo.push(
+			'',
+			...comentario('Each device adds its name to the address.'),
+			"$sdEquipo = ([string]$env:COMPUTERNAME -replace '[^A-Za-z0-9-]', '').ToUpperInvariant()",
+			"if (-not $sdEquipo) { $sdEquipo = 'UNKNOWN' }",
+			"$sd['baliza_url'] = $sd['baliza_url'].TrimEnd('/') + '/d/' + $sdEquipo"
+		);
+	const texto = scriptPowershell(p, parte, parte === 'colocar' ? p.pasos : p.retirada, variables, {
+		prologo,
+		fin: FIN_INTUNE[parte],
+		discreto: true
+	});
+	if (new TextEncoder().encode(texto).length > MAX_SCRIPT_INTUNE)
+		throw new Error(`el script de ${p.trampa} pasa de los 200 KB que admite Intune`);
+	return texto;
 }
 
 /*

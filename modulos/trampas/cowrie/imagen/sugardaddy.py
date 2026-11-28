@@ -34,6 +34,7 @@ import stat
 import statistics
 import threading
 import time
+import zlib
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -253,6 +254,21 @@ def marcar_agente(ev: dict[str, Any], token: str) -> dict[str, Any]:
 #    detrás de otra o a intervalos iguales. Al cerrar la sesión, el evento
 #    cowrie.session.closed lleva ``ritmo`` y las cifras de las que sale.
 #
+# Probado con sesiones SSH de verdad el 2026-11-24 (tecleo simulado con pexpect,
+# bloques pegados, guiones con ssh y paramiko, y «agentes» que mandan la orden
+# entera cada 2-20 s). De ahí salen dos cosas que el tiempo entre órdenes no ve:
+#
+# a) El Intro. Quien pega una línea la pega y LUEGO pulsa Intro (décimas de
+#    segundo después); un programa manda la línea con su salto en el mismo
+#    paquete (0 ms). Con el Intro pegado a la línea se puede llamar agente a quien
+#    tarda más entre órdenes (un modelo que piensa 20 s) sin confundirlo con una
+#    persona que copia de una chuleta, y al revés. Va en ``retorno_ms``.
+# b) Una orden por conexión. Cowrie cierra la conexión tras cada
+#    ``ssh equipo 'orden'``, así que quien trabaja así (un guion, o la herramienta
+#    de shell de un agente) abre una sesión por orden y ninguna dice nada sola.
+#    Se sigue la serie por origen (dirección y cliente): el cierre de cada sesión
+#    de una sola orden lleva el ritmo de la serie y ``sesiones_origen``.
+#
 # Sin coste que importe: una entrada pequeña por sesión abierta, con tope, y
 # unas sumas por orden y por tecla. Los valores de ``ritmo`` van en inglés: la
 # consola los enseña tal cual.
@@ -281,10 +297,30 @@ VARIACION_REGULAR = 0.1  # desviación / mediana de un temporizador
 MIN_INTERVALOS_AGENTE = 4  # con menos órdenes no se dice «agente»
 ORDEN_AGENTE_MAX_MS = 6000.0  # mediana entre órdenes de un agente: de ahí para abajo
 HUECO_PERSONA_MS = 10000.0  # un hueco así entre órdenes ya no es de un agente
+# Con el Intro pegado a la línea (retorno_ms ~0) o con una orden por conexión, lo
+# que escribe es un programa seguro: se admite el ritmo de un modelo más lento.
+RETORNO_PERSONA_MS = 30.0  # mediana entre la línea y su Intro de un dedo: de ahí para arriba
+MIN_RETORNOS = 4  # con menos líneas no se mira el Intro
+ORDEN_AGENTE_PROGRAMA_MAX_MS = 30000.0  # mediana entre órdenes de un agente, si ya se sabe que es un programa
+HUECO_AGENTE_PROGRAMA_MS = 120000.0  # el mayor hueco que se le admite entonces
+# La serie de sesiones de una sola orden de un mismo origen.
+MAX_ORIGENES = 2048  # orígenes (dirección y cliente) seguidos a la vez; el más viejo se olvida
+CORTE_SERIE_MS = 600000.0  # diez minutos sin órdenes: la siguiente empieza otra serie
 
 
 class _Ritmo:
-    __slots__ = ("version", "ordenes", "ultima_orden", "entre_ordenes", "teclas", "ultima_tecla", "entre_teclas", "borrados")
+    __slots__ = (
+        "version",
+        "ordenes",
+        "ultima_orden",
+        "entre_ordenes",
+        "teclas",
+        "ultima_tecla",
+        "entre_teclas",
+        "borrados",
+        "retornos",
+        "origen",
+    )
 
     def __init__(self) -> None:
         self.version = ""
@@ -295,7 +331,28 @@ class _Ritmo:
         self.ultima_tecla: float | None = None
         self.entre_teclas: list[float] = []  # ms
         self.borrados = 0
+        self.retornos: list[float] = []  # ms entre la última tecla de una línea y su Intro
+        self.origen = ""  # la serie a la que se apuntó su primera orden, si llegó sin teclas
 
+
+class _Serie:
+    """Las órdenes de un origen que abre una conexión por orden."""
+
+    __slots__ = ("sesiones", "ultima", "entre", "ordenes")
+
+    def __init__(self) -> None:
+        self.sesiones = 0
+        self.ultima = 0.0
+        self.entre: list[float] = []  # ms
+        self.ordenes: list[int] = []  # un resumen de cada orden, para saber si se repiten (no la orden)
+
+    def variadas(self) -> bool:
+        """La mayoría de las órdenes son distintas: alguien que decide, no un bucle
+        que repite la suya (el que prueba contraseñas y lanza siempre la misma)."""
+        return len(set(self.ordenes)) * 2 > len(self.ordenes)
+
+
+_series: OrderedDict[str, _Serie] = OrderedDict()
 
 _ritmos: OrderedDict[str, _Ritmo] = OrderedDict()
 _ritmos_cerrojo = threading.Lock()
@@ -313,9 +370,10 @@ def _ritmo_de(sesion: Any, crear: bool = True) -> _Ritmo | None:
     return r
 
 
-def anotar_tecla(sesion: Any, borrado: bool = False, ahora: float | None = None) -> None:
+def anotar_tecla(sesion: Any, borrado: bool = False, ahora: float | None = None, retorno: bool = False) -> None:
     """Una tecla de la shell interactiva (lo llama shell/protocol.py). Solo
-    cuenta y mide el tiempo desde la anterior: no guarda qué tecla es."""
+    cuenta y mide el tiempo desde la anterior: no guarda qué tecla es, salvo si
+    es un borrado o el Intro que cierra la línea (``retorno``)."""
     t = time.monotonic() if ahora is None else ahora
     with _ritmos_cerrojo:
         r = _ritmo_de(sesion)
@@ -324,41 +382,107 @@ def anotar_tecla(sesion: Any, borrado: bool = False, ahora: float | None = None)
         r.teclas += 1
         if borrado:
             r.borrados += 1
-        if r.ultima_tecla is not None and len(r.entre_teclas) < MAX_MUESTRAS_TECLAS:
-            r.entre_teclas.append(max(0.0, (t - r.ultima_tecla) * 1000.0))
+        if r.ultima_tecla is not None:
+            ms = max(0.0, (t - r.ultima_tecla) * 1000.0)
+            if len(r.entre_teclas) < MAX_MUESTRAS_TECLAS:
+                r.entre_teclas.append(ms)
+            if retorno and len(r.retornos) < MAX_MUESTRAS_ORDENES:
+                r.retornos.append(ms)
         r.ultima_tecla = t
 
 
-def _es_agente(entre_ordenes: list[float]) -> bool:
-    """Líneas cada pocos segundos, sin ritmo de temporizador ni pausas de persona."""
+def _a_intervalos_iguales(entre_ordenes: list[float]) -> bool:
+    """El ritmo de un temporizador: un bucle con su espera."""
+    if len(entre_ordenes) < MIN_INTERVALOS_REGULARES:
+        return False
+    return statistics.pstdev(entre_ordenes) <= VARIACION_REGULAR * statistics.median(entre_ordenes)
+
+
+def _es_agente(entre_ordenes: list[float], programa: bool = False) -> bool:
+    """Líneas cada pocos segundos, sin ritmo de temporizador ni pausas de persona.
+    Con ``programa`` (ya se sabe que no es una persona: el Intro llega pegado a
+    la línea, o cada orden abre su conexión) se admite un modelo más lento."""
     if len(entre_ordenes) < MIN_INTERVALOS_AGENTE:
         return False
     mediana = statistics.median(entre_ordenes)
-    if not ORDEN_MAQUINA_MS < mediana <= ORDEN_AGENTE_MAX_MS or max(entre_ordenes) > HUECO_PERSONA_MS:
+    tope, hueco = (ORDEN_AGENTE_PROGRAMA_MAX_MS, HUECO_AGENTE_PROGRAMA_MS) if programa else (ORDEN_AGENTE_MAX_MS, HUECO_PERSONA_MS)
+    if not ORDEN_MAQUINA_MS < mediana <= tope or max(entre_ordenes) > hueco:
         return False
     # Un temporizador va a intervalos iguales; un modelo, no.
     return statistics.pstdev(entre_ordenes) > VARIACION_REGULAR * mediana
 
 
-def clasificar_ritmo(entre_teclas: list[float], entre_ordenes: list[float], borrados: int = 0) -> str:
+def clasificar_ritmo(
+    entre_teclas: list[float],
+    entre_ordenes: list[float],
+    borrados: int = 0,
+    retornos: list[float] | None = None,
+    programa: bool = False,
+) -> str:
     """De los intervalos (en ms) entre teclas y entre órdenes, quién parece que
-    escribe. Las teclas mandan: son lo que distingue a unas manos."""
+    escribe. Las teclas mandan: son lo que distingue a unas manos. ``retornos``
+    son los ms entre cada línea y su Intro; ``programa``, que las órdenes llegaron
+    sin teclado (una por conexión)."""
     if len(entre_teclas) >= MIN_TECLAS:
         mediana = statistics.median(entre_teclas)
         # Quien borra y no manda las líneas de golpe, teclea.
         if mediana >= TECLA_PERSONA_MS or (borrados > 0 and mediana > TECLA_PEGADO_MS):
             return RITMO_PERSONA
         if mediana <= TECLA_PEGADO_MS:
+            # Líneas enteras. A intervalos iguales de más de medio segundo: un bucle
+            # con su espera (un bloque pegado también va «seguido», pero en ms).
+            if _a_intervalos_iguales(entre_ordenes) and statistics.median(entre_ordenes) > ORDEN_MAQUINA_MS:
+                return RITMO_MAQUINA
+            if retornos is not None and len(retornos) >= MIN_RETORNOS:
+                intro = statistics.median(retornos)
+                # El Intro lo pulsó un dedo después de pegar: una persona con su chuleta.
+                if intro >= RETORNO_PERSONA_MS:
+                    return RITMO_PEGADO
+                # El Intro venía con la línea: un programa. ¿Con el ritmo de un modelo?
+                if intro <= TECLA_PEGADO_MS and _es_agente(entre_ordenes, programa=True):
+                    return RITMO_AGENTE
             return RITMO_AGENTE if _es_agente(entre_ordenes) else RITMO_PEGADO
-    if _es_agente(entre_ordenes):
+    if _es_agente(entre_ordenes, programa):
         return RITMO_AGENTE
     if len(entre_ordenes) >= MIN_INTERVALOS:
         mediana = statistics.median(entre_ordenes)
         if mediana <= ORDEN_MAQUINA_MS:
             return RITMO_MAQUINA
-        if len(entre_ordenes) >= MIN_INTERVALOS_REGULARES and statistics.pstdev(entre_ordenes) <= VARIACION_REGULAR * mediana:
+        if _a_intervalos_iguales(entre_ordenes):
             return RITMO_MAQUINA
     return RITMO_DESCONOCIDO
+
+
+def _serie_de(origen: str, crear: bool = True) -> _Serie | None:
+    """La serie de un origen. Con el cerrojo cogido."""
+    s = _series.get(origen)
+    if s is None and crear:
+        while len(_series) >= MAX_ORIGENES:
+            _series.popitem(last=False)
+        s = _series[origen] = _Serie()
+    elif s is not None:
+        _series.move_to_end(origen)
+    return s
+
+
+def _apuntar_en_serie(origen: str, t: float, orden: Any = "") -> None:
+    """La primera orden de una sesión sin teclado, en la serie de su origen. Con el cerrojo cogido."""
+    s = _serie_de(origen)
+    if s is None:
+        return
+    if s.sesiones:
+        ms = max(0.0, (t - s.ultima) * 1000.0)
+        if ms > CORTE_SERIE_MS:
+            s.sesiones = 0
+            s.entre = []
+            s.ordenes = []
+        else:
+            s.entre.append(ms)
+            del s.entre[:-MAX_MUESTRAS_ORDENES]
+    s.sesiones += 1
+    s.ultima = t
+    s.ordenes.append(zlib.crc32(str(orden)[:4096].encode("utf-8", "replace")))
+    del s.ordenes[: -(MAX_MUESTRAS_ORDENES + 1)]
 
 
 def seguir_sesion(ev: dict[str, Any]) -> dict[str, Any]:
@@ -370,7 +494,10 @@ def seguir_sesion(ev: dict[str, Any]) -> dict[str, Any]:
       unknown) y sus cifras: ``ordenes``, ``intervalo_ms``,
       ``intervalo_desv_ms`` e ``intervalo_max_ms`` (mediana, desviación y el
       mayor hueco entre órdenes), ``teclas``,
-      ``teclas_ms`` (mediana entre teclas) y ``borrados``.
+      ``teclas_ms`` (mediana entre teclas), ``borrados`` y ``retorno_ms``
+      (mediana entre cada línea y su Intro). Una sesión de una sola orden sin
+      teclado (``ssh equipo 'orden'``) lleva el ritmo de la serie de su origen:
+      ``sesiones_origen`` (las conexiones de la serie) y los intervalos entre ellas.
 
     Va DESPUÉS de ``recortar_evento``, como ``marcar_agente``: lo que añade es
     corto y con tope. Un evento tardío (``late``) no abre sesión nueva."""
@@ -389,17 +516,34 @@ def seguir_sesion(ev: dict[str, Any]) -> dict[str, Any]:
             r = _ritmos.pop(sesion, None)
         if r is None or (r.ordenes == 0 and r.teclas == 0):
             return ev
-        ev["ritmo"] = clasificar_ritmo(r.entre_teclas, r.entre_ordenes, r.borrados)
+        entre_ordenes = r.entre_ordenes
+        programa = repite = False
+        if r.origen and r.teclas == 0 and len(r.entre_ordenes) < MIN_INTERVALOS:
+            # Una orden por conexión: sola no dice nada; la serie de su origen, sí.
+            with _ritmos_cerrojo:
+                serie = _serie_de(r.origen, crear=False)
+                if serie is not None and serie.sesiones > 1:
+                    entre_ordenes = list(serie.entre)
+                    programa = True
+                    repite = not serie.variadas()
+                    ev["sesiones_origen"] = serie.sesiones
+        ritmo = clasificar_ritmo(r.entre_teclas, entre_ordenes, r.borrados, r.retornos, programa)
+        if programa and repite and ritmo == RITMO_AGENTE:
+            # Una conexión tras otra con la misma orden: un programa, no quien decide.
+            ritmo = RITMO_MAQUINA
+        ev["ritmo"] = ritmo
         ev["ordenes"] = r.ordenes
-        if r.entre_ordenes:
-            ev["intervalo_ms"] = round(statistics.median(r.entre_ordenes))
-            ev["intervalo_desv_ms"] = round(statistics.pstdev(r.entre_ordenes))
-            ev["intervalo_max_ms"] = round(max(r.entre_ordenes))
+        if entre_ordenes:
+            ev["intervalo_ms"] = round(statistics.median(entre_ordenes))
+            ev["intervalo_desv_ms"] = round(statistics.pstdev(entre_ordenes))
+            ev["intervalo_max_ms"] = round(max(entre_ordenes))
         if r.teclas:
             ev["teclas"] = r.teclas
             ev["borrados"] = r.borrados
             if r.entre_teclas:
                 ev["teclas_ms"] = round(statistics.median(r.entre_teclas))
+            if r.retornos:
+                ev["retorno_ms"] = round(statistics.median(r.retornos))
         return ev
     if ev.get("late"):
         return ev
@@ -427,6 +571,12 @@ def seguir_sesion(ev: dict[str, Any]) -> dict[str, Any]:
                 if r.ultima_orden is not None and len(r.entre_ordenes) < MAX_MUESTRAS_ORDENES:
                     r.entre_ordenes.append(max(0.0, (t - r.ultima_orden) * 1000.0))
                 r.ultima_orden = t
+                # La primera orden de una sesión en la que nadie ha tecleado nada:
+                # ``ssh equipo 'orden'``. Va a la serie de su origen (dirección y cliente).
+                ip = ev.get("src_ip")
+                if r.ordenes == 1 and r.teclas == 0 and isinstance(ip, str) and ip:
+                    r.origen = f"{ip[:64]} {r.version}"
+                    _apuntar_en_serie(r.origen, t, ev.get("input"))
     return ev
 
 
@@ -979,3 +1129,33 @@ def podar_descargas(
         total -= tam
         borrados.append(nombre)
     return borrados
+
+
+def renovar_descarga(carpeta: str, evento: dict[str, Any], *, reloj: Callable[[], float] = time.time) -> bool:
+    """Una descarga repetida renueva la hora del fichero que ya estaba guardado.
+
+    Cowrie, si el atacante vuelve a traer un fichero que ya tiene, apunta el
+    evento (``duplicate``) pero conserva el fichero viejo con su hora vieja.
+    ``podar_descargas`` lo borraría entonces a los pocos minutos, mientras el
+    sensor aún reintenta sacar la copia de ese evento («docker 404»). Así cada
+    evento le da al sensor el mismo plazo.
+
+    Solo un fichero normal de ``carpeta`` nombrado por su sha256 (sin seguir
+    enlaces ni salir de la carpeta). Devuelve si lo renovó.
+    """
+    if not carpeta or not evento.get("duplicate"):
+        return False
+    if evento.get("eventid") not in ("cowrie.session.file_download", "cowrie.session.file_upload"):
+        return False
+    sha = evento.get("shasum")
+    if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+        return False
+    ruta = os.path.join(carpeta, sha)
+    try:
+        if not stat.S_ISREG(os.lstat(ruta).st_mode):
+            return False
+        ahora = reloj()
+        os.utime(ruta, (ahora, ahora), follow_symlinks=False)
+    except (OSError, NotImplementedError):
+        return False
+    return True

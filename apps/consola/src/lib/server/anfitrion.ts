@@ -70,6 +70,8 @@ export type HechosAnfitrion = {
 	appliance: boolean;
 	ssh: { activo: boolean; usuarios: UsuarioSSH[] };
 	auditd: { estado: string; detalle: string | null };
+	/* Las copias de cada noche (programada: el auxiliar las puso en esta vuelta). Sin ellas, un actualizador de antes. */
+	copias?: { estado: string; detalle: string | null } | null;
 	docker: {
 		version: string | null;
 		fijada: string | null;
@@ -168,6 +170,25 @@ export function destinoDeProxy(url: string | undefined): string | null {
 	}
 }
 
+/*
+ * A dónde va el webhook de eventos (Ajustes, webhook.ts), si está activo, como
+ * host:puerto. También con proxy: webhook.ts conecta él a la dirección ya
+ * comprobada y no se puede dar por hecho que pase por el proxy; de más no estorba,
+ * es una dirección que ha puesto el cliente. Es de las dos ediciones.
+ */
+export async function destinoWebhook(): Promise<string[]> {
+	const w = await leerClave<{ url?: unknown; activo?: unknown }>('webhook');
+	if (w?.activo !== true || typeof w.url !== 'string') return [];
+	try {
+		const u = new URL(w.url);
+		if (u.protocol !== 'https:' && u.protocol !== 'http:') return [];
+		const d = destinoValido(`${u.hostname}:${u.port || (u.protocol === 'https:' ? '443' : '80')}`);
+		return d ? [d] : [];
+	} catch {
+		return [];
+	}
+}
+
 async function urlPanel(): Promise<string | null> {
 	const c = await leerClave<{ panel?: string }>('canal');
 	return c?.panel ?? null;
@@ -186,8 +207,9 @@ export const DESTINOS_APPLIANCE = [
 /*
  * La salida que se deja con la salida restringida. Con proxy, solo el proxy: todo lo
  * demás sale por él. Sin proxy, lo que usa el nodo (panel, registro, Entra), los
- * repositorios del appliance, a dónde van las salidas que ya ha configurado el
- * cliente (destinosDeSalidas: no hay que escribirlas otra vez) y lo que añada a mano.
+ * repositorios del appliance, a dónde van las salidas y los conectores de respuesta
+ * que ya ha configurado el cliente (destinosDeSalidas: no hay que escribirlos otra
+ * vez), el webhook de eventos y lo que añada a mano.
  */
 export async function destinosEfectivos(
 	a: AjusteAnfitrion,
@@ -206,12 +228,14 @@ export async function destinosEfectivos(
 	 */
 	const deSalidas = await destinosDeSalidas(destinoValido, proxy ? 'directas' : 'tcp');
 	const udp = (await destinosDeSalidas(destinoValido, 'udp')).slice(0, MAX_DESTINOS);
+	const gancho = await destinoWebhook();
 	const todos = proxy
-		? [proxy, ...deSalidas, ...a.salida.destinos]
+		? [proxy, ...deSalidas, ...gancho, ...a.salida.destinos]
 		: [
 				...propios,
 				...((await hechosAnfitrion())?.appliance ? DESTINOS_APPLIANCE : []),
 				...deSalidas,
+				...gancho,
 				...a.salida.destinos
 			];
 	return { destinos: [...new Set(todos)].slice(0, MAX_DESTINOS * 2), comprobar, deSalidas, udp };
@@ -370,6 +394,12 @@ export function leerHechos(b: unknown): Omit<HechosAnfitrion, 'recibido'> | null
 			estado: texto(m?.auditd?.estado, 20) ?? 'desconocido',
 			detalle: texto(m?.auditd?.detalle, 300)
 		},
+		copias: m?.copias?.estado
+			? {
+					estado: texto(m.copias.estado, 20) ?? 'desconocido',
+					detalle: texto(m.copias.detalle, 300)
+				}
+			: null,
 		docker: {
 			version: texto(d.version, 40) || texto(m?.docker?.version, 40) || null,
 			fijada: texto(d.fijada, 40) || null,
@@ -414,6 +444,14 @@ export async function recibirHechos(
 			detalle: { activo: h.ssh.activo, claves: clavesDe(h) }
 		});
 	}
+	if (
+		h.copias?.estado === 'programada' ||
+		(h.copias?.estado === 'fallo' && antes?.copias?.estado !== 'fallo')
+	)
+		cambios.push({
+			accion: `${PREFIJO_CAMBIO}nightly backups ${h.copias.estado === 'programada' ? 'scheduled' : 'could not be scheduled'}`,
+			detalle: { detalle: h.copias.detalle }
+		});
 	if (h.docker.desfasada && !antes?.docker.desfasada)
 		cambios.push({
 			accion: `${PREFIJO_CAMBIO}Docker older than the signed version`,

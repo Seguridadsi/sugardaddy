@@ -547,7 +547,13 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 				retirada: ['Borra la sesión "Nombre de la conexión" de PuTTY.']
 			});
 			expect(f.objetivos.objetivo).toEqual([
-				{ id: OBJETIVO, nombre: 'Cowrie de local', destino: `Sensor ${LOCAL}`, motivo: null }
+				{
+					id: OBJETIVO,
+					nombre: 'Cowrie de local',
+					destino: `Sensor ${LOCAL}`,
+					motivo: null,
+					externa: false
+				}
 			]);
 			const r = await alta('credencial-ssh', {
 				id: `${P}-cred`,

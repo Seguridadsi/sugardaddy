@@ -50,6 +50,11 @@ export interface TrampaDelCliente {
 	destinoNombre: string;
 	/* destino.direccion de su destino. */
 	direccion?: string;
+	/*
+	 * De cara a internet (entorno «perimetro-web», el suyo o el de su sensor): lo
+	 * sembrado dentro de la red no debería apuntar a ella si hay otra.
+	 */
+	externa?: boolean;
 	/* Las de las trampas que ya apuntan a ella (menos la que se modifica). */
 	marcas: { id: string; nombre: string; marca: Marca }[];
 }

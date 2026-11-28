@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import type { FormatoPasos, PartePasos } from '@sugardaddy/contrato';
 import { exigir } from '$lib/server/auth/permisos';
 import { FORMATOS, PARTES, descargarPasos } from '$lib/server/pasos';
+import { adjunto } from '$lib/server/cabeceras';
 
 /*
  * Los pasos de una trampa a mano para descargar (docs/diseno/modulo-despliegue.md
@@ -18,7 +19,9 @@ export const GET = async ({ params, url, locals }) => {
 	if (!FORMATOS.includes(formato)) error(404, 'These steps cannot be downloaded in that format.');
 	const parte = (url.searchParams.get('parte') ?? 'colocar') as PartePasos;
 	if (!PARTES.includes(parte)) error(400, 'Choose the deploy, removal or test steps.');
-	const r = await descargarPasos(u.correo, params.id, formato, parte);
+	/* ?rotacion=1: los de la rotación a mano en curso, que ponen la copia nueva. */
+	const rotacion = url.searchParams.get('rotacion') === '1';
+	const r = await descargarPasos(u.correo, params.id, formato, parte, { rotacion });
 	if (r === 'no-existe') error(404, 'That honeypot does not exist.');
 	if (r === 'sin-pasos') error(404, 'This honeypot has no manual steps.');
 	if (r === 'sin-prueba')
@@ -48,7 +51,7 @@ export const GET = async ({ params, url, locals }) => {
 	return new Response(Buffer.from(r.contenido), {
 		headers: {
 			'content-type': r.tipo,
-			'content-disposition': `attachment; filename="${r.nombre}"`,
+			'content-disposition': adjunto(r.nombre),
 			'cache-control': 'no-store'
 		}
 	});

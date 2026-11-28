@@ -5,7 +5,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./esquemas/*": "./src/esquemas/*"
+		"./esquemas/*": "./src/esquemas/*",
+		"./cumplimiento": "./src/cumplimiento.ts"
 	},
 	"scripts": {
 		"test": "vitest --run"

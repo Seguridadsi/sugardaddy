@@ -2,9 +2,12 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { sinGestor } from '@sugardaddy/estilo/sin-gestor';
+import { empaquetados } from '@sugardaddy/estilo/empaquetados';
 
 export default defineConfig({
 	plugins: [
+		/* Lo que Vite empaqueta dentro de build/, para el SBOM de la imagen (empaquetados.js). */
+		empaquetados({ salida: 'empaquetados' }),
 		sveltekit({
 			/* Ningún campo de texto llama al gestor de contraseñas, salvo los que lo piden (sin-gestor.js). */
 			preprocess: sinGestor(),

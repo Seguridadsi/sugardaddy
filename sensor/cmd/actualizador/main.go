@@ -147,8 +147,9 @@ func main() {
 		Log:         func(m string, args ...any) { slog.Info(m, args...) },
 	}
 	if *modo == "sensor" {
-		a.Solo = map[string]bool{"sensor": true, "actualizador": true}
+		a.Solo = map[string]bool{"sensor": true, "sd-motor": true, "actualizador": true}
 	}
+	a.Cerrojo = cfg.local
 	http, err := confianza.ClienteConCertificado(*ca, *certificado, 15*time.Second)
 	if err != nil {
 		slog.Error("console CA", "err", err)
@@ -262,31 +263,51 @@ func main() {
 			Partner: p, Confianza: clave, Log: func(m string, args ...any) { slog.Info(m, args...) }}
 	}
 
-	// La marca de tiempo (docs/diseno/firmas-raiz.md): solo en el nodo, que tiene su carpeta.
+	// Del .env en cada vuelta: una versión puede haber cambiado las claves o la política.
+	delEnv := func() func(string) string {
+		env, _ := actualizador.LeerEnv(filepath.Join(cfg.local, ".env"))
+		return func(k string) string {
+			if v, ok := env[k]; ok {
+				return v
+			}
+			return os.Getenv(k)
+		}
+	}
+	// La marca de tiempo y el registro de transparencia (docs/diseno/firmas-raiz.md). En un
+	// sensor remoto también: la pide a la consola por la ruta de los sensores y solo la lee
+	// (su estado lo cuenta el nodo), pero con ella mira sus versiones en el registro.
 	var vigia *actualizador.Vigia
-	if *modo != "sensor" && cfg.local != "" {
+	if cfg.local != "" {
 		vigia = &actualizador.Vigia{
 			Estatica: estatica,
 			Consola:  *consola + "/api/actualizador/marca", Token: token, HTTP: http,
 			Fuera: fuera, Dir: cfg.local,
 			Edicion: actualizador.EdicionDelNodo(os.Getenv), Versiones: *versiones,
 			Log: func(m string, args ...any) { slog.Info(m, args...) },
-			// Del .env en cada vuelta: una versión puede haber cambiado las claves.
 			Claves: func() (actualizador.Confianza, []string) {
-				env, _ := actualizador.LeerEnv(filepath.Join(cfg.local, ".env"))
-				get := func(k string) string {
-					if v, ok := env[k]; ok {
-						return v
-					}
-					return os.Getenv(k)
-				}
+				get := delEnv()
 				return actualizador.ConfianzaDelEntorno(get), actualizador.LeerClavesMarca(get("PUBLICACION_MARCAS"))
 			},
 		}
+		if *modo == "sensor" {
+			vigia.Consola, vigia.SinInforme = *consola+"/api/sensor/marca", true
+		}
 		cfg.vigia = vigia
 	}
+	politicaDocs := func() actualizador.PoliticaDocumentos { return actualizador.PoliticaDocumentosDe(delEnv()) }
+	// La licencia y su certificado de MSP, en el registro (solo en el nodo: la consola los guarda).
+	var documentos *actualizador.DocumentosNodo
+	var avisoPartner, avisoLicencia string
+	if vigia != nil && *modo != "sensor" {
+		documentos = &actualizador.DocumentosNodo{URL: *consola + "/api/actualizador/documentos", Token: token,
+			HTTP: http, Vigia: vigia, Politica: politicaDocs}
+	}
+	if partner != nil && vigia != nil {
+		partner.Registro, partner.Politica = vigia, politicaDocs
+		partner.Aviso = func(a string) { avisoPartner = a }
+	}
 
-	var ultimaFirmada, ultimoPartner, ultimaMarca, ultimasRetiradas time.Time
+	var ultimaFirmada, ultimoPartner, ultimaMarca, ultimasRetiradas, ultimosDocumentos time.Time
 	for {
 		// Un resultado que no llegó a la consola (porque se estaba reiniciando)
 		// se reintenta antes que nada: si no, el nodo se quedaría en "aplicando".
@@ -310,6 +331,21 @@ func main() {
 				if err := partner.Vuelta(ctx); err != nil {
 					slog.Warn("partner catalog", "err", err)
 				}
+			}
+			if documentos != nil && time.Since(ultimosDocumentos) > 10*time.Minute {
+				ultimosDocumentos = time.Now()
+				a, err := documentos.Vuelta(ctx, time.Now())
+				if err != nil {
+					slog.Warn("license in the transparency log", "err", err)
+				} else {
+					avisoLicencia = a
+				}
+				if a != "" {
+					slog.Warn("license in the transparency log", "detalle", a)
+				}
+			}
+			if vigia != nil {
+				vigia.AvisarDocumentos(strings.Trim(avisoLicencia+"; "+avisoPartner, "; "))
 			}
 			if vigia != nil && time.Since(ultimaMarca) > time.Hour {
 				ultimaMarca = time.Now()

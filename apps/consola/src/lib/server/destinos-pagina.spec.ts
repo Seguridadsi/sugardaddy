@@ -219,9 +219,15 @@ describe.skipIf(!hayBase)('la página Destinos', () => {
 			'Protocols: choose from the list.'
 		]);
 		/* Un tipo de los «solo otro corto» solo pregunta el nombre; «otro», también el texto libre. */
-		expect(v({ so: 'windows', direccion: '10.0.0.1' }, 'tenant')).toEqual({
+		expect(v({ so: 'windows', direccion: '10.0.0.1' }, 'paas-web')).toEqual({
 			nombre: 'x',
 			descripcion: {},
+			errores: []
+		});
+		/* Una cuenta de nube pregunta solo desde qué sistema se pegan sus pasos (las vías eligen por él). */
+		expect(v({ so: 'macos', direccion: '10.0.0.1' }, 'tenant')).toEqual({
+			nombre: 'x',
+			descripcion: { so: 'macos' },
 			errores: []
 		});
 		expect(v({ nota: 'La impresora de la planta 2' }, 'otro').descripcion).toEqual({

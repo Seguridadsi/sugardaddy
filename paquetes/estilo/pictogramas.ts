@@ -76,6 +76,8 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	/* Escritorio remoto */
 	rdp: 'escritorio-remoto',
 	vnc: 'escritorio-remoto',
+	/* Servidor de soporte remoto falso (H87): consola de técnicos y relé */
+	'acceso-remoto': 'escritorio-remoto',
 	/* Conexión RDP guardada cebo (H115): apunta a una trampa RDP */
 	'credencial-rdp-cebo': 'escritorio-remoto',
 	/* Terminal y equipos de red */
@@ -92,16 +94,24 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	'portal-vpn': 'web',
 	'api-interna': 'web',
 	'web-vulnerable': 'web',
+	log4shell: 'web',
 	'proxy-http': 'web',
 	/* URL trampa (H45): no corre servicio, es una URL cebo con baliza del relé */
 	'url-trampa': 'web',
+	/* Imagen web (H48): la misma baliza del relé, como imagen de 1×1 en una página */
+	'imagen-web-cebo': 'web',
+	/* Código QR (H49): la URL de la baliza del relé, impresa como QR */
+	'codigo-qr-cebo': 'web',
 	/* Web clonada (H51/H52): snippet JS o CSS que delata el clonado por el Referer */
 	'web-clonada-cebo': 'web',
 	/* Consola de copias de seguridad (H85): consola web que imita Veeam/Nakivo */
 	'consola-copias': 'web',
+	/* ERP de pyme (H89): ERP web inventado, sin marca de nadie */
+	'erp-pyme': 'web',
 	'servicio-a-medida': 'web',
 	/* Cookie de sesión cebo (H99): se reutiliza contra la consola de copias cebo */
 	'cookie-sesion-cebo': 'web',
+	'contrasenas-navegador-cebo': 'web',
 	/* Correo */
 	correo: 'correo-electronico',
 	/* Correo único sembrado (H53): dirección cebo cuyos mensajes caen en la trampa de correo */
@@ -114,6 +124,9 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	escaneo: 'red',
 	/* Nombre DNS sembrado (H50): su resolución cae en la trampa DNS (dns-ntp) */
 	'nombre-dns-cebo': 'red',
+	/* Servidor WireGuard falso (H33) y la configuración sembrada que apunta a él */
+	wireguard: 'red',
+	'wireguard-cebo': 'red',
 	/* Directorio y llaves */
 	/* Servicio de certificados de AD (H111): inscripción web que imita AD CS */
 	'certificados-ad': 'directorio',
@@ -168,6 +181,10 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	'paquete-cifrado-cebo': 'ficheros',
 	/* Fichero técnico sembrado (H100-H102): tfstate, HAR o config con endpoint baliza del relé */
 	'fichero-tecnico-cebo': 'ficheros',
+	'contexto-ia-cebo': 'ficheros',
+	'mcp-config-cebo': 'ficheros',
+	'clave-llm-cebo': 'ficheros',
+	'documento-rag-cebo': 'ficheros',
 	'fichero-word': 'ficheros',
 	'fichero-excel': 'ficheros',
 	'fichero-pdf': 'ficheros',

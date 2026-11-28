@@ -1,3 +1,4 @@
 {
-	"generar": ["CLAVE_SECRETOS", "EDL_TOKEN"]
+	"generar": ["CLAVE_SECRETOS", "EDL_TOKEN"],
+	"nuevas": { "TERCEROS": "ghcr.io/seguridadsi/terceros" }
 }

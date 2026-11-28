@@ -65,6 +65,12 @@
 						</tr>
 					{/each}
 					{#if t.modulo}<tr><td></td><td colspan="4" class="detalle">{t.modulo}</td></tr>{/if}
+					{#if t.plantilla}
+						<tr>
+							<td></td>
+							<td colspan="4" class="detalle">Template: {t.plantilla.nombre}</td>
+						</tr>
+					{/if}
 					{#if t.conIpPropia}
 						<tr>
 							<td></td>

@@ -22,10 +22,10 @@ import { ROLES, type Rol } from './permisos';
 
 export const COOKIE_SESION = '__Host-sd_sesion';
 /*
- * La de antes de la 0.30 (sin prefijo y con el id en claro en la base). La
- * migración 0062 pasa sus filas a huella y, la primera vez que llega, se cambia
- * por la nueva: nadie tiene que volver a entrar por la actualización. Ninguna
- * sesión dura más de ocho horas, así que esto se puede quitar en la siguiente.
+ * La de antes de la 0.30 (sin prefijo). Ya no se acepta: la podía fijar un
+ * subdominio o una página por http (auditoría del 2026-11-24, AUTH-01), y las
+ * sesiones que la usaban caducaron hace mucho (ocho horas como mucho). Si llega,
+ * solo se borra.
  */
 const COOKIE_ANTIGUA = 'sd_sesion';
 const ID_VALIDO = /^[A-Za-z0-9_-]{43}$/;
@@ -53,12 +53,10 @@ function quitarCookies(cookies: Cookies) {
 	if (cookies.get(COOKIE_ANTIGUA)) cookies.delete(COOKIE_ANTIGUA, { path: '/' });
 }
 
-/* El id de la cookie (la nueva o, si no está, la de antes) y si venía en la de antes. */
-function idDeCookie(cookies: Cookies): { id: string; antigua: boolean } | null {
-	const nueva = cookies.get(COOKIE_SESION);
-	if (nueva) return ID_VALIDO.test(nueva) ? { id: nueva, antigua: false } : null;
-	const vieja = cookies.get(COOKIE_ANTIGUA);
-	return vieja && ID_VALIDO.test(vieja) ? { id: vieja, antigua: true } : null;
+/* El id de la cookie de sesión, si tiene la forma de uno. */
+function idDeCookie(cookies: Cookies): { id: string } | null {
+	const id = cookies.get(COOKIE_SESION);
+	return id && ID_VALIDO.test(id) ? { id } : null;
 }
 
 /* ¿Trae la petición alguna cookie de sesión (valga o no)? */
@@ -132,12 +130,6 @@ export async function leer(cookies: Cookies, ahora = Date.now()) {
 	) {
 		quitarCookies(cookies);
 		return null;
-	}
-	/* Venía en la cookie de antes: pasa a la nueva, con lo que le quede de vida. */
-	if (c.antigua) {
-		const resto = Math.ceil((fila.creada.getTime() + MAXIMO_MS - ahora) / 1000);
-		ponerCookie(cookies, c.id, Math.max(resto, 1));
-		cookies.delete(COOKIE_ANTIGUA, { path: '/' });
 	}
 	/*
 	 * Un usuario local: sus roles de AHORA, no los que tenía al entrar, y si ya no

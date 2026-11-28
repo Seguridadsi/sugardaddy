@@ -118,7 +118,7 @@ func nuevaPruebaDiscos(t *testing.T) *pruebaDiscos {
 	datos := t.TempDir()
 	g := &discos.Gestor{
 		Datos:       datos,
-		Imagen:      "r/actualizador@sha256:1",
+		Imagen:      "r/actualizador@sha256:3100000000000000000000000000000000000000000000000000000000000000",
 		Propagacion: func() bool { return true },
 		Ve:          func(dir string) bool { return x.montados[dir] },
 	}
@@ -161,7 +161,7 @@ func (x *pruebaDiscos) montarCon(m discos.Montaje) {
 }
 
 func conEscribible(id string) plan.TrampaPlan {
-	s := trampa(id, "r/cowrie@sha256:1")
+	s := trampa(id, "r/cowrie@sha256:3100000000000000000000000000000000000000000000000000000000000000")
 	s.Manifiesto.Contenedor.Escribibles = []string{"/cowrie/var/lib/cowrie"}
 	return s
 }
@@ -287,7 +287,7 @@ func TestUnDiscoQueNoCabeEsCosaDeEsaTrampa(t *testing.T) {
 		}
 		return r, nil
 	}
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1"), trampa("t2", "r/x@sha256:1")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000"), trampa("t2", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}}
 	estados, err := Aplicar(context.Background(), x.d, x.o, p)
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +312,7 @@ func TestSinDiscoNuncaCreaNadaDentroDelDeLaTrampa(t *testing.T) {
 	x.maquina = discos.CodigoSinLoop
 	// Iba con disco (la máquina ha cambiado): ahora va sin él.
 	x.m.contenedores = []map[string]any{{"Id": "c-t1", "State": "exited", "Labels": map[string]string{etiquetaTrampa: "t1", etiquetaSensor: "s1", etiquetaDisco: "1"}}}
-	estados, err := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1")}})
+	estados, err := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}})
 	if err != nil || strings.HasPrefix(estados[0].Donde, "error") {
 		t.Fatalf("%v %+v", err, estados)
 	}
@@ -329,7 +329,7 @@ func TestUnFalloPasajeroNoLaRehaceSinDisco(t *testing.T) {
 	x.responde = func(discos.Pedido) (discos.Resultado, error) {
 		return discos.Resultado{}, errors.New("docker no contesta")
 	}
-	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1")}}
+	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}}
 	estados, _ := Aplicar(context.Background(), x.d, x.o, p)
 	if len(x.m.creados) != 0 || estados[0].Codigo != discos.CodigoError || !strings.HasPrefix(estados[0].Donde, "error: waiting to mount its disk") {
 		t.Fatalf("%+v %d", estados, len(x.m.creados))
@@ -338,7 +338,7 @@ func TestUnFalloPasajeroNoLaRehaceSinDisco(t *testing.T) {
 
 func TestTrasReiniciarLaMaquinaSeMontaAntesDeArrancar(t *testing.T) {
 	x := nuevaPruebaDiscos(t)
-	s := trampa("t1", "r/x@sha256:1")
+	s := trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")
 	cfg, _, _ := config(x.o, "s1", "", s, true, nil)
 	// Parada (Docker no la ha podido arrancar: sus montajes no tienen origen) y sin disco montado.
 	x.m.contenedores = []map[string]any{{"Id": "c-t1", "State": "exited", "Labels": map[string]string{etiquetaTrampa: "t1", etiquetaSensor: "s1", etiquetaDisco: "1", etiquetaHuella: huella(cfg)}}}
@@ -361,10 +361,10 @@ func TestTrasReiniciarLaMaquinaSeMontaAntesDeArrancar(t *testing.T) {
 func TestConElDiscoDesmontadoEnMarchaSeVuelveAMontar(t *testing.T) {
 	x := nuevaPruebaDiscos(t)
 	x.montar("otra") // la máquina ya se sabe que puede
-	s := trampa("t1", "r/x@sha256:1")
+	s := trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")
 	cfg, _, _ := config(x.o, "s1", "", s, true, nil)
 	x.m.contenedores = []map[string]any{{"Id": "c-t1", "State": "running", "Labels": map[string]string{etiquetaTrampa: "t1", etiquetaSensor: "s1", etiquetaDisco: "1", etiquetaHuella: huella(cfg)}}}
-	estados, err := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{s, trampa("otra", "r/x@sha256:1")}})
+	estados, err := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{s, trampa("otra", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func TestLaRetiradaSeLlevaSuDisco(t *testing.T) {
 	_ = os.WriteFile(discos.Fichero(x.o.Datos, "vieja"), nil, 0o600)
 	_ = os.WriteFile(discos.Fichero(x.o.Datos, "desmontada"), nil, 0o600)
 	x.m.contenedores = []map[string]any{{"Id": "c-vieja", "State": "running", "Labels": map[string]string{etiquetaTrampa: "vieja", etiquetaSensor: "s1", etiquetaDisco: "1"}}}
-	if _, err := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1")}}); err != nil {
+	if _, err := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}}); err != nil {
 		t.Fatal(err)
 	}
 	borra, auxiliar := slices.Index(x.registro, "DELETE /containers/c-vieja"), slices.Index(x.registro, "AUXILIAR")
@@ -403,7 +403,7 @@ func TestUnaParadaConDiscoSeMontaParaPoderLeerla(t *testing.T) {
 	x.montar("otra")
 	x.o.Paradas = map[string]string{"t1": "quota exceeded (registros.ajenos)"}
 	x.m.contenedores = []map[string]any{{"Id": "c-t1", "State": "exited", "Labels": map[string]string{etiquetaTrampa: "t1", etiquetaSensor: "s1", etiquetaDisco: "1"}}}
-	estados, _ := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:1")}})
+	estados, _ := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{trampa("t1", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}})
 	if len(x.pedidos) != 1 || x.pedidos[0].Montar[0].ID != "t1" || len(x.m.creados) != 0 {
 		t.Fatalf("%+v %d", x.pedidos, len(x.m.creados))
 	}
@@ -424,7 +424,7 @@ var volumenesCowrie = []string{"/cowrie/cowrie-git/var", "/cowrie/cowrie-git/etc
 
 func TestLosVolumeDeLaImagenVanAlDisco(t *testing.T) {
 	o := Opciones{Datos: "/d"}
-	s := cowrieReal("t1", "r/cowrie@sha256:1")
+	s := cowrieReal("t1", "r/cowrie@sha256:3100000000000000000000000000000000000000000000000000000000000000")
 	tapados := append(slices.Clone(volumenesCowrie), "/tmp", "/cowrie/cowrie-git/var/log/cowrie", "/cowrie/cowrie-git/var/lib/cowrie/")
 	cfg, _, err := config(o, "s1", "", s, true, tapados)
 	if err != nil {
@@ -462,7 +462,7 @@ func TestLosVolumeDeLaImagenVanAlDisco(t *testing.T) {
 
 func TestCowrieConSusVolumeEnElDisco(t *testing.T) {
 	x := nuevaPruebaDiscos(t)
-	img := "r/cowrie@sha256:vol1"
+	img := "r/cowrie@sha256:766f6c3100000000000000000000000000000000000000000000000000000000"
 	x.m.volumenesImagen = map[string][]string{img: volumenesCowrie}
 	p := plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{cowrieReal("t1", img)}}
 	if _, err := Aplicar(context.Background(), x.d, x.o, p); err != nil {
@@ -495,7 +495,7 @@ func TestCowrieConSusVolumeEnElDisco(t *testing.T) {
 
 func TestUnDiscoDeAntesSinLaCarpetaDelVolumeLaPideAlAuxiliar(t *testing.T) {
 	x := nuevaPruebaDiscos(t)
-	img := "r/cowrie@sha256:vol2"
+	img := "r/cowrie@sha256:766f6c3200000000000000000000000000000000000000000000000000000000"
 	x.m.volumenesImagen = map[string][]string{img: volumenesCowrie}
 	// Montado de antes de esto: con su escribible, sin las carpetas de los VOLUME.
 	x.montarCon(discos.Montaje{ID: "t1", Escribibles: 1})
@@ -514,7 +514,7 @@ func TestSinPoderVerLaImagenNoSeRehace(t *testing.T) {
 	x.montar("otra")
 	x.m.inspeccionFalla = true
 	x.m.contenedores = []map[string]any{{"Id": "c-t1", "State": "running", "Labels": map[string]string{etiquetaTrampa: "t1", etiquetaSensor: "s1", etiquetaDisco: "1", etiquetaHuella: "x"}}}
-	estados, _ := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{cowrieReal("t1", "r/cowrie@sha256:vol3"), trampa("otra", "r/x@sha256:1")}})
+	estados, _ := Aplicar(context.Background(), x.d, x.o, plan.Plan{Sensor: "s1", Trampas: []plan.TrampaPlan{cowrieReal("t1", "r/cowrie@sha256:766f6c3300000000000000000000000000000000000000000000000000000000"), trampa("otra", "r/x@sha256:3100000000000000000000000000000000000000000000000000000000000000")}})
 	if slices.Contains(x.registro, "DELETE /containers/c-t1") || !strings.Contains(estados[0].Donde, "it keeps running as before") {
 		t.Fatalf("%v %+v", x.registro, estados[0])
 	}

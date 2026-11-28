@@ -59,6 +59,7 @@
 			{
 				titulo: 'Admin',
 				entradas: [
+					{ href: '/compliance', texto: 'Compliance', icono: 'cumplimiento' },
 					...(esAdmin
 						? [
 								{ href: '/users', texto: 'Users', icono: 'usuarios' },
@@ -423,7 +424,7 @@
 										rel="noopener noreferrer">How to update</a
 									>
 									{#if data.community}or <a href="/settings#free-registration"
-											>register so it installs automatically</a
+											>activate the free honeypots so it installs automatically</a
 										>{/if}.
 								{/if}
 							</p>

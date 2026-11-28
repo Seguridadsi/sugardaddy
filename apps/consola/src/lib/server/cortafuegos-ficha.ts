@@ -62,4 +62,11 @@ export async function guardarCredencialNube(
 
 export async function quitarCredencialNube(_quien: string): Promise<void> {}
 
+export async function probarCredencialNube(
+	_quien: string,
+	_datos: { tenant: string; aplicacion: string; secreto: string }
+): Promise<{ errores: string[] } | { prueba: { ok: true; texto: string; avisos?: string[] } }> {
+	return { errores: [NO_ESTA] };
+}
+
 export async function alCambiarAcceso(): Promise<void> {}

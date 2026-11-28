@@ -71,6 +71,13 @@ describe.skipIf(!hayBase)('recuperar la contraseña con un código por correo', 
 			clave: clave1
 		});
 		id = c.ok ? c.id : '';
+		/*
+		 * Con un factor dado de alta: sin ninguno y con el segundo factor exigido (de
+		 * serie), el código solo no cambia la contraseña (ZC-4, más abajo).
+		 */
+		await db
+			.insert(s.factoresUsuario)
+			.values({ id: `${P}-f1`, usuarioId: id, tipo: 'totp', nombre: 'móvil', secreto: 'x' });
 	});
 	afterAll(async () => {
 		if (!process.env.CONSERVAR) await limpiar();
@@ -236,5 +243,29 @@ describe.skipIf(!hayBase)('recuperar la contraseña con un código por correo', 
 			await envejecer();
 		}
 		expect(await pedir()).toBeNull();
+	});
+});
+
+describe.skipIf(!hayBase)('recuperar sin segundo factor (ZC-4)', () => {
+	it('sin factor y con el factor exigido, el código no cambia la contraseña', async () => {
+		await db.delete(s.usuariosLocales).where(eq(s.usuariosLocales.usuario, `${P}-sinfactor`));
+		const c = await local.crear('tester', {
+			usuario: `${P}-sinfactor`,
+			nombre: 'Sin',
+			correo: 'sin@ejemplo.com',
+			roles: ['admin'],
+			clave: clave1
+		});
+		expect(c.ok).toBe(true);
+		mandados.length = 0;
+		rec._olvidarFrenos();
+		const codigo = await pedir(`${P}-sinfactor`);
+		expect(codigo).not.toBeNull();
+		const r = await rec.canjearCodigo(`${P}-sinfactor`, codigo!, clave2);
+		expect(r.ok).toBe(false);
+		if (!r.ok) expect(r.error).toContain('administrator');
+		/* La contraseña de antes sigue valiendo. */
+		expect((await local.verificar(`${P}-sinfactor`, clave1)).ok).toBe(true);
+		await db.delete(s.usuariosLocales).where(eq(s.usuariosLocales.usuario, `${P}-sinfactor`));
 	});
 });

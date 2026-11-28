@@ -538,6 +538,32 @@
 				}
 			}
 		},
+		"cargaIntune": {
+			"description": "intune@1 (docs/diseno/intune.md): la consola reparte como script de plataforma de Windows en Intune los pasos PowerShell de otra vía manual@1 de la misma trampa. via: esa vía; cuenta: runAsAccount (user, en el perfil de quien entra; system, lo demás); grupo: el parámetro con el grupo de Entra al que se asigna; perfil: parámetros de ruta que, si son relativos, se toman desde el perfil del usuario (solo con user).",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["via", "cuenta", "grupo"],
+			"properties": {
+				"via": {
+					"$ref": "evento.schema.json#/$defs/slug"
+				},
+				"cuenta": {
+					"enum": ["user", "system"]
+				},
+				"grupo": {
+					"type": "string",
+					"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+				},
+				"perfil": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+					}
+				}
+			}
+		},
 		"cargaManual": {
 			"description": "La de manual@1: los pasos que genera la consola para ese destino. ninguno es para pasos de panel (NAS, consola de nube): solo texto.",
 			"type": "object",
@@ -741,6 +767,22 @@
 						"properties": {
 							"carga": {
 								"$ref": "#/$defs/cargaGraph"
+							}
+						}
+					}
+				},
+				{
+					"if": {
+						"properties": {
+							"ejecutor": {
+								"const": "intune@1"
+							}
+						}
+					},
+					"then": {
+						"properties": {
+							"carga": {
+								"$ref": "#/$defs/cargaIntune"
 							}
 						}
 					}

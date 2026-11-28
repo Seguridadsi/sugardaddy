@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { redirect } from '@sveltejs/kit';
 import { canjear, volverSeguro } from '@sugardaddy/entra';
 import { env } from '$env/dynamic/private';
@@ -42,7 +43,14 @@ export const GET = async ({ url, cookies, request, locals }) => {
 		await auditar('anonymous', 'sign-in denied', { motivo: url.searchParams.get('error') });
 		fuera('rechazado');
 	}
-	if (url.searchParams.get('state') !== estado) {
+	/* En tiempo constante, como el relay de SAML (auditoría 2026-11-24, AUTH-04). */
+	const llegado = Buffer.from(url.searchParams.get('state') ?? '');
+	const esperado = Buffer.from(typeof estado === 'string' ? estado : '');
+	if (
+		!esperado.length ||
+		llegado.length !== esperado.length ||
+		!timingSafeEqual(llegado, esperado)
+	) {
 		await auditar('anonymous', 'sign-in denied', { motivo: 'estado' });
 		fuera('estado');
 	}

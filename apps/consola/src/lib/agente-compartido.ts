@@ -42,7 +42,14 @@ const RASTREADORES = new Set([
 ]);
 
 export function agenteCompartido(detalle: Record<string, unknown> | null | undefined) {
-	const q = quienEs(detalle);
+	return agenteDeQuien(quienEs(detalle));
+}
+
+/* Los rastreadores de IA (GPTBot, ClaudeBot…): dicen su nombre, pero no son agentes de ataque. */
+export const RASTREADORES_IA: readonly string[] = [...RASTREADORES];
+
+/* Lo mismo, desde la clase y el nombre ya calculados (los guardados en eventos). */
+export function agenteDeQuien(q: { clase: string; nombre: string } | null | undefined) {
 	if (q?.clase !== 'ia') return null;
 	const nombre = EQUIVALE[q.nombre] ?? q.nombre;
 	if (CONOCIDOS.has(nombre)) return nombre;

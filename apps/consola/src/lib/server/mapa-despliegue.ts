@@ -1,7 +1,7 @@
 /*
  * Lee de la base lo que hace falta para el mapa del despliegue (mapa-despliegue-armar.ts).
  */
-import { eq, sql } from 'drizzle-orm';
+import { eq, isNull, sql } from 'drizzle-orm';
 import { avisosSensor, resumenMotor } from '$lib/capacidades';
 import { plataformaDe } from '$lib/destinos';
 import type { Mapa } from '$lib/mapa-despliegue';
@@ -10,6 +10,7 @@ import { estadosVisibles } from './colocacion';
 import { db, schema as s } from './db';
 import { hechosDe } from './hechos';
 import { armarMapa } from './mapa-despliegue-armar';
+import { nombresDePlantillas } from './plantillas';
 
 const DIA = 24 * 60 * 60_000;
 
@@ -34,6 +35,7 @@ export async function mapaDespliegue(origen: { host: string; puerto: number }): 
 				parametros: s.trampas.parametros,
 				donde: s.trampas.donde,
 				senalTrampa: s.trampas.senalTrampa,
+				plantilla: s.trampas.plantilla,
 				/* "trampas"."id" con su tabla: drizzle escribiría ${s.trampas.id} como "id" a secas, el de eventos. */
 				eventos: sql<number>`(select count(*)::int from ${s.eventos} e where e.trampa = "trampas"."id" and e.cuando >= ${desde.toISOString()}::timestamptz and e.escaner is null)`
 			})
@@ -46,12 +48,16 @@ export async function mapaDespliegue(origen: { host: string; puerto: number }): 
 				url: s.balizas.url,
 				receptor: s.balizas.receptor
 			})
-			.from(s.balizas),
+			.from(s.balizas)
+			/* La vigente: la de una rotación a medias no es la que se enseña. */
+			.where(isNull(s.balizas.rotacion)),
 		db.select({ valor: s.ajustes.valor }).from(s.ajustes).where(eq(s.ajustes.clave, 'rele')),
 		estadosVisibles(ahora)
 	]);
 	const sensorDe = new Map(sensoresFilas.map((x) => [x.id, x]));
 	const dominioRele = rele[0]?.valor;
+	/* Los nombres de las plantillas, solo si alguna trampa salió de una (como la lista de trampas). */
+	const plantillas = trampas.some((t) => t.plantilla) ? await nombresDePlantillas() : {};
 	return armarMapa({
 		ahora,
 		origen,
@@ -71,6 +77,7 @@ export async function mapaDespliegue(origen: { host: string; puerto: number }): 
 		balizas,
 		estados,
 		catalogo: new Map(honeycosas().map((h) => [h.id, h])),
-		rele: typeof dominioRele === 'string' && dominioRele.trim() ? dominioRele.trim() : null
+		rele: typeof dominioRele === 'string' && dominioRele.trim() ? dominioRele.trim() : null,
+		plantillas
 	});
 }

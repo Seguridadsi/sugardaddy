@@ -154,16 +154,19 @@
 				{:else if p.id === 'registro'}
 					{#if h.registrado}
 						<p>
-							This console is registered: it has the full free catalog and updates itself. Details
-							in <a href="/settings#free-registration">Settings</a>.
+							The free honeypots are active: this console has the full free catalog and updates
+							itself. Details in <a href="/settings#free-registration">Settings</a>.
 						</p>
 					{:else}
 						<p>
-							Register an email address, free of charge, to unlock the rest of the free honeypots
-							and automatic updates. Without registration only the SSH honeypot is available.
+							Activate the free honeypots in one click, at no cost and without an email address, to
+							unlock the rest of the free catalog and automatic updates. Until then only the SSH
+							honeypot is available.
 						</p>
 						<div class="acciones">
-							<a class="boton principal" href="/settings#free-registration">Register</a>
+							<a class="boton principal" href="/settings#free-registration"
+								>Activate free honeypots</a
+							>
 						</div>
 						{@render acciones(p, '')}
 					{/if}

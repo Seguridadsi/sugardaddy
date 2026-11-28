@@ -17,6 +17,7 @@ export type CodigoMotivo =
 	| 'licencia.sin'
 	| 'licencia.caducada'
 	| 'licencia.revocada'
+	| 'licencia.sin-registro'
 	| 'registro.sin'
 	| 'registro.caducado'
 	| 'partner.caducado'
@@ -83,6 +84,11 @@ export const MOTIVOS: Readonly<Record<CodigoMotivo, { texto: string; remedio?: s
 		},
 		/* La revocación es lo que para las de pago ya puestas (docs/diseno/licencias-de-pago.md). */
 		'licencia.revocada': { texto: 'SeguridadSI has revoked your Cloud license.' },
+		/* Con REGISTRO_EXIGIR_DOCUMENTOS, una licencia que no está en el registro de transparencia (docs/diseno/firmas-raiz.md §4). */
+		'licencia.sin-registro': {
+			texto:
+				'Your Cloud license is not in the public transparency log, so this node does not accept it. Contact SeguridadSI.'
+		},
 		/* Las que Community activa con el registro gratuito (docs/diseno/registro-community.md). */
 		'registro.sin': {
 			texto: 'This honeypot is enabled for free with your registration, in Settings.'

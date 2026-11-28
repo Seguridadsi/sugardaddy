@@ -49,6 +49,9 @@ func contenedorSalud(ctx context.Context, d *docker.Cliente, trampa string, c do
 			r.Desde = t
 		}
 	}
+	if oom, ok := estado["OOMKilled"].(bool); ok {
+		r.SinMemoria = oom
+	}
 	if h, ok := estado["Health"].(map[string]any); ok {
 		r.Saludable, _ = h["Status"].(string)
 	}

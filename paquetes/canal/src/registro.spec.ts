@@ -79,6 +79,16 @@ describe('el código de activación', () => {
 		expect(decodificarCodigo(`  ${texto.slice(0, 40)}\n${texto.slice(40)}\n`)).toEqual(c);
 	});
 
+	it('sin correo (registro anónimo): correo null, y un correo que no es texto no vale', () => {
+		const anonimo = { ...c, correo: null };
+		expect(decodificarCodigo(codificarCodigo(anonimo))).toEqual(anonimo);
+		for (const correo of [undefined, 3, {}]) {
+			const t =
+				PREFIJO_CODIGO + Buffer.from(JSON.stringify({ ...c, correo })).toString('base64url');
+			expect(decodificarCodigo(t), String(correo)).toBeNull();
+		}
+	});
+
 	it.each([
 		['vacío', ''],
 		['otro prefijo', 'SDR2.abc'],

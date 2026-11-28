@@ -62,7 +62,8 @@ func Main(args []string) int {
 	}
 	regla, llamadas := reglaCatalogo(*firmado, *estado)
 	s := &Servidor{Docker: *socket, UsarRunsc: *runsc && !*observar, AppArmor: *apparmor, Llamadas: llamadas, Observar: *observar,
-		Reglas: Reglas{Datos: filepath.Clean(*datos), ImagenSensor: *imagen, Catalogo: regla}}
+		Reglas: Reglas{Datos: filepath.Clean(*datos), ImagenSensor: *imagen, Catalogo: regla,
+			GruposVetados: gruposDeLaMaquina(*socket, *grupo)}}
 	if *observar {
 		slog.Warn("sd-motor: OBSERVING system calls (test bench): decoys log what they use, without gVisor")
 		if err := leerListaJSON(*vistas, &s.Vistas); err != nil {

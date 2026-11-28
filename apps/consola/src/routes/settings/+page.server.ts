@@ -62,12 +62,16 @@ import {
 	activar,
 	canjear,
 	estadoRegistro,
+	activarGratis,
 	pedirRegistro,
 	puedeRegistrarse,
-	renovar
+	renovar,
+	webRegistro
 } from '$lib/server/registro';
 import { honeycosas } from '$lib/server/catalogo';
+import { estadoClaveSello, rotarClaveSello } from '$lib/server/balizas-sello';
 import { MODULOS_REGISTRO } from '$lib/server/modulos-gratis';
+import { DIAS_IP_REGISTRO, MESES_REGISTRO } from '@sugardaddy/canal';
 import { db, schema as s } from '$lib/server/db';
 import {
 	aceptar,
@@ -140,7 +144,11 @@ export const load = async ({ locals, url }) => {
 					...(await estadoRegistro()),
 					trampas: honeycosas()
 						.filter((h) => MODULOS_REGISTRO.has(h.id))
-						.map((h) => h.nombre)
+						.map((h) => h.nombre),
+					/* Las condiciones y la privacidad que se aceptan al activar, en la web. */
+					web: webRegistro(),
+					/* Cuánto guarda el panel el registro y la IP: los cuenta la primera capa del art. 13. */
+					plazos: { meses: MESES_REGISTRO, diasIp: DIAS_IP_REGISTRO }
 				}
 			: null,
 		dominioSugerido: empresa.dominio ?? sugerirDominio(url.hostname),
@@ -224,6 +232,8 @@ export const load = async ({ locals, url }) => {
 			maximo: DIAS_MAXIMO
 		},
 		codigoEmergencia: await estadoCodigoEmergencia(),
+		/* La clave con la que se sellan las señales del relé (balizas-sello.ts). */
+		claveSello: await estadoClaveSello(),
 		recuperacionPanel: await recuperacionPanelActiva(),
 		/* Segundo factor de los usuarios locales: si se exige y cuántos aún no lo tienen. */
 		segundoFactor: await (async () => {
@@ -320,16 +330,30 @@ export const actions = {
 		} as const;
 		return fail(400, { error: textos[r], correoRegistro: correo });
 	},
+	activarGratis: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const f = await request.formData();
+		const r = await activarGratis(u.correo, { condiciones: f.get('condiciones') === 'on' });
+		if (!r.ok) return fail(400, { error: r.error });
+		return { mensaje: 'Free honeypots activated. You can now deploy them from the catalog.' };
+	},
 	canjearRegistro: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
 		const f = await request.formData();
+		/* Ya registrado (sin correo): las condiciones las aceptó al activar; ahora solo da el correo. */
+		const { estado } = await estadoRegistro();
+		const registrado = estado === 'vigente' || estado === 'caducada';
 		const r = await canjear(u.correo, {
 			codigo: String(f.get('codigo') ?? ''),
-			condiciones: f.get('condiciones') === 'on',
+			condiciones: registrado || f.get('condiciones') === 'on',
 			novedades: f.get('novedades') === 'on'
 		});
 		if (!r.ok) return fail(400, { error: r.error });
-		return { mensaje: 'Registration activated. You can now deploy the registration honeypots.' };
+		return {
+			mensaje: registrado
+				? 'Email confirmed for this registration.'
+				: 'Registration activated. You can now deploy the free honeypots.'
+		};
 	},
 	activarRegistro: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
@@ -577,6 +601,25 @@ export const actions = {
 		exigir(locals, 'ajustes');
 		await latir();
 		return { mensaje: 'Heartbeat sent.' };
+	},
+	/*
+	 * Rotar la clave de balizas: los cebos nuevos se sellan con otra, y la de antes se
+	 * guarda para abrir lo que aún llegue de los ya repartidos.
+	 */
+	rotarClaveSello: async ({ locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const r = await rotarClaveSello();
+		if (!r.ok) return fail(400, { error: r.motivo });
+		await auditar(u.correo, 'beacon seal key rotated', {
+			publica: r.publica,
+			anterior: r.anterior,
+			viejas: r.viejas,
+			retiradas: r.retiradas
+		});
+		return {
+			mensaje:
+				'Beacon key rotated. New decoys use the new key; existing ones keep working with the previous one.'
+		};
 	},
 	cortar: async ({ locals }) => {
 		const u = exigir(locals, 'ajustes');

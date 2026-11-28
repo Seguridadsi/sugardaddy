@@ -31,6 +31,7 @@
 		if (data.filtro.trampa) p.set('trampa', data.filtro.trampa);
 		if (data.filtro.origen) p.set('origen', data.filtro.origen);
 		if (data.filtro.usuario) p.set('usuario', data.filtro.usuario);
+		if (data.filtro.atacante) p.set('atacante', data.filtro.atacante);
 		if (data.filtro.q) p.set('q', data.filtro.q);
 		if (data.filtro.triaje) p.set('triaje', data.filtro.triaje);
 		if (data.filtro.escaner) p.set('escaner', data.filtro.escaner);
@@ -39,19 +40,26 @@
 	});
 	/* El CSV siempre sale sin agrupar (datos completos), aunque la vista esté agrupada. */
 
-	/* Quitar el filtro por usuario (que llega desde un perfil), conservando el resto. */
-	const sinUsuarioHref = $derived.by(() => {
+	/*
+	 * Quitar el filtro por usuario (que llega desde un perfil) o por atacante (desde
+	 * los agentes de IA de Inicio), conservando el resto.
+	 */
+	function sinHref(quitar: 'usuario' | 'atacante') {
 		const p = new URLSearchParams();
 		if (data.filtro.desde && data.filtro.desde !== 'baja') p.set('desde', data.filtro.desde);
 		if (data.filtro.trampa) p.set('trampa', data.filtro.trampa);
 		if (data.filtro.origen) p.set('origen', data.filtro.origen);
+		if (data.filtro.usuario && quitar !== 'usuario') p.set('usuario', data.filtro.usuario);
+		if (data.filtro.atacante && quitar !== 'atacante') p.set('atacante', data.filtro.atacante);
 		if (data.filtro.q) p.set('q', data.filtro.q);
 		if (data.filtro.triaje) p.set('triaje', data.filtro.triaje);
 		if (data.filtro.escaner) p.set('escaner', data.filtro.escaner);
 		if (data.filtro.agrupar) p.set('agrupar', '1');
 		const q = p.toString();
 		return '/events' + (q ? `?${q}` : '');
-	});
+	}
+	const sinUsuarioHref = $derived(sinHref('usuario'));
+	const sinAtacanteHref = $derived(sinHref('atacante'));
 </script>
 
 <svelte:head>
@@ -83,6 +91,9 @@
 <form class="panel filtros" method="GET">
 	{#if data.filtro.usuario}
 		<input type="hidden" name="usuario" value={data.filtro.usuario} />
+	{/if}
+	{#if data.filtro.atacante}
+		<input type="hidden" name="atacante" value={data.filtro.atacante} />
 	{/if}
 	<div class="buscar">
 		<label for="q">Search events</label>
@@ -139,6 +150,12 @@
 	<p class="chip-filtro">
 		User <b class="mono">{data.filtro.usuario}</b>
 		<a href={sinUsuarioHref} data-sveltekit-reload>remove</a>
+	</p>
+{/if}
+{#if data.filtro.atacante}
+	<p class="chip-filtro">
+		Attacker <b>{data.filtro.atacante}</b>
+		<a href={sinAtacanteHref} data-sveltekit-reload>remove</a>
 	</p>
 {/if}
 

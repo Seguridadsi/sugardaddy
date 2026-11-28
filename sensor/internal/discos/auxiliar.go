@@ -377,20 +377,38 @@ func (a *Auxiliar) formatear(ctx context.Context, c *carpeta, nombre string, tam
 		_ = c.raiz.Remove(nombre)
 		return Estado{Codigo: CodigoError, Detalle: err.Error()}
 	}
-	if out, err := a.Ejecutar(ctx, "mkfs.ext4", argumentosMkfs(c.ruta(nombre))...); err != nil {
+	var out string
+	for i, quitar := range sinCaracteristicas {
+		out, err = a.Ejecutar(ctx, "mkfs.ext4", argumentosMkfs(c.ruta(nombre), quitar)...)
+		// Un mkfs.ext4 que no conoce la característica tampoco la pone: se prueba sin ella.
+		if err == nil || i == len(sinCaracteristicas)-1 || !strings.Contains(out, "Invalid filesystem option set") {
+			break
+		}
+	}
+	if err != nil {
 		_ = c.raiz.Remove(nombre)
 		return Estado{Codigo: CodigoError, Detalle: resumen(out, err)}
 	}
 	return Estado{}
 }
 
+// sinCaracteristicas: lo que se le quita al ext4, de más a menos. orphan_file y
+// metadata_csum_seed no los monta un kernel anterior al 5.15 o al 4.4. Un e2fsprogs
+// anterior a la 1.47 (el de Ubuntu 22.04 y Debian 11, en la máquina con sd-discos)
+// no conoce orphan_file y rechaza «^orphan_file»; uno anterior a la 1.43, tampoco
+// metadata_csum_seed. Esas versiones no los ponen, así que no hace falta quitarlos.
+var sinCaracteristicas = []string{"^orphan_file,^metadata_csum_seed", "^metadata_csum_seed", ""}
+
 // argumentosMkfs: sin reserva para root (la trampa puede correr como root), un diario
-// pequeño (4 MiB en vez de 32: cada disco lo ocuparía en la máquina) y un inodo por
-// cada 64 KiB (16.384 en 1 GiB: un tope también para los ficheros vacíos). Sin
-// orphan_file ni metadata_csum_seed, que un kernel anterior al 5.15 o al 4.4 no monta.
-func argumentosMkfs(img string) []string {
-	return []string{"-q", "-F", "-m", "0", "-J", "size=4", "-i", "65536",
-		"-O", "^orphan_file,^metadata_csum_seed", "-E", "root_owner=0:0", img}
+// pequeño (4 MiB en vez de 32: cada disco lo ocuparía en la máquina), un inodo por
+// cada 64 KiB (16.384 en 1 GiB: un tope también para los ficheros vacíos) y sin las
+// características de quitar (sinCaracteristicas).
+func argumentosMkfs(img, quitar string) []string {
+	a := []string{"-q", "-F", "-m", "0", "-J", "size=4", "-i", "65536"}
+	if quitar != "" {
+		a = append(a, "-O", quitar)
+	}
+	return append(a, "-E", "root_owner=0:0", img)
 }
 
 // comprobar un disco que ya existe antes de montarlo (tras un reinicio de la máquina

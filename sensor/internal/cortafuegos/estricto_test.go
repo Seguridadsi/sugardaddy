@@ -18,13 +18,17 @@ func casosEstricto() map[string]Estricto {
 		"minimo": {
 			Consola:    ConsolaEstricta{Puerto: 443, Redes: []string{"192.0.2.10"}},
 			Publicados: []Publicado{{"tcp", 443}},
+			Puentes:    []string{"br-0123456789ab"},
 		},
 		"completo": {
 			Consola: ConsolaEstricta{Puerto: 443, Redes: []string{
 				"10.0.0.0/8", "10.1.2.3", "2001:db8::/32", "198.51.100.7", " 10.0.0.0/8 ", "::ffff:203.0.113.5",
 			}},
 			Publicados: []Publicado{{"tcp", 22}, {"udp", 53}, {"tcp", 445}, {"tcp", 22}, {"tcp", 443}, {"udp", 123}},
-			SSH:        SSHEstricto{Puerto: 2222, Redes: []string{"192.0.2.0/24", "2001:db8:1::/48"}},
+			Puentes:    []string{"br-bbbbbbbbbbbb", "br-aaaaaaaaaaaa", "br-bbbbbbbbbbbb"},
+			// Trampas con IP propia (macvlan): sus IP, sin orden y con repetidas.
+			TrampasPropias: []string{"192.168.1.240", "192.168.1.233", "::ffff:192.168.1.240", "2001:db8:5::10"},
+			SSH:            SSHEstricto{Puerto: 2222, Redes: []string{"192.0.2.0/24", "2001:db8:1::/48"}},
 			Salida: SalidaEstricta{Restringida: true, Destinos: []Destino{
 				{"20.1.2.3", 443, ""}, {"2603:1000::1", 443, ""}, {"20.1.2.3", 443, ""}, {"52.0.0.9", 8080, ""},
 			}},
@@ -32,8 +36,10 @@ func casosEstricto() map[string]Estricto {
 		// Un sensor remoto: sin consola en la máquina, solo sus trampas, el SSH de
 		// administración y la salida a su consola, al registro y a lo del cliente.
 		"sensor": {
-			Publicados: []Publicado{{"tcp", 21}, {"tcp", 443}, {"udp", 161}},
-			SSH:        SSHEstricto{Puerto: 22, Redes: []string{"10.20.0.0/16"}},
+			Publicados:     []Publicado{{"tcp", 21}, {"tcp", 443}, {"udp", 161}},
+			Puentes:        []string{"br-0123456789ab"},
+			TrampasPropias: []string{"10.20.5.200"},
+			SSH:            SSHEstricto{Puerto: 22, Redes: []string{"10.20.0.0/16"}},
 			Salida: SalidaEstricta{Restringida: true, Destinos: []Destino{
 				{"10.0.0.5", 443, ""}, {"20.1.2.3", 443, ""},
 			}},
@@ -48,6 +54,7 @@ func casosEstricto() map[string]Estricto {
 		"abierta": {
 			Consola:    ConsolaEstricta{Puerto: 8443, Abierta: true, Redes: []string{"192.0.2.10"}},
 			Publicados: []Publicado{{"tcp", 21}, {"tcp", 3389}},
+			Puentes:    []string{"sd-nodo", "docker0"},
 		},
 	}
 }
@@ -112,6 +119,15 @@ func TestEstrictoRechaza(t *testing.T) {
 		"destino sin ip":          func(e *Estricto) { e.Salida = SalidaEstricta{true, []Destino{{"panel.example", 443, ""}}} },
 		"destino protocolo raro":  func(e *Estricto) { e.Salida = SalidaEstricta{true, []Destino{{"10.0.0.1", 514, "sctp"}}} },
 		"destino sin especificar": func(e *Estricto) { e.Salida = SalidaEstricta{true, []Destino{{"0.0.0.0", 443, ""}}} },
+		"puente comodín":          func(e *Estricto) { e.Puentes = []string{"br-*"} },
+		"puente inyección":        func(e *Estricto) { e.Puentes = []string{`br-x" accept`} },
+		"puente largo":            func(e *Estricto) { e.Puentes = []string{"br-0123456789abcdef"} },
+		"puente de trampas":       func(e *Estricto) { e.Puentes = []string{"sd-trampas1"} },
+		"puente lo":               func(e *Estricto) { e.Puentes = []string{"lo"} },
+		"trampa sin ip":           func(e *Estricto) { e.TrampasPropias = []string{"trampa"} },
+		"trampa red":              func(e *Estricto) { e.TrampasPropias = []string{"10.0.0.0/24"} },
+		"trampa sin especificar":  func(e *Estricto) { e.TrampasPropias = []string{"0.0.0.0"} },
+		"trampa local":            func(e *Estricto) { e.TrampasPropias = []string{"127.0.0.1"} },
 	}
 	for nombre, cambiar := range casos {
 		e := base()
@@ -194,7 +210,7 @@ func (e errFalso) Error() string { return string(e) }
 
 func estrictoDePrueba() Estricto {
 	return Estricto{Consola: ConsolaEstricta{Puerto: 443, Redes: []string{"192.0.2.1"}},
-		Publicados: []Publicado{{"tcp", 22}}}
+		Publicados: []Publicado{{"tcp", 22}}, Puentes: []string{"br-0123456789ab"}}
 }
 
 func TestAplicarEstrictoConfirmado(t *testing.T) {
@@ -300,7 +316,85 @@ func TestEstrictoConservaSEN5ySEN1(t *testing.T) {
 		}
 	}
 	// La regla de SEN-5 antes que cualquier accept que no sea de respuestas.
-	if strings.Index(r, `iifname "sd-trampas*" drop`) > strings.Index(r, `iifname "docker0"`) {
+	if strings.Index(r, `iifname "sd-trampas*" drop`) > strings.Index(r, `iifname "br-0123456789ab"`) {
 		t.Fatal("SEN-5 must come before the bridge rules")
+	}
+}
+
+// S-02 (auditoría del 2026-11-24): a la consola y a los publicados solo llegan desde
+// dentro de la máquina los puentes del nodo, no cualquier puente de Docker. La salida
+// restringida sigue dejando llevar tráfico hacia cualquier puente (no es salir).
+func TestEstrictoSoloLosPuentesDelNodo(t *testing.T) {
+	r, err := ReglasEstricto(estrictoDePrueba())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entrada := r[strings.Index(r, "chain entrada"):strings.Index(r, "chain adelante")]
+	adelante := r[strings.Index(r, "chain adelante"):]
+	for _, no := range []string{`iifname "br-*"`, `iifname "docker0"`} {
+		if strings.Contains(r, no) {
+			t.Errorf("las reglas aceptan %s", no)
+		}
+	}
+	for _, debe := range []string{
+		`iifname "br-0123456789ab" tcp dport 443 accept`,
+		`iifname "br-0123456789ab" meta l4proto . th dport @publicados accept`,
+	} {
+		if !strings.Contains(entrada, debe) {
+			t.Errorf("falta en la entrada %q", debe)
+		}
+	}
+	if !strings.Contains(adelante, `iifname "br-0123456789ab" ct status dnat meta l4proto tcp ct original proto-dst 443 accept`) {
+		t.Error("falta la consola por DNAT desde el puente del nodo")
+	}
+	// Sin puentes (no se han podido leer, o no hay servicios): ninguno es de confianza.
+	e := estrictoDePrueba()
+	e.Puentes = nil
+	r, _ = ReglasEstricto(e)
+	if strings.Contains(r, `iifname "br-`) || strings.Contains(r, `iifname "docker0"`) {
+		t.Error("sin puentes no se acepta la entrada de ninguno")
+	}
+}
+
+// S-01 (auditoría del 2026-11-24): las trampas con IP propia no pasan por un puente
+// sd-trampas*: se tiran por su IP de origen, en la entrada y en el reenvío, antes que
+// cualquier accept que no sea de respuestas.
+func TestEstrictoTiraLasTrampasConIPPropia(t *testing.T) {
+	e := estrictoDePrueba()
+	e.TrampasPropias = []string{"192.168.1.240", "2001:db8::77", "192.168.1.233"}
+	r, err := ReglasEstricto(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(r, "set trampas4 {\n\t\ttype ipv4_addr\n\t\telements = { 192.168.1.233, 192.168.1.240 }\n") {
+		t.Errorf("el conjunto de IPv4:\n%s", r)
+	}
+	if !strings.Contains(r, "set trampas6 {\n\t\ttype ipv6_addr\n\t\telements = { 2001:db8::77 }\n") {
+		t.Error("el conjunto de IPv6")
+	}
+	for _, cadena := range []string{"chain entrada", "chain adelante"} {
+		c := r[strings.Index(r, cadena):]
+		c = c[:strings.Index(c, "\n\t}\n")]
+		i4 := strings.Index(c, "ip saddr @trampas4 drop")
+		i6 := strings.Index(c, "ip6 saddr @trampas6 drop")
+		if i4 < 0 || i6 < 0 {
+			t.Fatalf("%s: faltan los drop de las trampas con IP propia", cadena)
+		}
+		for _, l := range strings.Split(c[:i4], "\n") {
+			if strings.HasSuffix(l, " accept") && !strings.Contains(l, "established,related") && !strings.Contains(l, `iif "lo"`) {
+				t.Fatalf("%s: %q va antes del drop", cadena, l)
+			}
+		}
+	}
+	// Sin trampas propias, los conjuntos vacíos: la regla está y no tira nada.
+	r, _ = ReglasEstricto(estrictoDePrueba())
+	if !strings.Contains(r, "set trampas4 {\n\t\ttype ipv4_addr\n\t}\n") || !strings.Contains(r, "ip saddr @trampas4 drop") {
+		t.Error("sin trampas propias, el conjunto vacío y la regla")
+	}
+	// Cambia la huella cuando se despliega una: el actualizador rehace la tabla.
+	h1, _ := HuellaEstricto(estrictoDePrueba())
+	h2, _ := HuellaEstricto(e)
+	if h1 == h2 {
+		t.Error("una trampa propia nueva tiene que cambiar la huella")
 	}
 }

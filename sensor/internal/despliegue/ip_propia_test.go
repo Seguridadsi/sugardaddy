@@ -199,7 +199,7 @@ func TestConfigRechazaModoDeRedDesconocido(t *testing.T) {
 	limpiarIPs(t)
 	o := Opciones{Datos: t.TempDir(), Escucha: "0.0.0.0"}
 	for _, modo := range []string{"", "macvlan", "host", "ip-propia "} {
-		s := trampa("t1", "r/nueva@sha256:2")
+		s := trampa("t1", "r/nueva@sha256:3200000000000000000000000000000000000000000000000000000000000000")
 		s.Manifiesto.Red = &plan.RedTrampa{Modo: modo}
 		_, _, err := config(o, "s1", "", s, false, nil)
 		if err == nil || !strings.Contains(err.Error(), "ip-propia") {
@@ -208,7 +208,7 @@ func TestConfigRechazaModoDeRedDesconocido(t *testing.T) {
 	}
 	// Y el modo bueno llega al reparto de IP (que aquí, sin sensor «IP
 	// propia», es el error claro de «este sensor no lo trae»).
-	s := trampa("t1", "r/nueva@sha256:2")
+	s := trampa("t1", "r/nueva@sha256:3200000000000000000000000000000000000000000000000000000000000000")
 	s.Manifiesto.Red = &plan.RedTrampa{Modo: "ip-propia"}
 	_, _, err := config(o, "s1", "", s, false, nil)
 	if err == nil || !strings.Contains(err.Error(), "does not support it") {

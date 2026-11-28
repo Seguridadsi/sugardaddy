@@ -263,9 +263,10 @@
 			>
 			<p class="ayuda">
 				Only to Central, the image registry, Microsoft sign-in (if used), the appliance package
-				repositories, the destinations of your active outputs (SIEM, mail, webhooks… added on their
-				own) and the destinations below, plus DNS and NTP. Behind a proxy, only the proxy. Remote
-				sensors only reach this console, the image registry, their proxy and the destinations below.
+				repositories, the destinations of your active outputs and response connectors (SIEM, mail,
+				webhooks, firewalls… added on their own), the event webhook and the destinations below, plus
+				DNS and NTP. Behind a proxy, only the proxy. Remote sensors only reach this console, the
+				image registry, their proxy and the destinations below.
 			</p>
 			<label for="destinos">Extra outbound destinations (host:port, one per line)</label>
 			<textarea id="destinos" name="destinos" rows="3" placeholder="siem.example.com:6514"
@@ -273,7 +274,9 @@
 			>
 			{#if data.salida}
 				{#if data.salida.deSalidas.length}
-					<p class="ayuda">From your outputs: {data.salida.deSalidas.join(', ')}.</p>
+					<p class="ayuda">
+						From your outputs and response connectors: {data.salida.deSalidas.join(', ')}.
+					</p>
 				{/if}
 				{#if data.salida.udp.length}
 					<p class="ayuda">Syslog over UDP: {data.salida.udp.join(', ')}.</p>

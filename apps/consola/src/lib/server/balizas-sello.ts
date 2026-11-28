@@ -10,12 +10,13 @@
  * - El relé sella cada señal de esos tokens hacia esa clave, el panel la encamina por la
  *   ruta sin poder abrirla, y aquí se abre (abrirSeñal) antes de tratarla como siempre.
  *
- * Rotar la clave es acuñar con otra: «claves-sello» guarda las privadas viejas mientras
- * quede alguna baliza con un token suyo (un cebo repartido no se puede cambiar). Hoy no
- * hay nada que rote; la forma ya lo admite.
+ * Rotar la clave es acuñar con otra (rotarClaveSello, desde Ajustes): «claves-sello»
+ * guarda las privadas viejas mientras quede alguna baliza con un token suyo (un cebo
+ * repartido no se puede cambiar), y la anterior a la actual siempre, por lo que esté aún
+ * en la cola del relé o se acuñe durante la rotación.
  */
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import {
 	abrirRele,
 	claveDeTokenRele,
@@ -77,13 +78,7 @@ async function clavePublica(bd: Bd): Promise<Buffer | null> {
 	if (estadoClave() !== 'lista') return null;
 	const ya = await leerClaves(bd);
 	if (ya) return Buffer.from(ya.actual.publica, 'base64url');
-	const { publica, privada } = nuevaClaveSello();
-	const pub = publica.toString('base64url');
-	const actual: ClaveGuardada = {
-		publica: pub,
-		privada: cifrar({ privada: privada.toString('base64url') }, contexto(pub)),
-		creada: new Date().toISOString()
-	};
+	const actual = claveNueva();
 	/* Dos altas a la vez: gana la primera, y la segunda usa la suya. */
 	await bd
 		.insert(s.ajustes)
@@ -91,6 +86,75 @@ async function clavePublica(bd: Bd): Promise<Buffer | null> {
 		.onConflictDoNothing();
 	const guardadas = await leerClaves(bd);
 	return guardadas ? Buffer.from(guardadas.actual.publica, 'base64url') : null;
+}
+
+/* Una clave nueva, con su privada en su sobre. */
+function claveNueva(): ClaveGuardada {
+	const { publica, privada } = nuevaClaveSello();
+	const pub = publica.toString('base64url');
+	return {
+		publica: pub,
+		privada: cifrar({ privada: privada.toString('base64url') }, contexto(pub)),
+		creada: new Date().toISOString()
+	};
+}
+
+/* Lo que enseña Ajustes: cuándo se creó la clave actual y cuántas viejas se guardan. */
+export async function estadoClaveSello(
+	bd: Bd = db
+): Promise<{ creada: string; viejas: number } | null> {
+	const c = await leerClaves(bd);
+	return c ? { creada: c.actual.creada, viejas: c.viejas.length } : null;
+}
+
+/*
+ * Rota la clave de balizas: las balizas nuevas se acuñan con otra y la de antes pasa a
+ * «viejas», para que se sigan abriendo las señales de los cebos ya repartidos. De las
+ * viejas solo se quedan las que aún tiene alguna baliza (y la anterior, siempre). Sin
+ * clave todavía, o sin CLAVE_SECRETOS para guardarla, no hay nada que rotar.
+ */
+export async function rotarClaveSello(
+	bd: typeof db = db
+): Promise<
+	| { ok: true; publica: string; anterior: string; viejas: number; retiradas: number }
+	| { ok: false; motivo: string }
+> {
+	if (estadoClave() !== 'lista')
+		return { ok: false, motivo: 'This node cannot store a new beacon key (CLAVE_SECRETOS).' };
+	return bd.transaction(async (tx) => {
+		const [f] = await tx
+			.select()
+			.from(s.ajustes)
+			.where(eq(s.ajustes.clave, AJUSTE_CLAVES))
+			.for('update');
+		const v = f?.valor as Claves | undefined;
+		if (!v?.actual?.publica || !v.actual.privada)
+			return { ok: false as const, motivo: 'This node has no beacon key yet.' };
+		/* Las claves que aún tiene algún token sellado de una baliza. */
+		const enUso = new Set<string>();
+		const tokens = await tx
+			.select({ token: s.balizas.token })
+			.from(s.balizas)
+			.where(like(s.balizas.token, 'k%'));
+		for (const { token } of tokens) {
+			const clave = esTokenSellado(token) ? claveDeTokenRele(token) : null;
+			if (clave) enUso.add(clave.toString('base64url'));
+		}
+		const antes = v.viejas ?? [];
+		const viejas = [v.actual, ...antes.filter((c) => enUso.has(c.publica))];
+		const actual = claveNueva();
+		await tx
+			.update(s.ajustes)
+			.set({ valor: { actual, viejas } })
+			.where(eq(s.ajustes.clave, AJUSTE_CLAVES));
+		return {
+			ok: true as const,
+			publica: actual.publica,
+			anterior: v.actual.publica,
+			viejas: viejas.length,
+			retiradas: antes.length + 1 - viejas.length
+		};
+	});
 }
 
 /* Un token de los de antes: 18 bytes al azar en base64url (24 caracteres). */

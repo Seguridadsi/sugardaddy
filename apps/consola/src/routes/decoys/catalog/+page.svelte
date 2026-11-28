@@ -115,7 +115,7 @@
 				{/if}
 				{#if m.activarConRegistro && administra}
 					<a class="boton principal" href="{resolve('/settings')}#free-registration"
-						>{m.registroCaducado ? 'Renew' : 'Enable for free'}</a
+						>{m.registroCaducado ? 'Renew' : 'Activate for free'}</a
 					>
 				{/if}
 			</div>

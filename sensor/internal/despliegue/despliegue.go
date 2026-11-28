@@ -76,6 +76,10 @@ type Opciones struct {
 	// registros pasaban de su cuota), con el aviso para el cliente: no se
 	// arrancan ni se rehacen hasta que salen de aquí.
 	Paradas map[string]string
+	// DiscoLleno son las trampas cuyo disco propio está casi lleno, con el aviso
+	// para el cliente (docs/diseno/espacio-trampas.md, red del sensor). Siguen en
+	// marcha: el aviso las deja degradadas en la consola.
+	DiscoLleno map[string]string
 	// EnLaRed da, para un puerto del anfitrión que se publicaría en 0.0.0.0,
 	// las direcciones de red de la máquina donde publicarlo en su lugar porque
 	// algo local ya lo tiene (motor.Anfitrion.PublicarEn); nil o sin función:
@@ -126,6 +130,8 @@ const (
 	CodigoEscucha = "plan.escucha"
 	// CodigoRetirada: su imagen la ha retirado SeguridadSI.
 	CodigoRetirada = "imagen.retirada"
+	// CodigoImagen: la imagen del manifiesto no es una referencia de imagen.
+	CodigoImagen = "imagen.invalida"
 	// CodigoCaducada: es de un partner cuyo certificado ha caducado.
 	CodigoCaducada = "partner.caducado"
 )
@@ -273,6 +279,11 @@ func config(o Opciones, sensor, licenciaRuta string, s plan.TrampaPlan, conDisco
 	c, a := s.Manifiesto.Contenedor, s.Manifiesto.Aislamiento
 	if c == nil || a == nil {
 		return nil, nil, fmt.Errorf("decoy %s is missing its container or isolation", s.ID)
+	}
+	// La imagen va al motor por su API (JSON y ruta escapada, nunca argv): aun así, lo
+	// que no sea una referencia de imagen no se pide (auditoría del 2026-11-24, S-05).
+	if !docker.ReferenciaValida(c.Imagen) {
+		return nil, nil, &errorConCodigo{CodigoImagen, fmt.Sprintf("decoy %s has an image that is not a valid image reference", s.ID)}
 	}
 
 	// La dirección propia de esta trampa, si pide una sola de las de la máquina.
@@ -578,6 +589,9 @@ func volumenesDeImagen(ctx context.Context, d *docker.Cliente, imagen string) ([
 	volumenesDe.Unlock()
 	if ya {
 		return v, nil
+	}
+	if !docker.ReferenciaValida(imagen) {
+		return nil, nil // config la rechaza con su código: no se pregunta al motor
 	}
 	i, err := d.InspeccionarImagen(ctx, imagen)
 	if err != nil {
@@ -1068,6 +1082,10 @@ func Aplicar(ctx context.Context, d *docker.Cliente, o Opciones, p plan.Plan) ([
 			estados[i].Donde += " · " + avisoSinDisco(c)
 			estados[i].Avisos = append(estados[i].Avisos, c)
 		}
+		if aviso := o.DiscoLleno[e.ID]; aviso != "" {
+			estados[i].Donde += " · " + aviso
+			estados[i].Avisos = append(estados[i].Avisos, CodigoDiscoLleno)
+		}
 		if propia[e.ID] {
 			// Con IP propia no hay puente que aislar: las trampas van en el
 			// segmento del cliente y se ven entre sí como dos equipos
@@ -1460,6 +1478,9 @@ const reintentoDescarga = 5 * time.Minute
 
 // pedirImagen lanza (si no está ya) la descarga de una imagen y dice cómo va.
 func pedirImagen(d *docker.Cliente, img string) string {
+	if !docker.ReferenciaValida(img) {
+		return "error: not a valid image reference"
+	}
 	descargas.Lock()
 	defer descargas.Unlock()
 	x := descargas.en[img]

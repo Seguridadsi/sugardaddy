@@ -218,6 +218,20 @@ export type CargaContenedor = {
 export type CargaManual = { lenguaje: 'powershell' | 'sh' | 'ninguno'; pasos: Paso[] };
 /* graph@1 (D3): a qué servicios de Microsoft 365 sube el fichero. */
 export type CargaGraph = { servicios: ('sharepoint' | 'onedrive')[] };
+/*
+ * intune@1 (docs/diseno/intune.md): la consola reparte por Intune, como script de plataforma
+ * de Windows, los pasos PowerShell de otra vía manual@1 de la misma trampa (via), con sus
+ * variables ya resueltas. cuenta: el runAsAccount del script (user para lo que va en el
+ * perfil de quien entra; system para lo demás). grupo: el parámetro con el grupo de Entra
+ * al que se asigna. perfil: los parámetros de ruta que, si son relativos, se toman desde el
+ * perfil del usuario (solo con cuenta user).
+ */
+export type CargaIntune = {
+	via: Slug;
+	cuenta: 'user' | 'system';
+	grupo: string;
+	perfil?: string[];
+};
 
 export interface Via {
 	id: Slug;

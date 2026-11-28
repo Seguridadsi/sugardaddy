@@ -11,6 +11,10 @@
 		"./sin-gestor": {
 			"types": "./sin-gestor.d.ts",
 			"default": "./sin-gestor.js"
+		},
+		"./empaquetados": {
+			"types": "./empaquetados.d.ts",
+			"default": "./empaquetados.js"
 		}
 	},
 	"scripts": {
