@@ -51,6 +51,13 @@ Fixes ship in the **latest published version**, and we keep publishing them
 for a security support period of at least **5 years**. The latest version can
 always be installed over an older one: leave the updater on to receive them.
 
+## Secure development
+
+The controls applied to the development, verification and release of
+Sugardaddy (static and dependency analysis, secret scanning, CI/CD hardening,
+signed releases with SLSA provenance and the transparency log) are described
+in [Secure software development](https://sugardaddy-docs.azurewebsites.net/community/software-security).
+
 ## Software bill of materials (SBOM) and VEX
 
 Every published version has a Release named `sbom-v<version>` in this

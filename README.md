@@ -143,6 +143,9 @@ the backups folder in place.
 
 - **Found a vulnerability?** Tell us privately, as described in
   [SECURITY.md](SECURITY.md). Never in a public issue.
+- **How it is built:** the security controls of the development and release
+  process are described in
+  [Secure software development](https://sugardaddy-docs.azurewebsites.net/community/software-security).
 - **Bugs and ideas:** open an issue. For now we do not accept code from
   outside; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
