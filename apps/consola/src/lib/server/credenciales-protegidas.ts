@@ -132,6 +132,9 @@ export type Protegida = {
  * trae en ese campo (una fila antigua con la columna puesta). hash: el del evento.
  * Una línea que no es JSON se deja como está: no es de un evento.
  */
+/* Una contraseña más corta no se busca dentro de otros campos: casaría con cualquier texto. */
+const MINIMO_DENTRO = 4;
+
 export function proteger(
 	linea: string,
 	hash: string,
@@ -157,6 +160,14 @@ export function proteger(
 	const declarada =
 		declarado && typeof campos[declarado] === 'string' ? (campos[declarado] as string) : null;
 	const laContrasena = (declarada ?? contrasena) || null;
+	/*
+	 * Y cualquier otro campo de texto que lleve dentro la contraseña ya sacada (el
+	 * cuerpo entero de un login, por ejemplo): si no, quedaba en claro a su lado
+	 * (auditoría C07). Va al sobre entero y se tapa.
+	 */
+	if (laContrasena && laContrasena.length >= MINIMO_DENTRO)
+		for (const [k, v] of Object.entries(detalle))
+			if (!(k in campos) && typeof v === 'string' && v.includes(laContrasena)) campos[k] = v;
 	if (!Object.keys(campos).length && !laContrasena)
 		return {
 			linea,
@@ -224,7 +235,15 @@ export function enmascararLinea(
 				const tapado: Record<string, unknown> = { ...(d as Record<string, unknown>) };
 				let cambia = false;
 				for (const [k, v] of Object.entries(tapado))
-					if ((claves.has(k) || (contrasena && v === contrasena)) && protegible(v)) {
+					if (
+						(claves.has(k) ||
+							(contrasena &&
+								(v === contrasena ||
+									(contrasena.length >= MINIMO_DENTRO &&
+										typeof v === 'string' &&
+										v.includes(contrasena))))) &&
+						protegible(v)
+					) {
 						const t = tapar(v);
 						if (t !== v) {
 							tapado[k] = t;
@@ -242,11 +261,34 @@ export function enmascararLinea(
 		.map((k) => k.replace(/-/g, '\\-'))
 		.join('|');
 	salida = salida.replace(
-		new RegExp(`("(?:${nombres})"\\s*:\\s*)"((?:[^"\\\\]|\\\\.)*)("|$)`, 'g'),
-		(_t, pre: string, v: string, fin: string) =>
-			v && v !== OCULTO ? `${pre}"${mascara(v)}${fin}` : `${pre}"${v}${fin}`
+		/* Una cortada justo tras una «\» también se tapa: esa barra se queda fuera. */
+		new RegExp(`("(?:${nombres})"\\s*:\\s*)"((?:[^"\\\\]|\\\\.)*)("|\\\\?$)`, 'g'),
+		(_t, pre: string, v: string, fin: string) => {
+			const cierre = fin === '"' ? '"' : '';
+			return v && v !== OCULTO ? `${pre}"${mascaraEscapada(v)}${cierre}` : `${pre}"${v}${cierre}`;
+		}
 	);
 	return salida;
+}
+
+/*
+ * La máscara de un valor tal como va escrito dentro de un texto JSON: se lee el
+ * texto (sus «\"», «\\», «\u…»), se tapa y se vuelve a escribir. Tapar el texto
+ * escrito dejaba «"\***xy"», que ya no es JSON (KEBAPS, contraseñas de Cowrie que
+ * empiezan por «\»). Uno cortado a mitad de un escape se lee sin ese escape.
+ */
+function mascaraEscapada(v: string): string {
+	let leido: string;
+	try {
+		leido = JSON.parse(`"${v}"`) as string;
+	} catch {
+		try {
+			leido = JSON.parse(`"${v.replace(/\\(u[0-9a-fA-F]{0,3})?$/, '')}"`) as string;
+		} catch {
+			leido = v.replace(/\\/g, '');
+		}
+	}
+	return JSON.stringify(mascara(leido)).slice(1, -1);
 }
 
 export type Revelada =

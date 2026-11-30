@@ -212,6 +212,106 @@ func TestMaquinaDockerAppliance(t *testing.T) {
 	}
 }
 
+func motorConGvisor() *MotorFijado {
+	m := motorDePrueba()
+	m.Gvisor = &GvisorFijado{Version: "20261123.2", Sha512: strings.Repeat("c", 128)}
+	return m
+}
+
+func TestMaquinaGvisorAppliance(t *testing.T) {
+	r := raizMaquina(t)
+	for _, d := range []string{"etc/sugardaddy", "usr/local/bin", "var/lib/sugardaddy"} {
+		if err := os.MkdirAll(filepath.Join(r, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Sin runsc en la máquina no se instala: no aplica.
+	o := &ordenes{
+		hay: map[string]bool{"systemctl": true, "docker": true, "systemd-run": true},
+		salidas: map[string]string{
+			"docker version": "29.10.0\n", "systemctl is-active sugardaddy-gvisor": "inactive\n",
+			rutaRunsc + " --version": "runsc version release-20261026.0\nspec: 1.1.0\n",
+		},
+	}
+	if err := os.WriteFile(filepath.Join(r, rutaApplianceEnv), []byte("APPLIANCE_VERSION=0.4.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor()); h.Gvisor.Actualizacion != "no-aplica" {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+	if err := os.WriteFile(filepath.Join(r, rutaRunsc), []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor())
+	if h.Gvisor.Version != "20261026.0" || h.Gvisor.Actualizacion != "lanzada" {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+	var lanzada string
+	for _, l := range o.llamadas {
+		if strings.HasPrefix(l, "systemd-run") {
+			lanzada = l
+		}
+	}
+	if !strings.Contains(lanzada, "--unit=sugardaddy-gvisor") || !strings.HasSuffix(lanzada, rutaGuionGvisor+" 20261123.2 "+strings.Repeat("c", 128)) {
+		t.Fatalf("%q", lanzada)
+	}
+	if b, _ := os.ReadFile(filepath.Join(r, rutaGuionGvisor)); string(b) != string(GuionActualizarGvisor) {
+		t.Fatal("the update script must be written to the machine")
+	}
+	// Mientras Docker se actualiza, gVisor espera.
+	o.salidas["docker version"] = "28.5.0\n"
+	o.salidas["systemctl is-active sugardaddy-docker"] = "inactive\n"
+	if h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor()); h.Docker.Actualizacion != "lanzada" || h.Gvisor.Actualizacion != "espera" {
+		t.Fatalf("%+v %+v", h.Docker, h.Gvisor)
+	}
+	o.salidas["docker version"] = "29.10.0\n"
+	// En marcha: no se lanza otra.
+	o.salidas["systemctl is-active sugardaddy-gvisor"] = "activating\n"
+	if h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor()); h.Gvisor.Actualizacion != "en-marcha" {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+	// Un fallo reciente: espera.
+	o.salidas["systemctl is-active sugardaddy-gvisor"] = "failed\n"
+	est, _ := json.Marshal(estadoDocker{Estado: PiezaFallo, Detalle: "sha512", Cuando: time.Now().UTC().Format(time.RFC3339)})
+	if err := os.WriteFile(filepath.Join(r, rutaEstadoGvisor), est, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor()); h.Gvisor.Actualizacion != "espera" {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+	// Al día (también una revisión posterior del mismo día): nada.
+	o.salidas[rutaRunsc+" --version"] = "runsc version release-20261123.2\n"
+	if h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor()); h.Gvisor.Actualizacion != "al-dia" {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+	// La versión firmada no lo fija: no aplica.
+	if h := o.maquina(r).Mirar("/opt/sugardaddy", motorDePrueba()); h.Gvisor.Actualizacion != "no-aplica" {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+}
+
+func TestMaquinaGvisorClienteSoloAvisa(t *testing.T) {
+	r := raizMaquina(t)
+	if err := os.MkdirAll(filepath.Join(r, "usr/local/bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r, rutaRunsc), []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o := &ordenes{hay: map[string]bool{"docker": true, "systemd-run": true}, salidas: map[string]string{
+		"docker version": "29.10.0\n", rutaRunsc + " --version": "runsc version release-20260101.0\n",
+	}}
+	h := o.maquina(r).Mirar("/opt/sugardaddy", motorConGvisor())
+	if h.Gvisor.Actualizacion != "no-aplica" || !strings.Contains(h.Gvisor.Detalle, "20261123.2") {
+		t.Fatalf("%+v", h.Gvisor)
+	}
+	for _, l := range o.llamadas {
+		if strings.HasPrefix(l, "systemd-run") {
+			t.Fatal("a customer-managed machine must never get gVisor updated")
+		}
+	}
+}
+
 func TestMaquinaDockerClienteSoloAvisa(t *testing.T) {
 	r := raizMaquina(t)
 	o := &ordenes{hay: map[string]bool{"docker": true, "systemd-run": true}, salidas: map[string]string{"docker version": "27.0.1\n"}}
@@ -236,7 +336,12 @@ func TestValidarMotor(t *testing.T) {
 		{Docker: "29.9.1", Paquetes: []PaqueteFijado{{"bash", "1", strings.Repeat("a", 64)}}},
 		{Docker: "29.9.1", Paquetes: []PaqueteFijado{{"docker-ce", "1 2", strings.Repeat("a", 64)}}},
 		{Docker: "29.9.1", Paquetes: []PaqueteFijado{{"docker-ce", "1", "abc"}}},
-		{Docker: "29.9.1", Paquetes: []PaqueteFijado{{"docker-ce", "1", strings.Repeat("a", 64)}, {"docker-ce", "1", strings.Repeat("a", 64)}}},
+		{Docker: "29.9.1", Paquetes: []PaqueteFijado{{"docker-ce", "1", strings.Repeat("a", 64)}, {"docker-ce", "1", strings.Repeat("a", 64)}}}, {Docker: "29.9.1", Gvisor: &GvisorFijado{Version: "latest", Sha512: strings.Repeat("c", 128)}},
+		{Docker: "29.9.1", Gvisor: &GvisorFijado{Version: "20261123.2; id", Sha512: strings.Repeat("c", 128)}},
+		{Docker: "29.9.1", Gvisor: &GvisorFijado{Version: "20261123.2", Sha512: strings.Repeat("c", 64)}},
+	}
+	if err := ValidarMotor(motorConGvisor()); err != nil {
+		t.Fatal(err)
 	}
 	for i, m := range malos {
 		if ValidarMotor(m) == nil {

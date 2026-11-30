@@ -68,19 +68,24 @@ sd_proxy_sistema() { # carpeta: apt y el almacén de CA del sistema
 	return 0
 }
 sd_proxy_docker() { # el motor de Docker descarga las imágenes: necesita el proxy y relee la CA al arrancar
-	local f=/etc/systemd/system/docker.service.d/sugardaddy-proxy.conf nuevo=""
+	local f=/etc/systemd/system/docker.service.d/sugardaddy-proxy.conf nuevo="" valores="" p n
+	# El proxy (puede llevar usuario y contraseña) va en un fichero de root 0600 que lee
+	# systemd, no en Environment=: «systemctl show docker» lo enseña a cualquier usuario.
+	local e=/etc/systemd/system/docker.service.d/sugardaddy-proxy.env
 	command -v systemctl >/dev/null && [[ -d /run/systemd/system ]] || {
 		[[ -z "$SD_PROXY" ]] || echo "Sugardaddy: this machine does not run systemd: set the proxy for the Docker engine by hand (docs: outbound proxy)." >&2
 		return 0
 	}
 	if [[ -n "$SD_PROXY" ]]; then
-		nuevo="$(printf '[Service]\nEnvironment="HTTP_PROXY=%s" "HTTPS_PROXY=%s" "NO_PROXY=%s"\n' "${SD_PROXY//%/%%}" "${SD_PROXY//%/%%}" "$SD_NO_PROXY")"
+		p="${SD_PROXY//\\/\\\\}" && p="${p//\"/\\\"}" && n="${SD_NO_PROXY//\\/\\\\}" && n="${n//\"/\\\"}"
+		nuevo="$(printf '[Service]\nEnvironmentFile=%s\n' "$e")"
+		valores="$(printf 'HTTP_PROXY="%s"\nHTTPS_PROXY="%s"\nNO_PROXY="%s"\n' "$p" "$p" "$n")"
 	fi
-	if [[ "$(cat "$f" 2>/dev/null)" != "$nuevo" ]]; then
+	if [[ "$(cat "$f" 2>/dev/null)" != "$nuevo" || "$(cat "$e" 2>/dev/null)" != "$valores" ]]; then
 		if [[ -n "$nuevo" ]]; then
-			mkdir -p "${f%/*}" && (umask 077 && printf '%s\n' "$nuevo" > "$f")
+			mkdir -p "${f%/*}" && (umask 077 && printf '%s\n' "$valores" > "$e" && printf '%s\n' "$nuevo" > "$f")
 		else
-			rm -f "$f"
+			rm -f "$f" "$e"
 		fi
 		SD_PROXY_CAMBIO=1
 	fi
@@ -91,8 +96,8 @@ sd_proxy_docker() { # el motor de Docker descarga las imágenes: necesita el pro
 		# («process … is still running»): se reintenta hasta un par de minutos. Si systemd
 		# ya lo da por parado y su dockerd sigue vivo fuera de la unidad (visto en máquinas
 		# emuladas), nada lo va a parar: se le pide que acabe y, si no, se le corta.
-		local i viejo
-		for i in $(seq 1 24); do
+		local viejo
+		for _ in $(seq 1 24); do
 			systemctl restart docker 2>/dev/null && docker info >/dev/null 2>&1 && break
 			viejo="$(cat /var/run/docker.pid 2>/dev/null || true)"
 			if [[ "$viejo" =~ ^[0-9]+$ ]] && ! systemctl is-active -q docker \

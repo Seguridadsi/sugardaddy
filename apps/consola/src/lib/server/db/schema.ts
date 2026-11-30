@@ -1565,6 +1565,13 @@ export const usuariosLocales = pgTable('usuarios_locales', {
 	debeCambiar: boolean('debe_cambiar').notNull().default(false),
 	intentosFallidos: integer('intentos_fallidos').notNull().default(0),
 	bloqueadoHasta: timestamp('bloqueado_hasta', { withTimezone: true }),
+	/*
+	 * El freno del segundo factor, aparte del de la contraseña (migración 0086,
+	 * auditoría C04): una contraseña buena pone a cero el suyo, no este; este
+	 * solo vuelve a cero con un factor bueno o un restablecimiento.
+	 */
+	intentosSegundoFactor: integer('intentos_segundo_factor').notNull().default(0),
+	segundoFactorBloqueadoHasta: timestamp('segundo_factor_bloqueado_hasta', { withTimezone: true }),
 	creada: creado(),
 	ultimoAcceso: timestamp('ultimo_acceso', { withTimezone: true }),
 	creadaPor: text('creada_por').notNull()

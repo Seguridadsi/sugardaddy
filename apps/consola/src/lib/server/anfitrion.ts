@@ -195,13 +195,15 @@ async function urlPanel(): Promise<string | null> {
 }
 
 /*
- * Los repositorios de paquetes del appliance (Ubuntu y Docker): con la salida
- * restringida, sin ellos no llegarían los parches.
+ * Los repositorios de paquetes del appliance (Ubuntu y Docker) y de dónde baja gVisor
+ * cuando la versión firmada lo sube: con la salida restringida, sin ellos no llegarían
+ * los parches.
  */
 export const DESTINOS_APPLIANCE = [
 	'archive.ubuntu.com:443',
 	'security.ubuntu.com:443',
-	'download.docker.com:443'
+	'download.docker.com:443',
+	'storage.googleapis.com:443'
 ];
 
 /*

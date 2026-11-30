@@ -38,6 +38,11 @@ export const GET = async ({ params, url, locals }) => {
 			409,
 			`The saved steps are not the ones this node signed (their seal does not match), so they cannot be downloaded. Regenerate them on the honeypot's page and review them again, or contact ${await operador()}.`
 		);
+	if (r === 'sin-sello')
+		error(
+			409,
+			"These steps have no seal from this node, so they cannot be downloaded: they may be from an older version or have been changed in the database. Regenerate them on the honeypot's page and review them again."
+		);
 	if (r === 'sello-ilegible')
 		error(
 			409,

@@ -30,6 +30,7 @@ import {
 	funcionaHastaDe,
 	licenciaDeRegistro,
 	VERSION_TEXTOS_REGISTRO,
+	type IndicadorSubida,
 	type Licencia,
 	type LicenciaFirmada
 } from '@sugardaddy/canal';
@@ -102,6 +103,9 @@ async function apuntarPedido(valor: Pedido | null) {
 		.values({ clave: 'registro-pedido', valor })
 		.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor } });
 }
+
+/* Hay un registro guardado (con su token), esté o no vigente la licencia. */
+export const tieneRegistro = async () => Boolean(await guardado());
 
 async function guardado(): Promise<Guardado | null> {
 	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'registro'));
@@ -483,6 +487,42 @@ export async function panelesPorRegistro(
 		return c?.paneles && typeof c.paneles === 'object' ? (c.paneles as never) : null;
 	} catch {
 		return null;
+	}
+}
+
+/*
+ * Un nodo de Community registrado comparte las IP de los agentes de IA de ataque que han
+ * tocado sus trampas (compartir-agentes.ts): manda el token del registro y la lista ya
+ * recortada. null si no está registrado; si el panel frena (429), cuántos segundos esperar.
+ * Nunca lanza.
+ */
+export type RespuestaIndicadores =
+	{ ok: true; aceptados: number } | { ok: false; reintentar: number | null };
+
+export async function indicadoresPorRegistro(
+	indicadores: IndicadorSubida[]
+): Promise<RespuestaIndicadores | null> {
+	if (!(await puedeRegistrarse())) return null;
+	const r = await guardado();
+	if (!r || !urlPanelValida(PANEL)) return null;
+	const d = descifrar(r.token, CONTEXTO);
+	if (!d.ok || typeof d.valores.token !== 'string') return null;
+	try {
+		const res = await fetch(`${PANEL}/api/registro/indicadores`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ token: d.valores.token, indicadores }),
+			signal: AbortSignal.timeout(30_000)
+		});
+		if (res.status === 429) {
+			const s = Number(res.headers.get('retry-after'));
+			return { ok: false, reintentar: Number.isFinite(s) && s > 0 ? s : 3600 };
+		}
+		if (!res.ok) return { ok: false, reintentar: null };
+		const c = (await res.json()) as { aceptados?: unknown };
+		return { ok: true, aceptados: Number.isInteger(c?.aceptados) ? Number(c.aceptados) : 0 };
+	} catch {
+		return { ok: false, reintentar: null };
 	}
 }
 

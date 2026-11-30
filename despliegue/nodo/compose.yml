@@ -43,7 +43,7 @@ services:
     <<: *endurecido
     # De dónde sale la imagen (TERCEROS en .env) cambia; qué imagen es, no: el digest es
     # el mismo en Docker Hub y en el registro propio (herramientas/replicar-terceros.sh).
-    image: ${TERCEROS:-docker.io/library}/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    image: ${TERCEROS:-docker.io/library}/postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     # Sin capacidades salvo las que pide el arranque de la imagen para dejar sus
     # carpetas al usuario postgres y bajar a él (probado: con una menos no arranca,
     # ni con el volumen nuevo ni con el de un nodo de antes).
@@ -135,6 +135,9 @@ services:
       # en un nodo federado se deja vacío. Ver docs/diseno/auth-login.md.
       LOGIN_LOCAL: ${LOGIN_LOCAL:-}
       EDICION: ${EDICION:-}
+      # Las estadísticas de uso anónimas de Community (docs/diseno/estadisticas-uso.md):
+      # ESTADISTICAS_USO=no las apaga y la consola no puede encenderlas. Vacía, se eligen allí.
+      ESTADISTICAS_USO: ${ESTADISTICAS_USO:-}
       # Trampas de partner (docs/diseno/trampas-de-partner.md): solo acepta el catálogo
       # de este partner, y se lo dice a los sensores que instala en otras máquinas.
       PARTNER: ${PARTNER:-}
@@ -185,7 +188,7 @@ services:
 
   https:
     <<: *endurecido
-    image: ${TERCEROS:-docker.io/library}/caddy:2-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    image: ${TERCEROS:-docker.io/library}/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     depends_on: [consola]
     # Escuchar en el 443 necesita esta capacidad, y ninguna más.
     cap_add: [NET_BIND_SERVICE]
@@ -355,6 +358,14 @@ services:
         target: ${DATOS}/sensor
         bind:
           propagation: ${SENSOR_PROPAGACION:-rprivate}
+          create_host_path: true
+      # Los hechos que deja root en el appliance (disco cifrado, AIDE): en una carpeta suya,
+      # fuera de la del sensor, y aquí de solo lectura (C11, auditoría 2026-11-27).
+      - type: bind
+        source: ${DATOS}/anfitrion
+        target: ${DATOS}/sensor/anfitrion
+        read_only: true
+        bind:
           create_host_path: true
       # La deja el actualizador; una carpeta y no el fichero, que se reescribe con un rename.
       - ${NODO_DIR}/firmado:/firmado:ro

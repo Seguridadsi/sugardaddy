@@ -173,7 +173,13 @@ export const TABLAS_EXPORT: readonly TablaExport[] = [
 		seccion: 'users',
 		nombre: 'local-users',
 		orden: 't.id',
-		quitar: ['clave_hash', 'intentos_fallidos', 'bloqueado_hasta']
+		quitar: [
+			'clave_hash',
+			'intentos_fallidos',
+			'bloqueado_hasta',
+			'intentos_segundo_factor',
+			'segundo_factor_bloqueado_hasta'
+		]
 	},
 	{
 		tabla: 'llaves_emergencia',

@@ -4,12 +4,19 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { GRUPOS_AJUSTES, PAGINAS_AJUSTES } from '$lib/ajustes-menu';
 
 	let { actual }: { actual: string } = $props();
 
 	const enlace = (id: string) => `${resolve('/settings')}${id === 'general' ? '' : `?tab=${id}`}`;
-	const grupos = GRUPOS_AJUSTES.filter((g) => g.id !== 'all');
+	/* Lo que es solo de Community (las estadísticas de uso) no sale en Cloud. */
+	const grupos = $derived(
+		GRUPOS_AJUSTES.filter(
+			(g) =>
+				g.id !== 'all' && (!('solo' in g) || (g.solo === 'community') === !!page.data.community)
+		)
+	);
 </script>
 
 <nav class="grupos" aria-label="Settings sections">

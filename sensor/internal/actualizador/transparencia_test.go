@@ -153,9 +153,10 @@ func TestComprobarRegistro(t *testing.T) {
 	if e, _ := sinRed.ComprobarRegistro(ctx, "cloud", v.VersionVieja, ahora); e != RegistroSinPrueba {
 		t.Fatalf("sin red: %s", e)
 	}
-	// Sin cabeza en ninguna marca, aún no hay registro.
+	// Sin cabeza en ninguna marca (nodo nuevo que no llega a la copia pública, o un panel que no
+	// la da): no se ha podido comprobar. Con REGISTRO_EXIGIR=1 eso no se instala (C17).
 	nada := &Vigia{Dir: t.TempDir(), Edicion: "cloud"}
-	if e, _ := nada.ComprobarRegistro(ctx, "cloud", v.Version, ahora); e != RegistroSinRegistro {
-		t.Fatalf("sin registro: %s", e)
+	if e, d := nada.ComprobarRegistro(ctx, "cloud", v.Version, ahora); e != RegistroSinPrueba || d == "" {
+		t.Fatalf("sin marca con cabeza: %s %q", e, d)
 	}
 }

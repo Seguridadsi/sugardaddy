@@ -34,7 +34,8 @@ import { autorizados, honeycosas, traductorDeTrampa } from './catalogo';
 import { costeDe } from './coste';
 import { puertoPublicado, textoMigas, type Miga } from './migas';
 import { ipDeLaMaquina } from './hechos';
-import { hechosDeSensor } from '@sugardaddy/contrato';
+import { cumpleMarca, hechosDeSensor } from '@sugardaddy/contrato';
+import { alertaSembrada, sembradasPorObjetivo } from './sembradas';
 import { comprobarConEvento, trasDescarte, trasEstado, type FilaColocacion } from './colocacion';
 import { db, schema as s } from './db';
 import { clavesCredencial, guardable, preparar } from './credenciales';
@@ -841,6 +842,12 @@ async function guardarEntrega(
 				comprobada: s.trampas.comprobada
 			})
 			.from(s.trampas);
+		/*
+		 * Lo sembrado que avisa por otra trampa (§8.5, paso 13): por cada trampa objetivo, las
+		 * credenciales que apuntan a ella con su marca. En cualquier estado: hasta que se
+		 * confirma la retirada, lo sembrado sigue ahí.
+		 */
+		const sembradas = await sembradasPorObjetivo(tx);
 		const deQuien = new Map(trampas.map((x) => [x.id, x.sensor]));
 		const viaDeTrampa = new Map(trampas.map((x) => [x.id, x.via]));
 		const catalogoCoste = new Map(honeycosas().map((h) => [h.id, h]));
@@ -990,6 +997,15 @@ async function guardarEntrega(
 								alerta: alertaMarca(marca, normalizarIp(evento.origen.ip)),
 								severidad: 'critica'
 							};
+						/*
+						 * Una credencial sembrada que alguien usa contra su trampa objetivo (§8.5):
+						 * crítico, con dónde estaba. Una prueba no alerta (la anota anotarPrueba).
+						 */
+						const activadas = (sembradas.get(evento.trampa.id) ?? []).filter((x) =>
+							cumpleMarca(evento, x.marca)
+						);
+						if (activadas.length && !prueba && !marca)
+							c = { ...c, alerta: alertaSembrada(activadas[0]), severidad: 'critica' };
 						/* En su propio punto de guardado: si falla (p. ej. un id repetido), solo cae esta línea. */
 						let recibido: Date | null = null;
 						/* Con sus credenciales cifradas y enmascaradas en la línea; el hash es el de como llegó. */
@@ -1062,6 +1078,34 @@ async function guardarEntrega(
 								colocacion.set(evento.trampa.id, { ...f, ...cambio });
 							} catch (err) {
 								console.error('could not mark the decoy as verified', evento.trampa.id, err);
+							}
+						}
+						/*
+						 * Cada credencial que activa queda apuntada (activaciones) y comprobada con
+						 * su primer uso real. En su propio punto de guardado: si falla, el evento ya
+						 * está. Lo de una prueba lo comprueba anotarPrueba.
+						 */
+						if (recibido && activadas.length && !prueba) {
+							const cuando = recibido;
+							try {
+								await lt.transaction(async (sp) => {
+									await sp
+										.insert(s.activaciones)
+										.values(
+											activadas.map((x) => ({ evento: evento.id, trampa: x.id, recibido: cuando }))
+										)
+										.onConflictDoNothing();
+									for (const x of activadas) {
+										const fx = colocacion.get(x.id);
+										if (fx && !fx.comprobada)
+											colocacion.set(x.id, {
+												...fx,
+												...(await comprobarConEvento(sp, x.id, fx, cuando))
+											});
+									}
+								});
+							} catch (err) {
+								console.error('could not record the seeded credential use', evento.id, err);
 							}
 						}
 						/*

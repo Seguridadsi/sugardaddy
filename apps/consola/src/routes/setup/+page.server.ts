@@ -12,13 +12,16 @@ import {
 	omitirPaso,
 	terminarConfiguracion
 } from '$lib/server/configuracion-inicial';
+import { estadoEstadisticas } from '$lib/server/estadisticas-uso';
 import { guardarIdentidad, identidad } from '$lib/server/identidad';
 
 export const load = async ({ locals, url }) => {
 	const u = exigir(locals, 'ajustes');
 	return {
 		...(await abrirConfiguracion(u)),
-		dominioSugerido: sugerirDominio(url.hostname)
+		dominioSugerido: sugerirDominio(url.hostname),
+		/* El aviso de las estadísticas de uso anónimas (solo Community): encendidas o no. */
+		estadisticasActivas: (await estadoEstadisticas())?.activo ?? null
 	};
 };
 

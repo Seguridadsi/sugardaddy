@@ -24,9 +24,11 @@ import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
 import { mandarCodigoPorCanal, urlPanelValida } from '../canal';
 import { Freno, claveIp } from './freno';
+import { hashClave } from '@sugardaddy/entra/clave';
 import {
 	cambiarClave,
 	correoValido,
+	identidadDe,
 	loginLocalHabilitado,
 	MIN_CLAVE,
 	revocarTokensApiDe
@@ -169,7 +171,14 @@ export async function pedirCodigo(usuario: string, ip?: string | null): Promise<
 	void enviarYApuntar(nombre, u.correo, codigo).catch(() => {});
 }
 
-export type Canje = { ok: true; id: string; identidad: Identidad } | { ok: false; error: string };
+/*
+ * `pendiente`: la cuenta tiene segundo factor y la contraseña nueva aún NO se ha
+ * escrito; va en el paso de entrada y se aplica al superar el factor (C41).
+ */
+export type ClavePendiente = { claveHash: string; usuario: string; origen: string | null };
+export type Canje =
+	| { ok: true; id: string; identidad: Identidad; pendiente?: ClavePendiente }
+	| { ok: false; error: string };
 
 const NO_VALE = 'The code is not valid or has expired. Request another.';
 const SIN_FACTOR =
@@ -244,12 +253,30 @@ export async function canjearCodigo(
 	 * alta un factor nuevo, el de quien tenga el buzón (auditoría 2026-11-26, ZC-4).
 	 * Esa cuenta la restablece un administrador. El código ya está gastado.
 	 */
-	if ((await queToca(u.id)) === 'alta') {
+	const toca = await queToca(u.id);
+	if (toca === 'alta') {
 		await auditar('anonymous', 'recovery code refused', {
 			usuario: nombre,
 			motivo: 'the account has no second factor yet'
 		});
 		return { ok: false, error: SIN_FACTOR };
+	}
+
+	/*
+	 * Con segundo factor, nada se escribe todavía: ni la contraseña, ni cerrar sus
+	 * sesiones, ni revocar sus tokens. Quien tiene el buzón pero no el móvil no
+	 * deja al dueño fuera (auditoría C41). Se aplica en segundo-factor.ts al
+	 * superar el factor (aplicarRecuperacion), con su auditoría.
+	 */
+	if (toca === 'verificar') {
+		const [fila] = await db.select().from(s.usuariosLocales).where(eq(s.usuariosLocales.id, u.id));
+		if (!fila) return { ok: false, error: NO_VALE };
+		return {
+			ok: true,
+			id: u.id,
+			identidad: identidadDe(fila),
+			pendiente: { claveHash: hashClave(nueva), usuario: nombre, origen: buena.origen }
+		};
 	}
 
 	/* cambiarClave ya cierra todas sus sesiones. */

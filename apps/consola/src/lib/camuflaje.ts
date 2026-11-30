@@ -24,6 +24,7 @@
  * Solo se usa en el servidor. Sin base ni red: lo usan la consola y sus pruebas.
  */
 import { domainToASCII, domainToUnicode } from 'node:url';
+import { regexLineal } from '@sugardaddy/contrato';
 
 /* Las etiquetas que no dicen de quién es el dominio: de corp.acme.es interesa acme. */
 const GENERICAS = new Set([
@@ -191,7 +192,13 @@ type Esquema = { properties: Record<string, unknown> };
 /* Si el valor cabe en lo que admite el parámetro. */
 function admite(p: Parametro, v: string): boolean {
 	if (p.maxLength !== undefined && v.length > p.maxLength) return false;
-	return !p.pattern || new RegExp(p.pattern).test(v);
+	/* Sin retroceso, como la validación (C13): el pattern puede ser de un partner. */
+	if (!p.pattern) return true;
+	try {
+		return regexLineal(p.pattern).test(v);
+	} catch {
+		return false;
+	}
 }
 
 /*

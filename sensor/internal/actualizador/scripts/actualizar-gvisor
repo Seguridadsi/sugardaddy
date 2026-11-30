@@ -1,0 +1,109 @@
+#!/bin/bash
+#
+# Sube gVisor (runsc, el runtime de las trampas) a la versión que fija la versión
+# firmada del nodo (docs/diseno/cortafuegos-anfitrion.md). Solo en el appliance: lo
+# lanza el auxiliar «anfitrion» del actualizador con systemd-run, fuera de Docker,
+# porque al acabar reinicia Docker para que las trampas arranquen con el nuevo.
+#
+#   actualizar-gvisor <versión> <sha512 del paquete>
+#
+# Baja el paquete de esa versión de donde lo publica gVisor, comprueba su sha512 con
+# el de la versión firmada, lo desempaqueta junto al que hay, arranca un sandbox de
+# prueba con él y solo entonces lo cambia. Si Docker no vuelve con el nuevo, deja el
+# de antes. Lo que pasa queda en /var/log/sugardaddy/gvisor.log y el resultado en
+# /var/lib/sugardaddy/gvisor-actualizacion.json, que lee el auxiliar en su próxima
+# vuelta.
+set -euo pipefail
+umask 077
+ESTADO=/var/lib/sugardaddy/gvisor-actualizacion.json
+CACHE=/var/cache/sugardaddy/gvisor
+DESTINO=/usr/local/bin
+NUEVO="$DESTINO/gvisor-nuevo"
+ANTERIOR="$DESTINO/gvisor-anterior"
+mkdir -p /var/lib/sugardaddy /var/log/sugardaddy "$CACHE"
+exec >> /var/log/sugardaddy/gvisor.log 2>&1
+echo "== $(date '+%F %T') actualizar-gvisor ${1:-} ${2:0:16}…"
+
+estado() {
+	printf '{"estado":"%s","detalle":"%s","cuando":"%s"}\n' "$1" "${2//\"/}" "$(date -u +%FT%TZ)" > "$ESTADO.tmp"
+	mv -f "$ESTADO.tmp" "$ESTADO"
+}
+fallo() {
+	echo "ERROR: $1"
+	rm -rf "$NUEVO" "$CACHE"/*
+	estado fallo "$1"
+	exit 1
+}
+tiene_runsc() { # Docker conoce el runtime runsc
+	local r
+	r="$(docker info --format '{{json .Runtimes}}' 2> /dev/null || true)"
+	[[ $r == *'"runsc"'* ]]
+}
+
+(($# == 2)) || fallo "expected a version and a sha512"
+version="$1" suma="$2"
+[[ $version =~ ^[0-9]{8}(\.[0-9]{1,3})?$ ]] || fallo "malformed gVisor version"
+[[ $suma =~ ^[0-9a-f]{128}$ ]] || fallo "malformed sha512"
+[[ -x $DESTINO/runsc ]] || fallo "gVisor is not installed on this machine"
+
+# El proxy de la empresa y su CA, si el appliance los tiene (pantalla, opción 8).
+if [[ -r /etc/sugardaddy/proxy.env ]]; then
+	proxy="$(sed -n 's/^SUGARDADDY_PROXY=//p' /etc/sugardaddy/proxy.env)"
+	proxy="${proxy%%$'\n'*}"
+	if [[ -n $proxy ]]; then export https_proxy="$proxy" HTTPS_PROXY="$proxy"; fi
+fi
+if [[ -s /etc/sugardaddy/proxy-ca.crt ]]; then
+	cat /etc/ssl/certs/ca-certificates.crt /etc/sugardaddy/proxy-ca.crt > "$CACHE/ca.pem"
+	export CURL_CA_BUNDLE="$CACHE/ca.pem"
+fi
+
+rm -rf "$NUEVO" "$CACHE"/gvisor.tar.zstd "$CACHE"/paquete
+paquete="$CACHE/gvisor.tar.zstd"
+curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --max-time 900 -o "$paquete" \
+	"https://storage.googleapis.com/gvisor/releases/release/$version/x86_64/gvisor.tar.zstd" \
+	|| fallo "cannot download gVisor $version"
+echo "$suma  $paquete" | sha512sum -c - || fallo "gVisor $version does not match the sha512 of the signed version"
+
+mkdir -p "$CACHE/paquete"
+tar --zstd -xf "$paquete" -C "$CACHE/paquete" --no-same-owner || fallo "cannot unpack gVisor $version"
+runsc="$(find "$CACHE/paquete" -type f -name runsc -print -quit)"
+[[ -n $runsc && -f "$(dirname "$runsc")/gvisor-bin/gvisor_sentry" ]] \
+	|| fallo "the gVisor $version package does not carry runsc and gvisor-bin/gvisor_sentry"
+
+# Junto al que hay (mismo disco, y un sitio desde el que se puede ejecutar): runsc busca
+# gvisor-bin a su lado, así que el nuevo se prueba entero antes de cambiar nada.
+mkdir -p "$NUEVO"
+cp "$runsc" "$NUEVO/runsc"
+cp -R "$(dirname "$runsc")/gvisor-bin" "$NUEVO/gvisor-bin"
+chown -R 0:0 "$NUEVO"
+chmod 0755 "$NUEVO" "$NUEVO/runsc" "$NUEVO/gvisor-bin" "$NUEVO"/gvisor-bin/*
+dice="$("$NUEVO/runsc" --version 2>&1 || true)"
+[[ $dice == *"release-$version"* ]] || fallo "the package is not gVisor $version (it says: ${dice%%$'\n'*})"
+"$NUEVO/runsc" --network=none do /bin/true \
+	|| fallo "gVisor $version does not start a sandbox on this machine"
+
+estado instalando "installing gVisor $version"
+rm -rf "$ANTERIOR"
+mkdir -p "$ANTERIOR"
+cp -p "$DESTINO/runsc" "$ANTERIOR/runsc"
+if [[ -d $DESTINO/gvisor-bin ]]; then mv "$DESTINO/gvisor-bin" "$ANTERIOR/gvisor-bin"; fi
+mv "$NUEVO/gvisor-bin" "$DESTINO/gvisor-bin"
+mv -f "$NUEVO/runsc" "$DESTINO/runsc"
+rmdir "$NUEVO"
+
+# Docker ya conocía runsc por su ruta: se reinicia para que las trampas, que vuelven
+# solas, arranquen con el nuevo. Si no vuelve, o ya no lo conoce, el de antes.
+if ! tiene_runsc; then "$DESTINO/runsc" install > /dev/null 2>&1 || true; fi
+if ! systemctl restart docker.service || ! tiene_runsc; then
+	echo "ERROR: Docker does not come back with gVisor $version: restoring the previous one"
+	rm -rf "$DESTINO/gvisor-bin"
+	if [[ -d $ANTERIOR/gvisor-bin ]]; then mv "$ANTERIOR/gvisor-bin" "$DESTINO/gvisor-bin"; fi
+	mv -f "$ANTERIOR/runsc" "$DESTINO/runsc"
+	systemctl restart docker.service || true
+	rm -rf "$ANTERIOR" "$CACHE"/*
+	estado fallo "Docker does not come back with gVisor $version; the previous one is back"
+	exit 1
+fi
+rm -rf "$ANTERIOR" "$CACHE"/*
+estado actualizada "gVisor $version"
+echo "== $(date '+%F %T') gVisor $version"

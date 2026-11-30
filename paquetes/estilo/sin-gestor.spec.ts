@@ -35,9 +35,14 @@ const CON_GESTOR: Record<string, string[]> = {
 		'actual',
 		'nueva',
 		'repetir',
-		/* Segundo factor (B-10): la contraseña de quien lo pone o lo quita y el código de su app. */
+		/*
+		 * Segundo factor (B-10): la contraseña de quien lo pone o lo quita y el código de su
+		 * app; dar de alta la app o una passkey también la pide (C37).
+		 */
 		'clave',
+		'-',
 		'codigo',
+		'clave',
 		'clave'
 	],
 	/* El código del segundo factor al entrar (el de la app o uno de recuperación): one-time-code. */

@@ -86,9 +86,19 @@ type cola struct {
 	// porDisco: si algo no cabe, es por el poco disco libre y no por la
 	// consola (ver abrirCola).
 	porDisco bool
+	// parte: lo que cada trampa puede ocupar en esta vuelta del sitio que quedaba al
+	// abrirla, en cuanto la cola pasa de la mitad (C65): una que escribe mucho no deja sin
+	// sitio a las demás del sensor.
+	parte int64
+	usado map[string]int64
 }
 
-func (s *sensor) abrirCola() *cola {
+// parteMinima: lo que se deja a cada trampa en una vuelta aunque sean muchas.
+const parteMinima = 16 << 10
+
+// abrirCola: la cola de esta vuelta, con el sitio que queda repartido entre las trampas
+// del plan (trampas: cuántas son).
+func (s *sensor) abrirCola(trampas int) *cola {
 	var tam int64
 	if fi, err := os.Stat(s.salida); err == nil {
 		tam = fi.Size()
@@ -100,17 +110,26 @@ func (s *sensor) abrirCola() *cola {
 	// por entregarle o la última entrega salió bien. Con más disco, habría
 	// cabido.
 	porDisco := conocido && tope < colaMax && (s.estado.Entregado >= tam || s.consolaRecoge)
-	return &cola{inicio: tam, tam: tam, tope: tope, descartes: s.descartes.copia(), porDisco: porDisco}
+	parte := max(tope-tam, 0) / int64(max(trampas, 1))
+	return &cola{inicio: tam, tam: tam, tope: tope, descartes: s.descartes.copia(), porDisco: porDisco,
+		parte: max(parte, parteMinima), usado: map[string]int64{}}
 }
 
-// cabe dice si una línea de n bytes entra en la cola, y si entra la cuenta.
-// Mientras haya descartes sin resumir no entra nada: primero va su resumen
-// (si no, lo nuevo, que es pequeño, le quitaría el sitio una y otra vez).
-func (c *cola) cabe(n int) bool {
-	if len(c.descartes) > 0 || c.tam+int64(n)+1 > c.tope {
+// cabe dice si una línea de n bytes de la trampa id entra en la cola, y si entra la
+// cuenta. Mientras esa trampa tenga descartes sin resumir no entra nada suyo: primero va
+// su resumen (si no, lo nuevo, que es pequeño, le quitaría el sitio una y otra vez). Lo
+// de las demás trampas sí, dentro de su parte de la vuelta (C65, auditoría 2026-11-27).
+func (c *cola) cabe(id string, n int) bool {
+	if c.descartes[id] != nil || c.tam+int64(n)+1 > c.tope {
+		return false
+	}
+	// El reparto solo cuenta con la cola por encima de la mitad: con sitio de sobra, una
+	// trampa con mucho que decir no pierde nada.
+	if c.tam+int64(n)+1 > c.tope/2 && c.usado[id]+int64(n)+1 > c.parte {
 		return false
 	}
 	c.tam += int64(n) + 1
+	c.usado[id] += int64(n) + 1
 	return true
 }
 

@@ -14,7 +14,7 @@
  * El formato del hash lo comparte el sembrado del primer administrador
  * (scripts/preparar-base.mjs): si cambia aquí, cámbialo también allí.
  */
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { comprobarClave, comprobarClaveAsync, hashClave } from '@sugardaddy/entra/clave';
 import { env } from '$env/dynamic/private';
 import { and, eq, isNull, lte, ne, or, sql } from 'drizzle-orm';
@@ -23,6 +23,7 @@ import { auditar } from '../consultas';
 import { ROLES, type Rol } from './permisos';
 import { configuradoEnEntorno, type Identidad } from './entra';
 import { apuntarLocal, olvidarLocal, rolesLocal } from '../revision-accesos';
+import { revocarTokensApiDeOid } from './revocar-tokens';
 
 /* Longitud mínima de contraseña. Mejor una frase larga que reglas de símbolos. */
 export const MIN_CLAVE = 12;
@@ -82,7 +83,7 @@ export type ResultadoEntrada =
 	| { ok: true; identidad: Identidad; id: string; debeCambiar: boolean; pideCorreo: boolean }
 	| { ok: false; motivo: 'credenciales' | 'bloqueado'; hasta?: Date };
 
-function identidadDe(u: {
+export function identidadDe(u: {
 	id: string;
 	correo: string;
 	nombre: string;
@@ -100,9 +101,22 @@ function identidadDe(u: {
  * bloqueo se pone ya; si la contraseña resulta buena, verificar lo quita.
  * false si estaba bloqueado: entonces ni se mira la contraseña.
  */
-async function gastarIntento(id: string, ahora: number): Promise<boolean> {
+async function gastarIntento(
+	id: string,
+	ahora: number,
+	cual: 'clave' | 'factor' = 'clave'
+): Promise<boolean> {
 	const u = s.usuariosLocales;
 	const momento = new Date(ahora);
+	/*
+	 * Dos frenos, cada uno con su contador: el de la contraseña y el del segundo
+	 * factor. Si compartieran contador, cada contraseña buena (que pone a cero el
+	 * suyo) daría al que la sabe otra tanda de códigos: sin límite (auditoría C04).
+	 */
+	const [n, hasta] =
+		cual === 'clave'
+			? [u.intentosFallidos, u.bloqueadoHasta]
+			: [u.intentosSegundoFactor, u.segundoFactorBloqueadoHasta];
 	/*
 	 * El bloqueo va en la MISMA sentencia que el intento: si se pusiera después,
 	 * entre una y otra cabrían más intentos en paralelo. Su duración es la de
@@ -110,16 +124,19 @@ async function gastarIntento(id: string, ahora: number): Promise<boolean> {
 	 * El exponente va topado: con miles de fallos power() desborda el double y
 	 * Postgres da error en vez de topar, y la cuenta no volvería a entrar nunca.
 	 */
+	const contador = sql`${n} + 1`;
+	const bloqueo = sql`case when ${n} + 1 >= ${UMBRAL}
+				then ${momento.toISOString()}::timestamptz + make_interval(secs => least(${BLOQUEO_MAX_MS / 1000}, 30 * power(2, least(${n} + 1 - ${UMBRAL}, 10))))
+				else ${hasta} end`;
 	const [fila] = await db
 		.update(u)
-		.set({
-			intentosFallidos: sql`${u.intentosFallidos} + 1`,
-			bloqueadoHasta: sql`case when ${u.intentosFallidos} + 1 >= ${UMBRAL}
-				then ${momento.toISOString()}::timestamptz + make_interval(secs => least(${BLOQUEO_MAX_MS / 1000}, 30 * power(2, least(${u.intentosFallidos} + 1 - ${UMBRAL}, 10))))
-				else ${u.bloqueadoHasta} end`
-		})
-		.where(and(eq(u.id, id), or(isNull(u.bloqueadoHasta), lte(u.bloqueadoHasta, momento))))
-		.returning({ fallos: u.intentosFallidos });
+		.set(
+			cual === 'clave'
+				? { intentosFallidos: contador, bloqueadoHasta: bloqueo }
+				: { intentosSegundoFactor: contador, segundoFactorBloqueadoHasta: bloqueo }
+		)
+		.where(and(eq(u.id, id), or(isNull(hasta), lte(hasta, momento))))
+		.returning({ id: u.id });
 	return !!fila;
 }
 
@@ -170,13 +187,48 @@ export const COOKIE_CAMBIO = 'sd_cambio';
 
 const VIDA_RETO = 10 * 60_000;
 /* `factor`: el segundo factor con el que ya pasó (segundo-factor.ts), para apuntarlo en la sesión. */
-const retosCambio = new Map<string, { id: string; factor: string | null; caduca: number }>();
+const retosCambio = new Map<
+	string,
+	{ id: string; factor: string | null; caduca: number; version?: string | null }
+>();
 
-export function abrirRetoCambio(idUsuario: string, factor: string | null = null): string {
+/*
+ * La versión de la contraseña de un usuario: cambia con cada cambio,
+ * restablecimiento o recuperación (también el de scripts/clave.mjs, que corre en
+ * otro proceso). Los pasos de la entrada y los retos de cambio la guardan al
+ * abrirse y, si al usarlos ya no cuadra, no valen: quien empezó a entrar con la
+ * contraseña de antes no sigue tras restablecerla (auditoría C06). null si el
+ * usuario ya no existe.
+ */
+export async function versionClave(id: string): Promise<string | null> {
+	const [u] = await db
+		.select({ h: s.usuariosLocales.claveHash })
+		.from(s.usuariosLocales)
+		.where(eq(s.usuariosLocales.id, id));
+	return u ? createHash('sha256').update(u.h).digest('base64url') : null;
+}
+
+export function abrirRetoCambio(
+	idUsuario: string,
+	factor: string | null = null,
+	version?: string | null
+): string {
 	for (const [k, v] of retosCambio) if (v.caduca < Date.now()) retosCambio.delete(k);
 	const reto = randomBytes(24).toString('base64url');
-	retosCambio.set(reto, { id: idUsuario, factor, caduca: Date.now() + VIDA_RETO });
+	retosCambio.set(reto, { id: idUsuario, factor, caduca: Date.now() + VIDA_RETO, version });
 	return reto;
+}
+
+/* Como retoCambio, pero además la contraseña tiene que ser la misma que al abrirlo. */
+export async function retoCambioVigente(reto: string | undefined): Promise<string | null> {
+	const id = retoCambio(reto);
+	if (!id) return null;
+	const v = retosCambio.get(reto!);
+	if (!v?.version || v.version !== (await versionClave(id))) {
+		retosCambio.delete(reto!);
+		return null;
+	}
+	return id;
 }
 
 /* El segundo factor que ya pasó quien tiene este reto de cambio (null si ninguno). */
@@ -248,12 +300,18 @@ async function claveConFreno(
  * passkey que se prueba gasta un intento del usuario y, bloqueado, ni se mira.
  * Así seis cifras no se adivinan probando, tampoco reiniciando la entrada.
  */
-export const intentoSegundoFactor = (id: string) => gastarIntento(id, Date.now());
+export const intentoSegundoFactor = (id: string) => gastarIntento(id, Date.now(), 'factor');
 
+/* Tras un segundo factor bueno: los dos frenos a cero. */
 export async function sinFallos(id: string) {
 	await db
 		.update(s.usuariosLocales)
-		.set({ intentosFallidos: 0, bloqueadoHasta: null })
+		.set({
+			intentosFallidos: 0,
+			bloqueadoHasta: null,
+			intentosSegundoFactor: 0,
+			segundoFactorBloqueadoHasta: null
+		})
 		.where(eq(s.usuariosLocales.id, id));
 }
 
@@ -303,10 +361,22 @@ export async function cambiarClave(
 ): Promise<{ ok: true; identidad: Identidad } | { ok: false; error: string }> {
 	if (nueva.length < MIN_CLAVE)
 		return { ok: false, error: `The password needs at least ${MIN_CLAVE} characters.` };
+	return cambiarClaveHash(id, hashClave(nueva));
+}
+
+/*
+ * Lo mismo con el hash ya hecho: la recuperación por correo de una cuenta con
+ * segundo factor guarda el hash de la nueva en el paso de entrada y solo lo
+ * escribe al superar el factor (segundo-factor.ts, auditoría C41).
+ */
+export async function cambiarClaveHash(
+	id: string,
+	claveHash: string
+): Promise<{ ok: true; identidad: Identidad } | { ok: false; error: string }> {
 	const [u] = await db
 		.update(s.usuariosLocales)
 		.set({
-			claveHash: hashClave(nueva),
+			claveHash,
 			debeCambiar: false,
 			intentosFallidos: 0,
 			bloqueadoHasta: null
@@ -382,7 +452,11 @@ export const listar = () =>
 			correo: s.usuariosLocales.correo,
 			roles: s.usuariosLocales.roles,
 			debeCambiar: s.usuariosLocales.debeCambiar,
-			bloqueadoHasta: s.usuariosLocales.bloqueadoHasta,
+			/* Bloqueado por cualquiera de los dos frenos (greatest no cuenta los nulos). */
+			bloqueadoHasta:
+				sql<Date | null>`greatest(${s.usuariosLocales.bloqueadoHasta}, ${s.usuariosLocales.segundoFactorBloqueadoHasta})`.mapWith(
+					s.usuariosLocales.bloqueadoHasta
+				),
 			creada: s.usuariosLocales.creada,
 			ultimoAcceso: s.usuariosLocales.ultimoAcceso
 		})
@@ -449,37 +523,9 @@ export async function crear(
  * pueden dejar el nodo con cero administradores entre las dos.
  */
 
-/*
- * Revoca DE VERDAD los tokens de API activos de un usuario local (no solo que
- * dejen de valer mientras siga así): si mañana vuelve a ser administrador o
- * recupera su contraseña, sus tokens de antes no resucitan. La tabla viaja con
- * el esquema compartido; en Community no tiene filas y esto no hace nada.
- *
- * Y las cuentas de servicio de las que es PROPIETARIO (lib/server/api/tokens.ts):
- * las que creó, salvo que otro administrador las haya rotado desde entonces
- * (rotar es hacerse cargo: pasan a depender de ese). Así una cuenta de servicio
- * no sirve para que quien ya no debe entrar se quede dentro por la API.
- */
-export async function revocarTokensApiDe(quien: string, id: string, motivo: string) {
-	const oid = `local:${id}`;
-	const revocados = await db
-		.update(s.tokensApi)
-		.set({ revocado: new Date(), revocadoPor: quien, anteriorHash: null, anteriorHasta: null })
-		.where(
-			and(
-				isNull(s.tokensApi.revocado),
-				sql`(case when ${s.tokensApi.tipo} = 'servicio' then coalesce(${s.tokensApi.propietarioOid}, ${s.tokensApi.creadorOid}) else ${s.tokensApi.creadorOid} end) = ${oid}`
-			)
-		)
-		.returning({ id: s.tokensApi.id, nombre: s.tokensApi.nombre, tipo: s.tokensApi.tipo });
-	for (const t of revocados)
-		await auditar(
-			quien,
-			t.tipo === 'servicio' ? 'API service account revoked' : 'API token revoked',
-			{ id: t.id, nombre: t.nombre, motivo }
-		);
-	return revocados.length;
-}
+/* Revocar los tokens de un usuario local: la consulta vive en revocar-tokens.ts, por oid. */
+export const revocarTokensApiDe = (quien: string, id: string, motivo: string) =>
+	revocarTokensApiDeOid(quien, `local:${id}`, motivo);
 
 export async function fijarRoles(
 	quien: string,
@@ -528,7 +574,9 @@ export async function restablecer(
 			claveHash: hashClave(clave),
 			debeCambiar: true,
 			intentosFallidos: 0,
-			bloqueadoHasta: null
+			bloqueadoHasta: null,
+			intentosSegundoFactor: 0,
+			segundoFactorBloqueadoHasta: null
 		})
 		.where(eq(s.usuariosLocales.id, id))
 		.returning({ usuario: s.usuariosLocales.usuario });

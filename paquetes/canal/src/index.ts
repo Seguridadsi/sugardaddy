@@ -1071,6 +1071,8 @@ export type LatidoAnfitrion = {
 export type MotorFijado = {
 	docker: string;
 	paquetes?: { nombre: string; version: string; sha256: string }[];
+	/* gVisor del appliance: la versión de su paquete (x86_64) y su sha512. */
+	gvisor?: { version: string; sha512: string };
 };
 
 export type EstadoMarcaNodo = {

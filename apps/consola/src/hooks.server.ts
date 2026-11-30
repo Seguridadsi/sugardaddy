@@ -8,11 +8,13 @@ import { leer, traeSesion } from '$lib/server/auth/sesion';
 import { altaAutomatica, latir } from '$lib/server/canal';
 import { partnerAlDia } from '$lib/server/catalogo-partner';
 import { listasPorRegistro, renovar } from '$lib/server/registro';
+import { CADA_COMPARTIR_MS, compartirAgentesIa } from '$lib/server/compartir-agentes';
 import { cargarGuardadas, porRegistro } from '$lib/server/agentes-ataque/sincronizar';
 import { confianza } from '$lib/server/claves';
 import { purgar } from '$lib/server/conservacion';
 import { sellar } from '$lib/server/auditoria-cadena';
 import { rellenarSiHaceFalta } from '$lib/server/credenciales';
+import { reclasificarRepetidosRotos } from '$lib/server/repetidos-rotos';
 import { comprobarVersiones } from '$lib/server/actualizaciones';
 import { enviarWebhookPendientes } from '$lib/server/webhook';
 import {
@@ -23,8 +25,7 @@ import {
 } from '$lib/server/acceso';
 import { normalizarIp } from '$lib/server/pruebas';
 import { ponerCabeceras } from '$lib/server/cabeceras';
-import { csrfRechaza } from '$lib/server/csrf';
-import { extremo, vieneDeCaddy } from '$lib/server/proxy-caddy';
+import { apuntarConexion, extremo, vieneDeCaddy } from '$lib/server/proxy-caddy';
 import { vigilarSoporte } from '$lib/server/soporte';
 import { vigilarMantenimiento } from '$lib/server/mantenimiento';
 import { vigilarColocaciones } from '$lib/server/colocaciones-vigia';
@@ -33,6 +34,7 @@ import { desactivarInactivas } from '$lib/server/revision-accesos';
 import { separacionCredenciales } from '$lib/server/banca';
 import { separarCredenciales } from '$lib/permisos';
 import { tarea } from '$lib/server/tareas';
+import { CADA_MIRAR_MS, PRIMERA_MS, enviarEstadisticas } from '$lib/server/estadisticas-uso';
 
 /*
  * El latido hacia el panel central sale del servidor de la consola, no del
@@ -63,6 +65,10 @@ export const init: ServerInit = () => {
 	void intentar(0);
 	/* Los eventos de antes de esta versión no tenían la contraseña aparte. */
 	void rellenarSiHaceFalta().catch((e) => console.error('[credenciales]', e));
+	/* Repetidos viejos que dejaban al sensor «degraded» sin serlo (repetidos-rotos.ts). */
+	void reclasificarRepetidosRotos()
+		.then((n) => n && console.log(`[cuarentena] ${n} repetidos viejos pasan a duplicado`))
+		.catch((e) => console.error('[cuarentena]', e));
 	/*
 	 * Cada hora, los eventos y la auditoría que pasan de su plazo de conservación y,
 	 * después, el sello de la cabeza de la auditoría (auditoria-cadena.ts).
@@ -96,6 +102,16 @@ export const init: ServerInit = () => {
 	a.__actualizaciones = setInterval(comprobar, 6 * 60 * 60_000);
 	a.__actualizaciones.unref?.();
 	setTimeout(comprobar, 20_000);
+	/*
+	 * Community registrado: cada hora, las IP de los agentes de IA de ataque que han tocado
+	 * sus trampas, al panel (compartir-agentes.ts). Solo si el ajuste está encendido.
+	 */
+	const compartir = tarea('compartir', CADA_COMPARTIR_MS, compartirAgentesIa);
+	const ca = globalThis as { __compartir?: ReturnType<typeof setInterval> };
+	if (ca.__compartir) clearInterval(ca.__compartir);
+	ca.__compartir = setInterval(compartir, CADA_COMPARTIR_MS);
+	ca.__compartir.unref?.();
+	setTimeout(compartir, 10 * 60_000).unref?.();
 	/* Webhook de eventos: cada medio minuto, dispara los nuevos a la URL del
 	 * cliente si está activo (best-effort; la fiabilidad la pone él). */
 	const enviarWebhook = tarea('webhook', 30_000, enviarWebhookPendientes);
@@ -131,6 +147,16 @@ export const init: ServerInit = () => {
 	ra.__revisionAccesos = setInterval(inactivas, 60 * 60_000);
 	ra.__revisionAccesos.unref?.();
 	setTimeout(inactivas, 2 * 60_000).unref?.();
+	/*
+	 * Estadísticas de uso anónimas de Community (estadisticas-uso.ts): cada 6 horas se mira si
+	 * toca el aviso del día. Best-effort y fuera de las tareas de salud: nunca lanza ni avisa.
+	 */
+	const estadisticas = () => void enviarEstadisticas();
+	const eu = globalThis as { __estadisticas?: ReturnType<typeof setInterval> };
+	if (eu.__estadisticas) clearInterval(eu.__estadisticas);
+	eu.__estadisticas = setInterval(estadisticas, CADA_MIRAR_MS);
+	eu.__estadisticas.unref?.();
+	setTimeout(estadisticas, PRIMERA_MS).unref?.();
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -144,6 +170,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	 * estáticos los sirve adapter-node antes de llegar aquí: ese límite queda
 	 * dicho en docs/diseno/acceso-consola.md.
 	 */
+	/*
+	 * Las cabeceras del certificado de un sensor remoto (X-Sugardaddy-Mtls y su huella)
+	 * solo las pone Caddy: se apunta por dónde llegó la petición para que ca-sensores.ts
+	 * no se las crea de una conexión directa (V06). Solo en el nodo (ADDRESS_HEADER).
+	 */
+	if (env.ADDRESS_HEADER && event.url.pathname.startsWith('/api/sensor/')) {
+		const par = extremo(event.platform);
+		if (par) apuntarConexion(event.request, await vieneDeCaddy(par));
+	}
 	if (event.request.headers.has('x-forwarded-for')) {
 		/*
 		 * La cabecera solo vale si la pone Caddy (proxy-caddy.ts). En el nodo
@@ -164,20 +199,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 			const confirmado = cortafuegosConfirma(acceso, await cortafuegosReciente().catch(() => null));
 			if (!puedeEntrar(ip, acceso, confirmado)) return new Response(null, { status: 404 });
 		}
-	}
-
-	/*
-	 * Formularios de otro origen (CSRF): lo que hacía SvelteKit, aquí para dejar
-	 * pasar solo el ACS de SAML (csrf.ts). Como SvelteKit, no en desarrollo.
-	 */
-	if (!dev && csrfRechaza(event.request, event.url)) {
-		const message = `Cross-site ${event.request.method} form submissions are forbidden`;
-		return event.request.headers.get('accept') === 'application/json'
-			? new Response(JSON.stringify({ message }), {
-					status: 403,
-					headers: { 'content-type': 'application/json' }
-				})
-			: new Response(message, { status: 403 });
 	}
 
 	/*

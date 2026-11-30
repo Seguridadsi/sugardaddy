@@ -996,7 +996,7 @@ export async function latir() {
 		await recibirSolicitud(v.estado.soporte);
 		await guardarAutorizados(v.estado.modulos);
 		await guardarLicencia(v.estado.licencia);
-		await guardarRevocaciones(v.estado.revocaciones);
+		await guardarRevocaciones(v.estado.revocaciones, c.cliente);
 		if (v.estado.logo !== undefined) await sincronizarLogo(c, v.estado.logo);
 		if (v.estado.tor !== undefined) await sincronizarTor(c, v.estado.tor);
 		/* Las listas de ThreatDefence: nunca lanza, lo peor es quedarse con las que hay. */
@@ -1464,9 +1464,9 @@ async function guardarLicencia(licencia: LicenciaFirmada | null | undefined) {
  * no deshacerlas. Una que alcance a la licencia del nodo saca del plan sus trampas de
  * pago, y la trampa tampoco arranca con ella (va en el fichero de la licencia).
  */
-async function guardarRevocaciones(llegan: unknown) {
+async function guardarRevocaciones(llegan: unknown, cliente: string) {
 	if (!Array.isArray(llegan) || !llegan.length) return;
-	const { lista, nuevas } = juntarRevocaciones(await revocacionesGuardadas(), llegan);
+	const { lista, nuevas } = juntarRevocaciones(await revocacionesGuardadas(), llegan, cliente);
 	if (!nuevas.length) return;
 	await db
 		.insert(s.ajustes)

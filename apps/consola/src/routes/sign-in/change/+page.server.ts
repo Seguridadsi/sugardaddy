@@ -9,7 +9,7 @@ import {
 	factorRetoCambio,
 	MIN_CLAVE,
 	pendientesAlEntrar,
-	retoCambio
+	retoCambioVigente
 } from '$lib/server/auth/local';
 import { entrar, type Factor } from '$lib/server/auth/segundo-factor';
 import { auditar } from '$lib/server/consultas';
@@ -21,7 +21,7 @@ import { auditar } from '$lib/server/consultas';
 export const load = async ({ url, cookies, locals }) => {
 	if (locals.usuario) redirect(303, '/');
 	/* Sin un reto de cambio válido no se pinta nada: de vuelta a la entrada. */
-	const id = retoCambio(cookies.get(COOKIE_CAMBIO));
+	const id = await retoCambioVigente(cookies.get(COOKIE_CAMBIO));
 	const pendientes = id ? await pendientesAlEntrar(id) : null;
 	if (!pendientes) {
 		cookies.delete(COOKIE_CAMBIO, { path: '/sign-in' });
@@ -39,7 +39,7 @@ export const load = async ({ url, cookies, locals }) => {
 export const actions = {
 	default: async ({ request, cookies }) => {
 		const reto = cookies.get(COOKIE_CAMBIO);
-		const id = retoCambio(reto);
+		const id = await retoCambioVigente(reto);
 		const pendientes = id ? await pendientesAlEntrar(id) : null;
 		if (!id || !pendientes) {
 			cookies.delete(COOKIE_CAMBIO, { path: '/sign-in' });

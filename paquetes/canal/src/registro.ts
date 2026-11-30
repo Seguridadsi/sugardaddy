@@ -90,7 +90,7 @@ export function licenciaDeRegistro(
  * RGPD); la consola la manda al canjear el código. Está aquí, y no en el panel,
  * para que las dos lean la misma. Si cambia lo que dicen esos textos, se sube.
  */
-export const VERSION_TEXTOS_REGISTRO = '2026-11-27';
+export const VERSION_TEXTOS_REGISTRO = '2026-11-30';
 
 /*
  * Cuánto se guarda un registro (docs/negocio/legal/privacidad.md, «Registro

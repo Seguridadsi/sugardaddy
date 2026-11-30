@@ -114,9 +114,18 @@ export function identidadDesdePayload(
 		return { rechazo: 'sin_grupo' };
 	}
 
-	const roles = rolesDe(p);
-	if (roles.length === 0) return { rechazo: 'sin_rol' };
+	const traidos = rolesDe(p);
+	if (traidos.length === 0) return { rechazo: 'sin_rol' };
 	if (!correo) return { rechazo: 'sin_correo' };
+	/*
+	 * Los roles de la aplicación compartida de SeguridadSI son globales: nada los
+	 * ata a un cliente. Quien está también en el grupo de OTRO cliente traería aquí
+	 * el rol más alto que tenga en cualquiera (auditoría de código 2026-11-27, 33).
+	 * Como no se sabe de cuál es cada rol, entra solo como lector; para tener su
+	 * rol de verdad, este cliente pasa a su propio Entra (Ajustes, b2b.ts).
+	 */
+	const otros = grupos.filter((g) => g !== grupo && g !== soporte?.grupo);
+	const roles: Rol[] = otros.length ? ['lector'] : traidos;
 
 	return { oid: p.oid, correo, nombre, roles, soporte: false };
 }

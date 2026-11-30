@@ -22,6 +22,7 @@ const COLGADA_MINIMA = 30 * MINUTO;
 const QUE_HACE: Record<string, string> = {
 	conservacion: 'delete events and audit entries past their retention period',
 	actualizaciones: 'check for new versions and renew its registration',
+	compartir: 'share the addresses of AI attack agents with SeguridadSI',
 	webhook: 'send new events to the event webhook',
 	informe: 'send the monthly report by email',
 	captura: 'clean up captured files of expired events',

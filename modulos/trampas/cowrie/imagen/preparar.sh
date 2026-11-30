@@ -82,4 +82,7 @@ grep -q '^            seguir_sesion(ev)$' "$DEST/src/cowrie/core/events.py" \
 	&& grep -q 'def anotar_tecla(' "$DEST/src/cowrie/core/sugardaddy.py" \
 	&& grep -q 'self._sd_tecla(borrado=True)' "$DEST/src/cowrie/shell/protocol.py" \
 	|| { echo "Falta alguna pieza del ritmo de la sesión: no se construye"; exit 1; }
+grep -q '^twisted\[conch\]==26.10.0$' "$DEST/requirements.txt" \
+	&& ! grep -q '^txmongo' "$DEST/requirements-output.txt" \
+	|| { echo "Falta Twisted 26.10.0 o sigue txmongo (escaneo CVE): no se construye"; exit 1; }
 echo "Cowrie $VERSION ($COMMIT), sin FoxIO, con tope en lo que apunta, sin huellas de serie (SEN-8) y con la nota para agentes de IA, en $DEST"

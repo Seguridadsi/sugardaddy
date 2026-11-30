@@ -81,6 +81,23 @@ describe('proteger una línea', () => {
 		});
 	});
 
+	it('un campo de texto que lleva dentro la contraseña (el cuerpo del login) también se tapa (C07)', () => {
+		const cuerpo = '{"username":"ana","password":"Verano2026!Real"}';
+		const p = proteger(
+			linea({ password: 'Verano2026!Real', cuerpo, ruta: '/api/auth/login' }),
+			HASH,
+			'password'
+		);
+		expect(p.linea).not.toContain('Verano2026!Real');
+		const d = JSON.parse(p.linea).detalle;
+		expect(d.ruta).toBe('/api/auth/login');
+		const a = abrir(p.credencial!, HASH);
+		expect(a.ok && a.credencial.detalle.cuerpo).toBe(cuerpo);
+		/* Y la de la cuarentena, por el valor de la columna. */
+		const l = linea({ cuerpo });
+		expect(enmascararLinea(l, [], 'Verano2026!Real')).not.toContain('Verano2026!Real');
+	});
+
 	it('el sobre no sirve en otra fila (otro hash) ni con otra clave', () => {
 		const p = proteger(linea({ password: 'Primavera2026' }), HASH, 'password');
 		expect(abrir(p.credencial!, 'd4'.repeat(32)).ok).toBe(false);
@@ -168,6 +185,18 @@ describe('enmascararLinea: la cuarentena y las filas antiguas', () => {
 		expect(r).not.toContain('abcdefghijkl');
 		expect(r).toContain(mascara('Primavera2026'));
 		expect(enmascararLinea('basura sin credenciales')).toBe('basura sin credenciales');
+	});
+
+	it('por texto, un valor con escapes sigue siendo JSON y se tapa leído', () => {
+		/* Fuera del detalle: va por texto. Empieza por «\» y lleva comillas. */
+		const v = '\\"Primavera\\2026"';
+		const l = JSON.stringify({ trampa: 'cowrie', password: v, detalle: {} });
+		const r = enmascararLinea(l);
+		expect(JSON.parse(r).password).toBe(mascara(v));
+		expect(enmascararLinea(r)).toBe(r);
+		/* Cortada a mitad de un escape: sigue sin la credencial. */
+		const cortada = '{"password":"\\\\Primavera2026\\';
+		expect(enmascararLinea(cortada)).not.toContain('Primavera2026');
 	});
 
 	it('es idempotente', () => {

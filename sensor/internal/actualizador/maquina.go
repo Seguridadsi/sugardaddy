@@ -44,12 +44,22 @@ import (
 //go:embed scripts/actualizar-docker
 var GuionActualizarDocker []byte
 
+// GuionActualizarGvisor es el guion que sube gVisor (runsc) en el appliance. No va en la
+// imagen del appliance: lo escribe el auxiliar, así que llega también a las ya desplegadas.
+//
+//go:embed scripts/actualizar-gvisor
+var GuionActualizarGvisor []byte
+
 const (
 	rutaReglasAuditd     = "/etc/audit/rules.d/50-sugardaddy.rules"
 	rutaGuionDocker      = CarpetaBinarios + "/actualizar-docker"
 	rutaEstadoDocker     = "/var/lib/sugardaddy/docker-actualizacion.json"
 	rutaApplianceEnv     = "/etc/sugardaddy/appliance.env"
 	UnidadDocker         = "sugardaddy-docker"
+	rutaGuionGvisor      = CarpetaBinarios + "/actualizar-gvisor"
+	rutaEstadoGvisor     = "/var/lib/sugardaddy/gvisor-actualizacion.json"
+	rutaRunsc            = "/usr/local/bin/runsc"
+	UnidadGvisor         = "sugardaddy-gvisor"
 	MarcaMaquina         = `{"maquina":`
 	maxClavesPorUsuario  = 20
 	maxUsuariosSSH       = 50
@@ -63,6 +73,15 @@ type MotorFijado struct {
 	Docker string `json:"docker"`
 	// Paquetes del appliance (Ubuntu 24.04, amd64), con su versión de apt y su sha256.
 	Paquetes []PaqueteFijado `json:"paquetes,omitempty"`
+	// Gvisor, el runtime de las trampas del appliance: la versión de su paquete y su sha512.
+	// Los actualizadores de antes lo ignoran.
+	Gvisor *GvisorFijado `json:"gvisor,omitempty"`
+}
+
+// GvisorFijado es el paquete de gVisor (gvisor.tar.zstd de x86_64) con su huella.
+type GvisorFijado struct {
+	Version string `json:"version"`
+	Sha512  string `json:"sha512"`
 }
 
 // PaqueteFijado es un .deb de Docker con su huella.
@@ -76,6 +95,9 @@ var (
 	versionMotor       = regexp.MustCompile(`^\d{1,3}\.\d{1,3}\.\d{1,3}$`)
 	versionApt         = regexp.MustCompile(`^[0-9][0-9A-Za-z.:~+-]{0,63}$`)
 	sha256Hex          = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	versionGvisor      = regexp.MustCompile(`^\d{8}(\.\d{1,3})?$`)
+	sha512Hex          = regexp.MustCompile(`^[0-9a-f]{128}$`)
+	versionDeRunsc     = regexp.MustCompile(`release-(\d{8}(?:\.\d{1,3})?)`)
 	paquetesPermitidos = []string{"docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin", "docker-buildx-plugin"}
 )
 
@@ -100,6 +122,9 @@ func ValidarMotor(m *MotorFijado) error {
 			return fmt.Errorf("malformed pinned Docker package %.40q", p.Nombre)
 		}
 		vistos[p.Nombre] = true
+	}
+	if g := m.Gvisor; g != nil && (!versionGvisor.MatchString(g.Version) || !sha512Hex.MatchString(g.Sha512)) {
+		return errors.New("malformed pinned gVisor")
 	}
 	return nil
 }
@@ -154,6 +179,12 @@ type HechosMaquina struct {
 		Actualizacion string `json:"actualizacion"` // no-aplica, al-dia, lanzada, en-marcha, fallo, espera
 		Detalle       string `json:"detalle,omitempty"`
 	} `json:"docker"`
+	// Gvisor: el runtime de las trampas del appliance frente al que fija la versión firmada.
+	Gvisor struct {
+		Version       string `json:"version,omitempty"`
+		Actualizacion string `json:"actualizacion,omitempty"` // como Docker
+		Detalle       string `json:"detalle,omitempty"`
+	} `json:"gvisor"`
 }
 
 // vigiladasAuditd: lo que vigilan las reglas, con su clave. Una vigilancia cuya
@@ -224,6 +255,7 @@ func (m Maquina) Mirar(nodo string, motor *MotorFijado) HechosMaquina {
 	h.SSH.Usuarios = m.usuariosSSH()
 	h.Auditd.Estado, h.Auditd.Detalle = m.auditd(nodo, m.casas())
 	h.Docker.Version, h.Docker.Actualizacion, h.Docker.Detalle = m.docker(h.Appliance, motor)
+	h.Gvisor.Version, h.Gvisor.Actualizacion, h.Gvisor.Detalle = m.gvisor(h.Appliance, motor, h.Docker.Actualizacion)
 	h.Copias.Estado, h.Copias.Detalle = m.copias(nodo)
 	return h
 }
@@ -520,6 +552,54 @@ func (m Maquina) docker(appliance bool, motor *MotorFijado) (version, estado, de
 		return version, PiezaFallo, "systemd-run: " + err.Error() + " " + recortarSalida(out)
 	}
 	return version, "lanzada", "updating Docker " + version + " → " + motor.Docker + " (containers restart)"
+}
+
+// gvisor: como docker(), para el runtime de las trampas del appliance. Solo donde ya está
+// (lo trae la imagen del appliance): no se instala en una máquina que no lo tiene. Mientras
+// Docker se actualiza, espera: los dos reinician Docker.
+func (m Maquina) gvisor(appliance bool, motor *MotorFijado, docker string) (version, estado, detalle string) {
+	if _, err := os.Stat(m.ruta(rutaRunsc)); err == nil {
+		if out, err := m.Ejecutar(rutaRunsc, "--version"); err == nil {
+			if v := versionDeRunsc.FindStringSubmatch(string(out)); v != nil {
+				version = v[1]
+			}
+		}
+	}
+	switch {
+	case motor == nil || motor.Gvisor == nil:
+		return version, "no-aplica", "the signed version does not pin gVisor"
+	case version == "":
+		return version, "no-aplica", "gVisor is not installed on this machine"
+	case CompararVersiones(version, motor.Gvisor.Version) >= 0:
+		return version, "al-dia", ""
+	case !appliance:
+		return version, "no-aplica", "gVisor on this machine is managed by its owner: update it to " + motor.Gvisor.Version + " or later"
+	case !m.Hay("systemd-run"):
+		return version, PiezaFallo, "systemd-run is not available"
+	case docker == "lanzada" || docker == "en-marcha":
+		return version, "espera", "waiting for the Docker update to finish"
+	}
+	if out, _ := m.Ejecutar("systemctl", "is-active", UnidadGvisor); strings.TrimSpace(string(out)) == "activating" || strings.TrimSpace(string(out)) == "active" {
+		return version, "en-marcha", "the gVisor update is running"
+	}
+	var antes estadoDocker
+	if b, err := os.ReadFile(m.ruta(rutaEstadoGvisor)); err == nil && json.Unmarshal(b, &antes) == nil && antes.Estado == PiezaFallo {
+		ahora := time.Now
+		if m.Ahora != nil {
+			ahora = m.Ahora
+		}
+		if t, err := time.Parse(time.RFC3339, antes.Cuando); err == nil && ahora().Sub(t) < ReintentoDockerFallo {
+			return version, "espera", "the last gVisor update failed (" + antes.Detalle + "); retrying after " + t.Add(ReintentoDockerFallo).UTC().Format(time.RFC3339)
+		}
+	}
+	if _, err := m.escribirSiCambia(rutaGuionGvisor, GuionActualizarGvisor, 0o755); err != nil {
+		return version, PiezaFallo, "update script: " + err.Error()
+	}
+	args := []string{"--unit=" + UnidadGvisor, "--collect", "--property=Type=oneshot", "--description=Sugardaddy: update gVisor to the signed version", rutaGuionGvisor, motor.Gvisor.Version, motor.Gvisor.Sha512}
+	if out, err := m.Ejecutar("systemd-run", args...); err != nil {
+		return version, PiezaFallo, "systemd-run: " + err.Error() + " " + recortarSalida(out)
+	}
+	return version, "lanzada", "updating gVisor " + version + " → " + motor.Gvisor.Version + " (containers restart)"
 }
 
 // LeerHechosMaquina saca lo que dejó el auxiliar en su salida.

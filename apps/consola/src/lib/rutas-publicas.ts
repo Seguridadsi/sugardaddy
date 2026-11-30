@@ -28,7 +28,7 @@ export const PUBLICO = [
  * parecerse. La API pública y el MCP de control: cada petición lleva su token
  * de API (lib/server/api).
  */
-export const PUBLICO_CARPETA: string[] = [];
+export const PUBLICO_CARPETA = ['/api/v1', '/api/mcp'];
 
 /*
  * Las de PUBLICO que acaban en «/» abren lo que hay dentro; las demás, la ruta

@@ -45,6 +45,16 @@ describe('quién entra en este nodo', () => {
 		});
 	});
 
+	it('quien está también en el grupo de otro cliente entra solo como lector', () => {
+		const dos = { ...base, groups: [GRUPO, 'grupo-de-otro-cliente'], roles: ['lector', 'admin'] };
+		expect(identidadDesdePayload(dos, GRUPO)).toMatchObject({ roles: ['lector'], soporte: false });
+		/* El grupo del soporte no cuenta como otro cliente. */
+		const conSoporte = { ...base, groups: [GRUPO, 'grupo-soporte'], roles: ['admin'] };
+		expect(
+			identidadDesdePayload(conSoporte, GRUPO, { grupo: 'grupo-soporte', rol: 'lector' })
+		).toMatchObject({ roles: ['admin'], soporte: false });
+	});
+
 	it('sin ningún rol de la aplicación no entra', () => {
 		expect(identidadDesdePayload({ ...base, roles: ['Global.Admin'] }, GRUPO)).toEqual({
 			rechazo: 'sin_rol'

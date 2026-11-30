@@ -30,6 +30,14 @@ describe('paneles de agentes de IA de ataque', () => {
 		expect(preguntar).toHaveBeenCalledTimes(1);
 	});
 
+	it('con la compartición apagada no pregunta a la central (C44)', async () => {
+		const preguntar = vi.fn(async () => ({}));
+		_probar(preguntar, async () => false);
+		panelesDe(['45.33.32.156', '8.8.8.8']);
+		await _esperar();
+		expect(preguntar).not.toHaveBeenCalled();
+	});
+
 	it('descarta lo que no tiene forma de respuesta', async () => {
 		_probar(async () => ({ '45.33.32.156': { agente: '<script>' } }) as never);
 		panelesDe(['45.33.32.156']);

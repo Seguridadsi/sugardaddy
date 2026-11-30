@@ -22,7 +22,7 @@
     "licencia": "BSD-3-Clause"
   },
   "contenedor": {
-    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd15@sha256:8e6721c39a715644cad333e8376a5aaffcc06ce5f6952bf3757f969a39d2bb0e",
+    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd17@sha256:bf07a9792bcca71bb82e43a36fa983e24c4a5e556a820395536b44fe734c9f6a",
     "puertos": [
       {
         "interno": 2222,

@@ -115,6 +115,7 @@ export const AGENTES_IA = [
 	'CAI?',
 	'Claude Code',
 	'Gemini CLI',
+	'DeepSeek Harness',
 	/* Los de ThreatDefence agentic-attack-detections (quien-es-agentes.ts en la consola). */
 	'AntiFox',
 	'PentAGI',

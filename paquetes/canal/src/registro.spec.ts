@@ -51,9 +51,11 @@ const firmada = (l: Partial<Licencia> = {}, d: Partial<Delegacion> = {}) =>
 	firmarLicenciaDelegada(panel.privada, licencia(l), certificado(d));
 
 describe('los planes', () => {
-	it('sin registro, solo cowrie; las de registro llevan candado y no son gratis', () => {
-		expect([...MODULOS_GRATIS]).toEqual(['cowrie']);
+	it('sin registro, cowrie y api-ia; las de registro llevan candado y no son gratis', () => {
+		/* api-ia (H77), la trampa de IA de la Community: Kino, 2026-11-28. */
+		expect([...MODULOS_GRATIS]).toEqual(['cowrie', 'api-ia']);
 		expect(esDePago('cowrie')).toBe(false);
+		expect(esDePago('api-ia')).toBe(false);
 		for (const m of MODULOS_REGISTRO) {
 			expect(esDePago(m), m).toBe(true);
 			expect(esDeRegistro(m), m).toBe(true);

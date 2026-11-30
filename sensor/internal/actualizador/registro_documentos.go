@@ -89,7 +89,8 @@ func (v *Vigia) ComprobarDocumento(ctx context.Context, tipo, texto string, ahor
 func (v *Vigia) comprobarDocumento(ctx context.Context, tipo, texto, huella string, ahora time.Time) (string, string) {
 	m := v.marcaDelRegistro(ctx, ahora)
 	if m == nil || m.Marca.Registro == nil {
-		return RegistroSinRegistro, ""
+		// Como con las versiones (C17): sin marca con cabeza no se ha podido comprobar.
+		return RegistroSinPrueba, "could not check whether a " + nombreDocumento(tipo) + " is in the transparency log: no timestamp with a log head is known on this node"
 	}
 	estado, motivo := v.buscarPrueba(ctx, tipo, texto, huella, m)
 	switch estado {

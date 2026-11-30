@@ -10,6 +10,7 @@ import (
 	"os"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -24,14 +25,21 @@ func htons(v uint16) uint16 { return v<<8 | v>>8 }
 
 // Main: `captura <BPF>`.
 func Main(args []string) int {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: captura <BPF in SD_RED_BPF format>")
+	if len(args) != 1 && len(args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: captura <BPF in SD_RED_BPF format> [dark networks]")
 		return 2
 	}
 	ins, err := DecodificarBPF(args[0])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
+	}
+	var oscuras []*net.IPNet
+	if len(args) == 2 {
+		if oscuras, err = RedesOscuras(args[1]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
 	}
 	ifz, err := interfazDeLaTrampa()
 	if err != nil {
@@ -84,12 +92,19 @@ func Main(args []string) int {
 		go func(c *net.UnixConn) {
 			buf := make([]byte, 2048)
 			descartadas := 0
+			var org Origenes
+			var vistas time.Time
 			for {
 				n, err := c.Read(buf)
 				if err != nil {
 					return
 				}
-				if err := TramaPermitida(buf[:n], ifz.HardwareAddr); err != nil {
+				// Las IP de la interfaz y la pasarela, de su espacio de red (cada poco: la IP
+				// propia puede llegar después de arrancar).
+				if time.Since(vistas) > 30*time.Second {
+					org, vistas = origenesDe(ifz, oscuras), time.Now()
+				}
+				if err := TramaPermitida(buf[:n], ifz.HardwareAddr, org); err != nil {
 					if descartadas++; descartadas%1000 == 1 {
 						slog.Warn("frame from the decoy not sent", "motivo", err.Error(), "descartadas", descartadas)
 					}
@@ -132,4 +147,23 @@ func abrir(ifz *net.Interface, ins []Instruccion) (int, error) {
 		slog.Warn("without promiscuous mode", "err", err)
 	}
 	return fd, nil
+}
+
+// origenesDe: las IPv4 de la interfaz de la trampa y la puerta de enlace por defecto de su
+// espacio de red (/proc/net/route, que es el de quien lo lee).
+func origenesDe(ifz *net.Interface, oscuras []*net.IPNet) Origenes {
+	o := Origenes{Oscuras: oscuras}
+	if addrs, err := ifz.Addrs(); err == nil {
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				if v4 := n.IP.To4(); v4 != nil {
+					o.Propias = append(o.Propias, [4]byte(v4))
+				}
+			}
+		}
+	}
+	if b, err := os.ReadFile("/proc/net/route"); err == nil {
+		o.Pasarela = pasarelaDeRutas(string(b))
+	}
+	return o
 }

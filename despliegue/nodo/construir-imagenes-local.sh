@@ -41,8 +41,8 @@ verificar_sha() { # <sha> <fichero>
 echo "==> docker-compose bundled in the updater"
 # Versión y huella de docker-compose. Espejo de herramientas/compose.sha256, que
 # NO viaja a la edición community; si se sube la versión, cámbialas también aquí.
-COMPOSE_VER="v5.5.0"
-COMPOSE_SHA="c57ab918abd5b05ca7e7d0f275875dd1330a695074f309dc9eab1b49efafcd4b"
+COMPOSE_VER="v5.7.2"
+COMPOSE_SHA="e14235d9c622c5bd57eb8adeed4a0f7308c7f3862e6812dd843f6fe27f1307cc"
 COMPOSE_BIN="$RAIZ/sensor/dist/docker-compose-linux-amd64"
 mkdir -p "$RAIZ/sensor/dist"
 if ! verificar_sha "$COMPOSE_SHA" "$COMPOSE_BIN"; then

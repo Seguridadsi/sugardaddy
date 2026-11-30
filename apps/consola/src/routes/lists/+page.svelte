@@ -209,7 +209,8 @@
 							{data.origenes
 								? "Response never blocks a domain listed here, and it is never added to your firewalls' list."
 								: 'Anything added here becomes invisible: no alerts and no responses.'} It is recorded
-							in the audit log under your name.
+							in the audit log under your name. A device's full name (such as dc01.company.local) also
+							keeps it from being isolated in Defender.
 						</p>
 					{/if}
 					<input type="hidden" name="lista" value={data.lista} />

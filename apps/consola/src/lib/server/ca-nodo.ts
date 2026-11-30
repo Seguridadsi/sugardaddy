@@ -421,13 +421,33 @@ export async function paraElActualizador(): Promise<{ cambiar: string | null }> 
  * certificado de la empresa o si aún no hay raíz.
  */
 export async function raicesParaSensores(): Promise<string | null> {
+	const raices = await raicesConfiadas();
+	return raices.length ? raices.map((r) => r.trim()).join('\n') + '\n' : null;
+}
+
+/*
+ * Las raíces de hoy y, mientras hay una preparada, también esa, en PEM. Vacío con
+ * el certificado de la empresa o si aún no hay raíz. Las usan los sensores remotos
+ * y la app móvil (api/movil.ts), que las fijan como anclas de la consola.
+ */
+export async function raicesConfiadas(): Promise<string[]> {
 	const activa = raizActiva();
-	if (!activa) return null;
+	if (!activa) return [];
 	const e = await leerCaNodo();
 	const raices = [activa];
 	if (e?.modo === 'caddy' && e.raiz && !mismaHuella(huellaDe(e.raiz), huellaDe(activa)))
 		raices.push(e.raiz);
-	return raices.map((r) => r.trim()).join('\n') + '\n';
+	return raices;
+}
+
+/* El certificado en DER y base64 (base64url para un enlace); null si no es un certificado. */
+export function derDe(pem: string | null, url = false): string | null {
+	if (!pem) return null;
+	try {
+		return new X509Certificate(pem).raw.toString(url ? 'base64url' : 'base64');
+	} catch {
+		return null;
+	}
 }
 
 export const sha256 = (t: string) => createHash('sha256').update(t).digest('hex');

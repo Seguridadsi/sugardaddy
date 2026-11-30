@@ -50,8 +50,8 @@ type Marca = { hasta: string };
  * fecha de JavaScript se quedarían en milisegundos, y lo último recibido se volvería a
  * subir en cada vuelta. Las marcas de antes, en milisegundos, se leen igual.
  */
-async function marca(): Promise<string> {
-	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'indicadores'));
+async function marca(clave: string): Promise<string> {
+	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, clave));
 	return (f?.valor as Marca | undefined)?.hasta ?? new Date(0).toISOString();
 }
 
@@ -92,8 +92,12 @@ async function blancas(ahora = new Date()) {
 export const noApartadoDeInteligencia = () =>
 	sql`not exists (select 1 from ${s.triaje} t where t.evento = ${s.eventos.id} and (t.quien in ('modo pentest', 'origen conocido') or (t.estado = 'falso-positivo' and t.via <> 'api')))`;
 
-export async function indicadoresPendientes() {
-	const desde = await marca();
+/*
+ * `clave`: el ajuste con la marca. El Canal (Cloud) usa «indicadores»; lo que comparte un
+ * Community registrado (compartir-agentes.ts) lleva la suya, para no pisarse.
+ */
+export async function indicadoresPendientes(clave = 'indicadores') {
+	const desde = await marca(clave);
 	/*
 	 * Hasta dónde se ha mirado: todo lo recibido, se suba o no. Si saliera de lo que se
 	 * sube, con solo balizas la marca no avanzaría y se volverían a mirar sin fin. Antes
@@ -254,11 +258,11 @@ async function agentesPorIp(subibles: SQL | undefined, ips: string[]) {
 	return por;
 }
 
-export async function marcarSubidos(hasta: string) {
+export async function marcarSubidos(hasta: string, clave = 'indicadores') {
 	const valor: Marca = { hasta };
 	await db
 		.insert(s.ajustes)
-		.values({ clave: 'indicadores', valor })
+		.values({ clave, valor })
 		.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor } });
 }
 

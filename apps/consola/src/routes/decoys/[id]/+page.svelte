@@ -79,12 +79,22 @@
 
 {#if data.tipo === 'conector'}
 	<div class="cabecera">
-		<p class="eyebrow">SharePoint or OneDrive · {data.trampa.modulo}</p>
-		<h1>{data.trampa.nombre}</h1>
-		<p class="desc">
-			Sugardaddy places it in <b>{data.ruta ?? 'its folder'}</b> through the Microsoft 365
-			connection of <b>{data.destino?.nombre ?? 'its tenant'}</b>, and removes it the same way.
+		<p class="eyebrow">
+			{data.intune ? 'Intune' : 'SharePoint or OneDrive'} · {data.trampa.modulo}
 		</p>
+		<h1>{data.trampa.nombre}</h1>
+		{#if data.intune}
+			<p class="desc">
+				Sugardaddy sends it to the Windows devices of an Entra group through the Intune connection
+				of <b>{data.destino?.nombre ?? 'its tenant'}</b>, in <b>{data.ruta ?? 'its folder'}</b> of each
+				user's profile, and removes it the same way.
+			</p>
+		{:else}
+			<p class="desc">
+				Sugardaddy places it in <b>{data.ruta ?? 'its folder'}</b> through the Microsoft 365
+				connection of <b>{data.destino?.nombre ?? 'its tenant'}</b>, and removes it the same way.
+			</p>
+		{/if}
 	</div>
 {:else if data.tipo === 'manual'}
 	{@const p = data.pasos}
@@ -617,6 +627,35 @@
 				{/if}
 			</section>
 
+			{#if data.objetivo}
+				<!-- Cada vez que alguien ha usado lo sembrado contra su objetivo (§8.5). -->
+				<section class="panel bloque" aria-label="Uses">
+					<h2>Uses</h2>
+					{#if data.activaciones.length}
+						<p class="ayuda">
+							Each time someone used what you deployed against "{data.objetivo.nombre}". The latest
+							20.
+						</p>
+						<table class="usos">
+							<thead><tr><th>When</th><th>From</th><th>User</th></tr></thead>
+							<tbody>
+								{#each data.activaciones as a (a.evento)}
+									<tr>
+										<td>{fechaHoraLarga(a.recibido)}</td>
+										<td class="mono">
+											{#if a.ip}<a href={resolve('/events/ip/[ip]', { ip: a.ip })}>{a.ip}</a
+												>{:else}—{/if}
+										</td>
+										<td class="mono">{a.usuario ?? '—'}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					{:else}
+						<p class="ayuda">Nobody has used it yet.</p>
+					{/if}
+				</section>
+			{/if}
 			{#if colocacion !== 'por-colocar' && colocacion !== 'retirando'}
 				{@render probar(destino)}
 			{/if}
@@ -1049,6 +1088,19 @@
 
 	.entornobloque select {
 		max-width: 320px;
+	}
+
+	.usos {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 13px;
+	}
+
+	.usos th,
+	.usos td {
+		text-align: left;
+		padding: 6px 8px;
+		border-bottom: 1px solid var(--line);
 	}
 
 	.politica {

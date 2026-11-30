@@ -6,7 +6,9 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./esquemas/*": "./src/esquemas/*",
-		"./cumplimiento": "./src/cumplimiento.ts"
+		"./evento-v1": "./src/evento-v1.ts",
+		"./cumplimiento": "./src/cumplimiento.ts",
+		"./regex-lineal": "./src/regex-lineal.ts"
 	},
 	"scripts": {
 		"test": "vitest --run"

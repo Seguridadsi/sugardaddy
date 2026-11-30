@@ -97,6 +97,43 @@ type Reglas struct {
 	// GruposVetados: números de grupo de esta máquina con los que una trampa no
 	// corre, además de los de gruposVetados (el del socket de Docker, ZS-4).
 	GruposVetados []string
+	// RedPropia: la interfaz y el rango del modo «IP propia» que puso quien instaló
+	// (-enlace y -rango de sd-motor), no el sensor. nil: sin IP propia, no se crea la
+	// macvlan ni se fija la IP de una trampa (C16, ZS-5).
+	RedPropia *RedPropiaMotor
+}
+
+// RedPropiaMotor: la interfaz física del segmento y el rango reservado de IP propias.
+type RedPropiaMotor struct {
+	Interfaz string
+	Rango    netip.Prefix
+}
+
+// RedPropiaDe lee -enlace y -rango: los dos o ninguno, el rango un CIDR IPv4 de /8 a /30.
+func RedPropiaDe(enlace, rango string) (*RedPropiaMotor, error) {
+	if enlace == "" && rango == "" {
+		return nil, nil
+	}
+	p, err := netip.ParsePrefix(rango)
+	if enlace == "" || err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 || strings.ContainsAny(enlace, "/ ") {
+		return nil, fmt.Errorf("needs -enlace and -rango together, with a reserved IPv4 CIDR from /8 to /30")
+	}
+	return &RedPropiaMotor{Interfaz: enlace, Rango: p.Masked()}, nil
+}
+
+// pasarela: la primera IP del rango, la que el sensor pone de pasarela (una que nadie
+// tiene: docker.pasarelaNadie).
+func (rp RedPropiaMotor) pasarela() netip.Addr { return rp.Rango.Masked().Addr().Next() }
+
+// ipValida: una IP de trampa dentro del rango, que no es la red, la pasarela ni la difusión.
+func (rp RedPropiaMotor) ipValida(ip netip.Addr) bool {
+	if !ip.Is4() || !rp.Rango.Contains(ip) || ip == rp.Rango.Masked().Addr() || ip == rp.pasarela() {
+		return false
+	}
+	b := rp.Rango.Masked().Addr().As4()
+	n := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	n |= 1<<(32-rp.Rango.Bits()) - 1
+	return ip != netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)})
 }
 
 // Tipo de lo que se pide crear.
@@ -327,7 +364,7 @@ func (r Reglas) trampa(p Peticion) error {
 	if err := puertos(cfg, h); err != nil {
 		return err
 	}
-	if err := redes(cfg, red); err != nil {
+	if err := r.redes(cfg, red); err != nil {
 		return err
 	}
 	return r.montajes(id, et[EtiquetaSensor], m, imagen, h["Mounts"])
@@ -422,7 +459,7 @@ func puertos(cfg, h map[string]any) error {
 	return nil
 }
 
-func redes(cfg map[string]any, red string) error {
+func (r Reglas) redes(cfg map[string]any, red string) error {
 	nc, ok := cfg["NetworkingConfig"]
 	if !ok {
 		return nil
@@ -444,6 +481,41 @@ func redes(cfg map[string]any, red string) error {
 				return rechazar("endpoint option %q is not allowed", k)
 			}
 		}
+		if err := r.ipamTrampa(e["IPAMConfig"], red); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ipamTrampa: la IP fija de una trampa, solo en la red de IP propia y dentro del rango que
+// puso quien instaló (o en una red de banco, que no es de producción). Nada de IPv6 ni de
+// IP de enlace local (C16).
+func (r Reglas) ipamTrampa(v any, red string) error {
+	if v == nil {
+		return nil
+	}
+	ipam, ok := v.(map[string]any)
+	if !ok {
+		return rechazar("invalid IPAMConfig")
+	}
+	if len(ipam) == 0 {
+		return nil
+	}
+	if strings.HasPrefix(red, prefijoRedBanco) {
+		return nil
+	}
+	for k := range ipam {
+		if k != "IPv4Address" {
+			return rechazar("IPAMConfig.%s is not allowed", k)
+		}
+	}
+	ip, err := netip.ParseAddr(str(ipam["IPv4Address"]))
+	if err != nil {
+		return rechazar("invalid decoy IP")
+	}
+	if red != RedPropia || r.RedPropia == nil || !r.RedPropia.ipValida(ip) {
+		return rechazar("decoy IP %s is not in the own-IP range set at install time", ip)
 	}
 	return nil
 }
@@ -643,6 +715,9 @@ func (r Reglas) sonda(p Peticion) error {
 	if len(orden) == 0 {
 		return rechazar("a probe needs its command")
 	}
+	if orden[0] == OrdenConexiones {
+		return sondaConexiones(cfg, h, orden)
+	}
 	redes, ok := ordenesSonda[orden[0]]
 	if !ok {
 		return rechazar("probe command %q is not allowed", recortar(orden[0], 30))
@@ -659,6 +734,38 @@ func (r Reglas) sonda(p Peticion) error {
 	}
 	if esRootExplicito(cfg) {
 		return rechazar("a probe never runs as root")
+	}
+	return nil
+}
+
+// OrdenConexiones es la sonda que lee las conexiones de la máquina (conntrack) para
+// confirmar la sesión que dice una trampa (ZS-7). La misma que motor.OrdenConexiones.
+const OrdenConexiones = "conexiones"
+
+// sondaConexiones: la única sonda con root y una capacidad. NET_ADMIN en la red de la
+// máquina es lo que pide el núcleo para dar la tabla de conntrack; el programa es el de
+// la imagen firmada del sensor con su orden fija, sin argumentos, y solo lee. Sin
+// montajes, sin puertos, sin escribir en su raíz y sin más capacidades: un sensor tomado
+// no puede pedir con esto nada más que esa lectura.
+func sondaConexiones(cfg, h map[string]any, orden []string) error {
+	if len(orden) != 1 {
+		return rechazar("the connections probe takes no arguments")
+	}
+	if str(h["NetworkMode"]) != "host" {
+		return rechazar("the connections probe runs only in the network of the machine")
+	}
+	cap := lista(h["CapAdd"])
+	if len(cap) != 1 || strings.TrimPrefix(cap[0], "CAP_") != "NET_ADMIN" {
+		return rechazar("the connections probe gets NET_ADMIN and nothing else")
+	}
+	if h["Mounts"] != nil || h["PortBindings"] != nil || h["Tmpfs"] != nil || cfg["NetworkingConfig"] != nil {
+		return rechazar("the connections probe has no mounts, ports or networks of its own")
+	}
+	if h["RestartPolicy"] != nil {
+		return rechazar("the connections probe runs once and is removed")
+	}
+	if ro, _ := h["ReadonlyRootfs"].(bool); !ro {
+		return rechazar("a probe has a read-only root filesystem")
 	}
 	return nil
 }
@@ -715,9 +822,14 @@ const (
 
 var puenteDeTrampa = regexp.MustCompile(`^sd-trampas[0-9]$`)
 
+// RedPropia: la red macvlan de las trampas con IP propia (despliegue.redTrampasPropia).
+const RedPropia = "sugardaddy-trampas-ip-propia"
+
 // ValidarRed decide si se puede crear una red: solo las fijas de las trampas,
-// puente sin comunicación entre contenedores o macvlan, sin la de salida.
-func ValidarRed(cuerpo map[string]any) error {
+// puente sin comunicación entre contenedores y con su nombre de puente fijo (SEN-5),
+// o la macvlan de IP propia sobre la interfaz y el rango que puso quien instaló
+// (propia; nil: ninguna). Sin la de salida, sin IPAM ni IPv6 que elija el sensor (C16).
+func ValidarRed(cuerpo map[string]any, propia *RedPropiaMotor) error {
 	for k := range cuerpo {
 		if !slices.Contains([]string{"Name", "Driver", "Options", "IPAM", "Labels", "CheckDuplicate", "Internal", "EnableIPv6", "Attachable"}, k) {
 			return rechazar("network field %q is not allowed", k)
@@ -730,9 +842,15 @@ func ValidarRed(cuerpo map[string]any) error {
 	if a, _ := cuerpo["Attachable"].(bool); a {
 		return rechazar("decoy networks are not attachable")
 	}
+	if v6, _ := cuerpo["EnableIPv6"].(bool); v6 {
+		return rechazar("decoy networks have no IPv6")
+	}
 	opts, _ := cuerpo["Options"].(map[string]any)
 	switch d := str(cuerpo["Driver"]); d {
 	case "", "bridge":
+		if ipamConConfig(cuerpo["IPAM"]) {
+			return rechazar("a decoy bridge gets its subnet from Docker, not from the sensor")
+		}
 		if opts["com.docker.network.bridge.enable_icc"] != "false" {
 			return rechazar("a decoy bridge does not let decoys see each other (enable_icc=false)")
 		}
@@ -749,8 +867,9 @@ func ValidarRed(cuerpo map[string]any) error {
 		if nombre == RedTrampas && opts[OpcionNombrePuente] != PuenteTrampas {
 			return rechazar("the decoy bridge must be named %s (SEN-5)", PuenteTrampas)
 		}
-		if p := str(opts[OpcionNombrePuente]); p != "" && !puenteDeTrampa.MatchString(p) {
-			return rechazar("bridge name %q is not a decoy bridge", p)
+		// Todo puente de trampas, con un nombre sd-trampasN: si no, la regla de SEN-5 no lo ve.
+		if p := str(opts[OpcionNombrePuente]); !puenteDeTrampa.MatchString(p) {
+			return rechazar("bridge name %q is not a decoy bridge (sd-trampasN, SEN-5)", p)
 		}
 	case "macvlan":
 		for k := range opts {
@@ -761,8 +880,55 @@ func ValidarRed(cuerpo map[string]any) error {
 		if m := str(opts["macvlan_mode"]); m != "" && m != "bridge" {
 			return rechazar("macvlan mode %q is not allowed", m)
 		}
+		if propia == nil {
+			return rechazar("this node has no own-IP mode set at install time")
+		}
+		if nombre != RedPropia || str(opts["parent"]) != propia.Interfaz {
+			return rechazar("the own-IP network is %s on %s", RedPropia, propia.Interfaz)
+		}
+		if err := ipamPropia(cuerpo["IPAM"], *propia); err != nil {
+			return err
+		}
 	default:
 		return rechazar("network driver %q is not allowed", d)
+	}
+	return nil
+}
+
+// ipamConConfig: el IPAM pide subredes, rangos o pasarelas (no solo el controlador).
+func ipamConConfig(v any) bool {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v != nil
+	}
+	for k, x := range m {
+		switch k {
+		case "Driver":
+			if d := str(x); d != "" && d != "default" {
+				return true
+			}
+		case "Config":
+			if l, ok := x.([]any); !ok || len(l) > 0 {
+				return x != nil
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// ipamPropia: la macvlan de IP propia con una sola subred, el rango, y su pasarela.
+func ipamPropia(v any, rp RedPropiaMotor) error {
+	m, _ := v.(map[string]any)
+	l, _ := m["Config"].([]any)
+	if len(m) != 1 || len(l) != 1 {
+		return rechazar("the own-IP network has exactly the install-time range as its subnet")
+	}
+	c, _ := l[0].(map[string]any)
+	sub, err := netip.ParsePrefix(str(c["Subnet"]))
+	if err != nil || sub.Masked() != rp.Rango || str(c["Gateway"]) != rp.pasarela().String() || len(c) != 2 {
+		return rechazar("the own-IP network has exactly the install-time range as its subnet")
 	}
 	return nil
 }

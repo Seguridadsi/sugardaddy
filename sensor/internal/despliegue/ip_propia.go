@@ -49,6 +49,29 @@ func redPropiaDe(o Opciones) string {
 // la siguiente sigue por donde iba: no se pierde nada y nadie espera horas.
 const topeSondas = 8
 
+// presupuestoSondeoVuelta: lo que pueden durar, sumados, los sondeos ARP de todas las trampas
+// en una vuelta de Aplicar (C66, auditoría 2026-11-27). El tope por llamada no bastaba: un
+// vecino que contesta justo antes de que venza la espera hace que cada candidata cueste 3 s,
+// y con varias trampas sin IP el bucle de eventos se paraba más de un minuto. Lo que no
+// cabe sigue en la vuelta siguiente, por donde iba. Cada sondeo espera siempre sus 3 s
+// enteros (una espera más corta daría por libre una IP con dueño lento): solo se empieza
+// si caben. Así una vuelta se para como mucho unos 10 s, y caben unas tres trampas nuevas.
+const presupuestoSondeoVuelta = 10 * time.Second
+
+// esperaSondeo: lo que espera cada sondeo ARP una respuesta.
+const esperaSondeo = 3 * time.Second
+
+// limiteSondeo: hasta cuándo se puede sondear en esta vuelta (lo pone Aplicar; cero: sin
+// límite, para quien llama a IPPropia fuera de Aplicar).
+var limiteSondeo time.Time
+
+// empezarVueltaSondeo: el presupuesto de sondeo de una vuelta de Aplicar.
+func empezarVueltaSondeo(ahora time.Time) {
+	muIP.Lock()
+	limiteSondeo = ahora.Add(presupuestoSondeoVuelta)
+	muIP.Unlock()
+}
+
 // las IP elegidas por trampa, para que la huella no baile entre vueltas: se
 // elige una vez (con su sondeo) y se reusa hasta que la trampa sale del plan
 // o su IP la reclama otro equipo (SoltarIP). Con su mutex: el vigilante ARP
@@ -189,7 +212,20 @@ func IPPropia(o Opciones, s plan.TrampaPlan) (string, error) {
 		if candidato == difusion || anfitrion[candidato] {
 			continue // difusión (hallazgo 7) o dirección del anfitrión (hallazgo 3): sin sondear
 		}
-		libre, err := sondeoLibre(o.RedPropia.Interfaz, candidato, 3*time.Second)
+		muIP.Lock()
+		limite := limiteSondeo
+		muIP.Unlock()
+		if !limite.IsZero() {
+			if time.Until(limite) < esperaSondeo {
+				// Sin presupuesto en esta vuelta: la siguiente sigue por esta candidata.
+				muIP.Lock()
+				ipsPropias.siguiente[s.ID] = (sitio + i) % cupo
+				ipsPropias.acumuladas[s.ID] = acumuladas
+				muIP.Unlock()
+				return "", fmt.Errorf("own range %s: no time left to probe for %s this round; continuing in the next", rango, s.ID)
+			}
+		}
+		libre, err := sondeoLibre(o.RedPropia.Interfaz, candidato, esperaSondeo)
 		if err != nil {
 			// Sin sondeo (sin NET_RAW en el anfitrión, o sin AF_PACKET) no
 			// se paraliza el modo por eso: la IP viene de un rango RESERVADO

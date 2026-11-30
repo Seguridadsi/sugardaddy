@@ -1,6 +1,6 @@
 # Construye desde su fuente y publica en el registro de contenedores de GitHub
-# (ghcr.io/<org>): cowrie, la trampa de código libre (y fija su digest real en su
-# manifiesto) y las 3 imágenes del nodo (consola, sensor, actualizador), etiquetadas con la
+# (ghcr.io/<org>): las trampas de código libre, cowrie y api-ia (y fija su digest real
+# en su manifiesto) y las 3 imágenes del nodo (consola, sensor, actualizador), etiquetadas con la
 # versión de despliegue/nodo/VERSION. Todas llevan procedencia firmada de este Action, y
 # una etiqueta que ya existe sin ella no se adopta. Usa el GITHUB_TOKEN propio del repositorio:
 # no hace falta ningún token ni secreto aparte. Se lanza a mano (workflow_dispatch)
@@ -9,7 +9,7 @@
 # Las imágenes del nodo solo se construyen desde un commit cuyos manifiestos nombran
 # imágenes que existen, con su digest: la versión se firma sobre ese commit, y una trampa
 # que apunte a una imagen sin publicar se quedaría parada en todos los nodos. Por eso, si
-# hay que fijar el digest de cowrie, este Action hace ese commit, NO construye el nodo y
+# hay que fijar el digest de una trampa, este Action hace ese commit, NO construye el nodo y
 # se vuelve a lanzar solo sobre el commit nuevo.
 name: Publicar imágenes (trampas y nodo)
 
@@ -26,7 +26,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # el commit con el digest de cowrie
+      contents: write # el commit con el digest de las trampas
       packages: write
       actions: write # volver a lanzarse sobre ese commit
       # Procedencia firmada de la imagen de la trampa, como las del nodo: antes de firmar
@@ -37,9 +37,10 @@ jobs:
     outputs:
       fijado: ${{ steps.confirmar.outputs.fijado }}
     env:
-      # Las trampas de registro son cerradas: no se construyen aquí. Una sola trampa
-      # gratis por trabajo: su procedencia va en el paso siguiente, con su digest.
-      TRAMPA: cowrie
+      # Las trampas de registro son cerradas: no se construyen aquí. Las gratis son las
+      # de TRAMPAS_GRATIS de construir-community.sh, y cada una lleva abajo su paso de
+      # procedencia (una prueba del privado lo comprueba).
+      TRAMPAS: cowrie api-ia
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -49,56 +50,68 @@ jobs:
       - name: Entrar en ghcr.io
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Construir y publicar la imagen de la trampa
+      - name: Construir y publicar las imágenes de las trampas
         id: trampa
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           org=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          t="$TRAMPA"
-          etq=$(tr -d '[:space:]' < "modulos/trampas/$t/imagen/etiqueta")
-          repo="ghcr.io/$org/sugardaddy-trampa-$t"
-          echo "::group::$t -> $repo:$etq"
-          # Una etiqueta publicada no se reescribe: para otra imagen, otra etiqueta. Y solo
-          # se adopta si la construyó este Action desde main (su procedencia firmada): una
-          # subida a mano, o desde otro sitio, no entra en una versión firmada.
-          if docker manifest inspect "$repo:$etq" >/dev/null 2>&1; then
-            digest=$(docker buildx imagetools inspect "$repo:$etq" --format '{{.Manifest.Digest}}')
-            if ! gh attestation verify "oci://$repo@$digest" -R "${{ github.repository }}" \
-              --signer-workflow "${{ github.repository }}/.github/workflows/publicar-imagenes.yml" \
-              --source-ref refs/heads/main >/dev/null; then
-              echo "::error::$repo:$etq is already published without this workflow's provenance: bump modulos/trampas/$t/imagen/etiqueta" >&2
-              exit 1
+          for t in $TRAMPAS; do
+            # Las salidas van por trampa: api-ia -> api_ia_repo, api_ia_digest…
+            k=$(echo "$t" | tr '-' '_')
+            etq=$(tr -d '[:space:]' < "modulos/trampas/$t/imagen/etiqueta")
+            repo="ghcr.io/$org/sugardaddy-trampa-$t"
+            echo "::group::$t -> $repo:$etq"
+            # Una etiqueta publicada no se reescribe: para otra imagen, otra etiqueta. Y solo
+            # se adopta si la construyó este Action desde main (su procedencia firmada): una
+            # subida a mano, o desde otro sitio, no entra en una versión firmada.
+            if docker manifest inspect "$repo:$etq" >/dev/null 2>&1; then
+              digest=$(docker buildx imagetools inspect "$repo:$etq" --format '{{.Manifest.Digest}}')
+              if ! gh attestation verify "oci://$repo@$digest" -R "${{ github.repository }}" \
+                --signer-workflow "${{ github.repository }}/.github/workflows/publicar-imagenes.yml" \
+                --source-ref refs/heads/main >/dev/null; then
+                echo "::error::$repo:$etq is already published without this workflow's provenance: bump modulos/trampas/$t/imagen/etiqueta" >&2
+                exit 1
+              fi
+              echo "$repo:$etq is already published by this workflow: it is not overwritten"
+              echo "${k}_construida=no" >> "$GITHUB_OUTPUT"
+            else
+              tmp=$(mktemp -d)
+              "modulos/trampas/$t/imagen/preparar.sh" "$tmp/fuente"
+              df="$tmp/fuente/Dockerfile"; [ -f "$df" ] || df="$tmp/fuente/docker/Dockerfile"
+              docker build --platform linux/amd64 -t "$repo:$etq" -f "$df" "$tmp/fuente"
+              docker push "$repo:$etq"
+              digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$repo:$etq" | sed 's/^[^@]*@//')
+              rm -rf "$tmp"
+              echo "${k}_construida=si" >> "$GITHUB_OUTPUT"
             fi
-            echo "$repo:$etq is already published by this workflow: it is not overwritten"
-            echo "construida=no" >> "$GITHUB_OUTPUT"
-          else
-            tmp=$(mktemp -d)
-            "modulos/trampas/$t/imagen/preparar.sh" "$tmp/fuente"
-            df="$tmp/fuente/Dockerfile"; [ -f "$df" ] || df="$tmp/fuente/docker/Dockerfile"
-            docker build --platform linux/amd64 -t "$repo:$etq" -f "$df" "$tmp/fuente"
-            docker push "$repo:$etq"
-            digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$repo:$etq" | sed 's/^[^@]*@//')
-            rm -rf "$tmp"
-            echo "construida=si" >> "$GITHUB_OUTPUT"
-          fi
-          case "$digest" in sha256:*) ;; *) echo "No digest for $repo:$etq" >&2; exit 1 ;; esac
-          echo "repo=$repo" >> "$GITHUB_OUTPUT"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          # El manifiesto queda con ESTA etiqueta y ESTE digest, diga lo que diga: si
-          # nombraba otra etiqueta, la imagen que pide no existe aquí.
-          perl -pi -e "s{(imagen(?:Publica)?:\s*\Q$repo\E):[^\@\s]+\@sha256:[0-9a-f]{64}}{\${1}:$etq\@$digest}" "modulos/trampas/$t/trampa.yaml"
-          grep -qF "imagen: $repo:$etq@$digest" "modulos/trampas/$t/trampa.yaml" \
-            || { echo "modulos/trampas/$t/trampa.yaml does not name $repo:$etq@$digest" >&2; exit 1; }
-          echo "::endgroup::"
+            case "$digest" in sha256:*) ;; *) echo "No digest for $repo:$etq" >&2; exit 1 ;; esac
+            echo "${k}_repo=$repo" >> "$GITHUB_OUTPUT"
+            echo "${k}_digest=$digest" >> "$GITHUB_OUTPUT"
+            # El manifiesto queda con ESTA etiqueta y ESTE digest, diga lo que diga: si
+            # nombraba otra etiqueta, la imagen que pide no existe aquí.
+            perl -pi -e "s{(imagen(?:Publica)?:\s*\Q$repo\E):[^\@\s]+\@sha256:[0-9a-f]{64}}{\${1}:$etq\@$digest}" "modulos/trampas/$t/trampa.yaml"
+            grep -qF "imagen: $repo:$etq@$digest" "modulos/trampas/$t/trampa.yaml" \
+              || { echo "modulos/trampas/$t/trampa.yaml does not name $repo:$etq@$digest" >&2; exit 1; }
+            echo "::endgroup::"
+          done
 
-      - name: Procedencia firmada de la trampa
-        if: steps.trampa.outputs.construida == 'si'
+      # Un paso por trampa gratis: la acción atesta un solo sujeto.
+      - name: Procedencia firmada de cowrie
+        if: steps.trampa.outputs.cowrie_construida == 'si'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ${{ steps.trampa.outputs.repo }}
-          subject-digest: ${{ steps.trampa.outputs.digest }}
+          subject-name: ${{ steps.trampa.outputs.cowrie_repo }}
+          subject-digest: ${{ steps.trampa.outputs.cowrie_digest }}
+          push-to-registry: true
+
+      - name: Procedencia firmada de api-ia
+        if: steps.trampa.outputs.api_ia_construida == 'si'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.trampa.outputs.api_ia_repo }}
+          subject-digest: ${{ steps.trampa.outputs.api_ia_digest }}
           push-to-registry: true
 
       - name: Confirmar los digests reales en los manifiestos
@@ -114,7 +127,7 @@ jobs:
             echo "sin cambios que confirmar"
             exit 0
           fi
-          git commit -m "Fijar el digest real de ghcr de la imagen de cowrie"
+          git commit -m "Fijar el digest real de ghcr de las imágenes de las trampas"
           git push
           echo "fijado=si" >> "$GITHUB_OUTPUT"
           # Las imágenes del nodo salen del commit nuevo, no de este.
@@ -201,3 +214,44 @@ jobs:
           subject-name: ghcr.io/${{ steps.publicar.outputs.org }}/sugardaddy-actualizador
           subject-digest: ${{ steps.publicar.outputs.actualizador }}
           push-to-registry: true
+
+  # Copia en Docker Hub (docker.io/<org>) las mismas imágenes del nodo, con el MISMO digest:
+  # es un escaparate para que se encuentre el proyecto donde buscan los técnicos. Los nodos
+  # siguen bajando de ghcr.io por digest (una versión firmada es de un solo registro), así que
+  # esta copia no cambia nada de lo que se instala ni de lo que se firma.
+  # Solo corre si el repositorio tiene la variable DOCKERHUB_USUARIO y el secreto
+  # DOCKERHUB_TOKEN (un token de acceso de Docker Hub con permiso de escritura en la
+  # organización); si faltan, no hace nada y no falla.
+  docker-hub:
+    needs: [publicar, nodo]
+    if: github.ref == 'refs/heads/main' && needs.publicar.outputs.fijado != 'si' && vars.DOCKERHUB_USUARIO != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Copiar las imágenes del nodo a Docker Hub
+        env:
+          DOCKERHUB_USUARIO: ${{ vars.DOCKERHUB_USUARIO }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::warning::DOCKERHUB_TOKEN is not set: Docker Hub copy skipped"
+            exit 0
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USUARIO" --password-stdin
+          org=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          dh_org="${{ vars.DOCKERHUB_ORG }}"; dh_org="${dh_org:-$org}"
+          V=$(tr -d '[:space:]' < despliegue/nodo/VERSION)
+          for svc in consola sensor actualizador; do
+            origen="ghcr.io/$org/sugardaddy-$svc:$V"
+            destino="docker.io/$dh_org/sugardaddy-$svc"
+            digest=$(docker buildx imagetools inspect "$origen" --format '{{.Manifest.Digest}}')
+            # Misma imagen, mismo digest: solo se añaden etiquetas en el otro registro.
+            docker buildx imagetools create --tag "$destino:$V" --tag "$destino:latest" "$origen@$digest"
+            copia=$(docker buildx imagetools inspect "$destino:$V" --format '{{.Manifest.Digest}}')
+            [ "$copia" = "$digest" ] || { echo "::error::$destino:$V has $copia, expected $digest" >&2; exit 1; }
+            echo "$destino:$V -> $digest"
+          done

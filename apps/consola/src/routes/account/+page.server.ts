@@ -131,6 +131,12 @@ export const actions = {
 		const id = idLocal(locals);
 		if (!id) return fail(403, { error: 'Only users with local sign-in can change this here.' });
 		const f = await request.formData();
+		/*
+		 * Un factor nuevo es acceso duradero: con solo una sesión robada no se da de
+		 * alta (auditoría C37). Se pide la contraseña, como para el correo o los códigos.
+		 */
+		if (!(await claveCorrecta(id, String(f.get('clave') ?? ''))))
+			return fail(400, { error: 'Enter your current password to add an authenticator app.' });
 		const primero = (await factores(id)).length === 0;
 		const r = await altaTotp(
 			locals.usuario!.correo,

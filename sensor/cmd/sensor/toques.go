@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/evento"
@@ -38,6 +40,8 @@ const (
 	vidaToque = time.Minute
 	// A cuántas trampas a la vez: «todas» pueden ser decenas.
 	toquesALaVez = 8
+	// Cuántos toques se hacen de un mismo plan, como mucho (C62): ni «todas» llega a tanto.
+	toquesPorPlan = 64
 	// El campo del evento donde va el código.
 	campoToque = "toque"
 )
@@ -130,13 +134,30 @@ func valido(o plan.Toque) bool {
 // tocar hace los toques pedidos sin parar el bucle del sensor y cuenta a la
 // consola cómo ha ido cada uno. Se apunta antes de conectar: el evento puede
 // escribirse antes de que vuelva el Dial.
-func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, informar func(context.Context, string, bool, string) error) *sync.WaitGroup {
+//
+// Solo a trampas del plan desplegado, como mucho toquesPorPlan, y sin contar a la consola
+// el texto del error, solo si se conectó, se rechazó o no contestó: una consola tomada no
+// usa el sensor de escáner de puertos de la red en que está (C62, ZS-12).
+func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan.TrampaPlan, informar func(context.Context, string, bool, string) error) *sync.WaitGroup {
 	var todos sync.WaitGroup
 	turno := make(chan struct{}, toquesALaVez)
+	enPlan := map[string]bool{}
+	for _, sp := range trampas {
+		enPlan[sp.ID] = true
+	}
+	hechos := 0
 	for _, o := range ordenes {
 		if !valido(o) {
 			slog.Warn("malformed touch", "id", o.ID, "trampa", o.Trampa)
 			continue
+		}
+		if !enPlan[o.Trampa] {
+			slog.Warn("touch to a decoy that is not in the plan: not done", "id", o.ID, "trampa", o.Trampa)
+			continue
+		}
+		if hechos++; hechos > toquesPorPlan {
+			slog.Warn("too many touches in one plan: the rest are not done", "tope", toquesPorPlan)
+			break
 		}
 		todos.Add(1)
 		go func() {
@@ -148,7 +169,7 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, informar func(
 			c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(o.Direccion, strconv.Itoa(o.Puerto)))
 			detalle := ""
 			if err != nil {
-				detalle = err.Error()
+				detalle = motivoToque(err)
 			} else {
 				if l, ok := c.LocalAddr().(*net.TCPAddr); ok {
 					t.conPuerto(a, l.Port)
@@ -162,4 +183,16 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, informar func(
 		}()
 	}
 	return &todos
+}
+
+// motivoToque: por qué no se conectó, sin direcciones ni el texto del sistema.
+func motivoToque(err error) string {
+	var ne net.Error
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	case errors.As(err, &ne) && ne.Timeout():
+		return "no answer"
+	}
+	return "could not connect"
 }

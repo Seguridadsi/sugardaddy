@@ -116,6 +116,7 @@
 				data.ca && 'ca',
 				data.marca && 'marca',
 				data.anfitrion && 'anfitrion',
+				data.peticionesApi > 0 && 'peticiones',
 				data.versionPorAprobar && 'aprobar-version',
 				data.revisionVencida && 'revision-accesos',
 				data.actualizacion?.version && 'actualizacion'
@@ -130,8 +131,25 @@
 
 	/* En un móvil el menú se abre encima de la página y se cierra al elegir. */
 	let abierto = $state(false);
-	afterNavigate(() => (abierto = false));
+	let cuentaAbierta = $state(false);
+	afterNavigate(() => {
+		abierto = false;
+		cuentaAbierta = false;
+	});
+
+	/* El desplegable de la cuenta se cierra al pulsar fuera o con Escape. */
+	const cerrarCuenta = (e: Event) => {
+		if (!cuentaAbierta) return;
+		if (
+			e instanceof KeyboardEvent
+				? e.key === 'Escape'
+				: !(e.target as Element).closest?.('.menu-cuenta')
+		)
+			cuentaAbierta = false;
+	};
 </script>
+
+<svelte:window onclick={cerrarCuenta} onkeydown={cerrarCuenta} />
 
 {#snippet icono(nombre: IconoMenu)}
 	<svg class="menu-icono" viewBox="0 0 24 24" aria-hidden="true">
@@ -183,6 +201,32 @@
 		<aside class="menu-lateral" class:abierto id="menu-lateral">
 			{@render marca()}
 
+			<!-- La cuenta, arriba: quién eres, tu zona horaria y salir, en un desplegable. -->
+			<details class="menu-cuenta" bind:open={cuentaAbierta}>
+				<summary class="menu-persona" title={data.usuario.nombre}>
+					<span class="menu-inicial">{data.usuario.nombre.trim().charAt(0).toUpperCase()}</span>
+					<span>
+						<b>{data.usuario.nombre}</b>
+						<small>{nombreRol(data.usuario.roles)}</small>
+					</span>
+					<svg class="menu-cuenta-flecha" viewBox="0 0 24 24" aria-hidden="true"
+						><path d="m6 9 6 6 6-6" /></svg
+					>
+				</summary>
+				<div class="menu-cuenta-panel">
+					<SelectorZona guardada={data.zonaGuardada} navegador={data.zonaNavegador} />
+					<div class="menu-cuenta-acciones">
+						{#if data.usuario.oid?.startsWith('local:')}
+							<a class="menu-accion" href={resolve('/account')}>{@render icono('cuenta')} Account</a
+							>
+						{/if}
+						<form method="POST" action="/auth/logout">
+							<button class="menu-accion">{@render icono('salir')} Sign out</button>
+						</form>
+					</div>
+				</div>
+			</details>
+
 			<p class="menu-nodo" title="{data.cliente.nombre} · {data.cliente.nodo}">
 				{#if data.logo}
 					<img class="logo" src="/marca/logo?h={data.logo}" alt="" />
@@ -208,31 +252,16 @@
 							<a href="{e.href}{e.hash ?? ''}" aria-current={actual(e) ? 'page' : undefined}>
 								{@render icono(e.icono)}
 								{e.texto}
+								{#if e.texto === 'Settings' && data.peticionesApi > 0}
+									<span class="menu-globo mono" title="Deployment requests awaiting approval"
+										>{data.peticionesApi}</span
+									>
+								{/if}
 							</a>
 						{/each}
 					</div>
 				{/each}
 			</nav>
-
-			<div class="menu-cuenta">
-				<span class="menu-cuenta-titulo">Signed in as</span>
-				<div class="menu-persona" title={data.usuario.nombre}>
-					<span class="menu-inicial">{data.usuario.nombre.trim().charAt(0).toUpperCase()}</span>
-					<span>
-						<b>{data.usuario.nombre}</b>
-						<small>{data.cliente.nombre} · {nombreRol(data.usuario.roles)}</small>
-					</span>
-				</div>
-				<SelectorZona guardada={data.zonaGuardada} navegador={data.zonaNavegador} />
-				<div class="menu-cuenta-acciones">
-					{#if data.usuario.oid?.startsWith('local:')}
-						<a class="menu-accion" href={resolve('/account')}>{@render icono('cuenta')} Account</a>
-					{/if}
-					<form method="POST" action="/auth/logout">
-						<button class="menu-accion">{@render icono('salir')} Sign out</button>
-					</form>
-				</div>
-			</div>
 		</aside>
 
 		<div class="zona">
@@ -339,6 +368,16 @@
 								<a href="/settings/host">Review</a>
 							</p>
 						{/if}
+						{#if avisoActual === 'peticiones'}
+							<p class="actualizacion">
+								{data.peticionesApi === 1
+									? 'An AI agent is asking for approval to deploy decoys.'
+									: `${data.peticionesApi} deployment requests from AI agents are waiting for approval.`}
+								Nothing is deployed until an administrator approves.
+								<a href="/settings/api?tab=requests">Review</a>
+							</p>
+						{/if}
+
 						{#if avisoActual === 'pentest' && data.pentest}
 							<p class="pentest">
 								Pentest mode "{data.pentest.nombre}" until {diaHora(data.pentest.hasta)}: activity

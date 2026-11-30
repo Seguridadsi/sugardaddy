@@ -32,6 +32,7 @@ import { rotacionEnCurso } from './rotacion-manual';
 import type { Bd } from './destinos';
 import { hechosDe } from './hechos';
 import { nonceAbierto } from './pruebas';
+import { claveDelNodo } from './secretos';
 import { comprobarSello } from './sello-pasos';
 
 /*
@@ -245,8 +246,8 @@ export type FichaDePasos = ReturnType<typeof fichaDePasos>;
  * nodo que autentica que los generó este nodo y nadie los cambió luego en la
  * base de datos. Si no cuadra, no se descargan («sello-roto»); si el nodo ya no
  * puede comprobarlo (su clave falta o cambió), hay que regenerarlos
- * («sello-ilegible»). Unos pasos de antes, sin sello, se sirven con el sha256 a
- * secas, como siempre.
+ * («sello-ilegible»). Sin sello, solo en un nodo sin clave (con el sha256 a
+ * secas); con clave, hay que regenerarlos («sin-sello»).
  */
 export async function descargarPasos(
 	quien: string,
@@ -264,6 +265,7 @@ export async function descargarPasos(
 	| 'no-cuadran'
 	| 'sello-roto'
 	| 'sello-ilegible'
+	| 'sin-sello'
 	| 'sin-secreto'
 > {
 	const [t] = await db
@@ -282,6 +284,13 @@ export async function descargarPasos(
 		const sello = comprobarSello(p.sha256, p.sello);
 		if (sello === 'sin-clave' || sello === 'otra-clave') return 'sello-ilegible';
 		if (sello !== 'ok') return 'sello-roto';
+	} else if (claveDelNodo()) {
+		/*
+		 * Con clave en el nodo, unos pasos sin sello no se sirven: si no, borrar el
+		 * sello en la base de datos bastaba para que se descargaran cambiados
+		 * (auditoría C08). Los de antes del sello se regeneran desde la ficha.
+		 */
+		return 'sin-sello';
 	}
 	const conSecretos = parte === 'colocar' && (formato === 'ps1' || formato === 'sh');
 	const secretos: Record<string, string> | null | undefined =

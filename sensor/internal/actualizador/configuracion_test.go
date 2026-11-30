@@ -509,7 +509,7 @@ func TestVueltaAtras(t *testing.T) {
 // firmada queda para el sensor. Si algo falla, las dos cosas vuelven a como estaban.
 func TestConfianzaYVersionFirmadaParaElSensor(t *testing.T) {
 	n := nuevoNodo(t)
-	nueva, _ := claveB64(t)
+	nueva, privNueva := claveB64(t)
 	r := releaseConConfiguracion("services: {}\n")
 	r.Servicios = map[string]string{"consola": "ejemplo.azurecr.io/consola@sha256:" + strings.Repeat("a", 64)}
 	r.Actualizador = "ejemplo.azurecr.io/actualizador@sha256:" + strings.Repeat("b", 64)
@@ -533,13 +533,28 @@ func TestConfianzaYVersionFirmadaParaElSensor(t *testing.T) {
 		t.Fatalf("la versión firmada para el sensor: %s", guardada)
 	}
 
+	// Ahora el nodo confía en dos claves: lo que cambia la confianza pide las dos firmas, también
+	// en el auxiliar (C01, 2026-11-27).
+	dos := func(r Release) ReleaseFirmada {
+		f := n.firmada(t, r)
+		pk, _ := ClaveVerificable(nueva)
+		f.Firmas = []Firma{{Clave: Huella(pk), Firma: base64.StdEncoding.EncodeToString(ed25519.Sign(privNueva, []byte(f.Release)))}}
+		return f
+	}
 	// Una segunda que cambia la lista y retira el legado, pero no queda sana.
 	otra, _ := claveB64(t)
 	r.Version = "0.13.0"
 	lista := "cloud:" + otra + ",licencias:" + otra + ",delegaciones:" + otra
 	r.Confianza = &ConfianzaNueva{Claves: lista, RetirarLegado: true}
+	// Con una sola firma, ni se empieza.
+	if res := n.app.Aplicar(context.Background(), n.firmada(t, r)); res.Estado != "fallida" || !strings.Contains(res.Detalle, "different trusted keys") {
+		t.Fatalf("una firma: %+v", res)
+	}
+	if e := leer(t, n.dir, ".env"); e != env {
+		t.Fatal("con una firma, .env no se toca")
+	}
 	_ = os.WriteFile(filepath.Join(n.dir, "FALLA"), nil, 0o644)
-	if res := n.app.Aplicar(context.Background(), n.firmada(t, r)); res.Estado != "fallida" {
+	if res := n.app.Aplicar(context.Background(), dos(r)); res.Estado != "fallida" {
 		t.Fatalf("%+v", res)
 	}
 	if e := leer(t, n.dir, ".env"); e != env {
@@ -551,7 +566,7 @@ func TestConfianzaYVersionFirmadaParaElSensor(t *testing.T) {
 	_ = os.Remove(filepath.Join(n.dir, "FALLA"))
 
 	// Y bien aplicada: cambia la lista y la de legado queda vacía.
-	if res := n.app.Aplicar(context.Background(), n.firmada(t, r)); res.Estado != "aplicada" {
+	if res := n.app.Aplicar(context.Background(), dos(r)); res.Estado != "aplicada" {
 		t.Fatalf("%+v", res)
 	}
 	env = leer(t, n.dir, ".env")

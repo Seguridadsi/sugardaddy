@@ -219,6 +219,29 @@ export function sellarEtapa1(texto: string, claves: string, legado: string): str
 		.replace(LINEA_LEGADO, `SD_LEGADO='${legado}'`);
 }
 
+/* ---------- la versión mínima grabada en la etapa 1 (V15) ---------- */
+
+/*
+ * La etapa 1 rechaza cualquier versión firmada por debajo de la que lleva grabada en
+ * SD_VERSION_MINIMA: un panel tomado no puede hacer que una máquina nueva instale una versión
+ * vieja con fallos ya arreglados. La sube la publicación (herramientas/etapa1.ts suelo).
+ */
+const LINEA_SUELO = /^SD_VERSION_MINIMA='([^'\n]*)'$/m;
+const FORMA_VERSION = /^\d{1,9}\.\d{1,9}\.\d{1,9}$/;
+
+/* La versión mínima que lleva grabada una etapa 1, o null si no tiene la línea o está mal formada. */
+export function sueloDeEtapa1(texto: string): string | null {
+	const m = LINEA_SUELO.exec(texto);
+	return m && FORMA_VERSION.test(m[1]) ? m[1] : null;
+}
+
+/* La etapa 1 con otra versión mínima grabada. El resto del guion no se toca. */
+export function conSueloEtapa1(texto: string, version: string): string {
+	if (!LINEA_SUELO.test(texto)) throw new Error('la etapa 1 no tiene la línea SD_VERSION_MINIMA');
+	if (!FORMA_VERSION.test(version)) throw new Error(`versión mínima mal formada: ${version}`);
+	return texto.replace(LINEA_SUELO, `SD_VERSION_MINIMA='${version}'`);
+}
+
 /*
  * Una firma como la quiere `openssl` en un fichero aparte: la de Ed25519, tal cual (64
  * bytes); la de ECDSA P-256, que aquí va en r||s, en DER. null si no es una firma de 64

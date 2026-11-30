@@ -47,9 +47,10 @@ export const actions = {
 
 		/*
 		 * Recuperar la contraseña no salta el segundo factor: quien tenga el correo
-		 * pero no el móvil (o la passkey) se queda aquí. Si aún le falta el correo
+		 * pero no el móvil (o la passkey) se queda aquí, y la contraseña nueva no se
+		 * escribe hasta superarlo (r.pendiente, C41). Si aún le falta el correo
 		 * de recuperación, se le pide después (segundo-factor.ts).
 		 */
-		redirect(303, await despuesDeLaClave(cookies, r.id, r.identidad, '/'));
+		redirect(303, await despuesDeLaClave(cookies, r.id, r.identidad, '/', r.pendiente));
 	}
 };

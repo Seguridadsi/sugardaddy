@@ -57,3 +57,13 @@ export async function vieneDeCaddy(ip: string): Promise<boolean> {
 export function olvidarCaddy() {
 	cache = null;
 }
+
+/*
+ * Por dónde llegó cada petición (auditoría V06): hooks.server.ts lo apunta en las
+ * de /api/sensor/ y ca-sensores.ts lo mira. true: por Caddy; false: directa a
+ * consola:3000 (el sensor local, el actualizador o alguien que no debería); sin
+ * apuntar: no se sabe (desarrollo, pruebas). Sin cambiar las 20 rutas que llaman a sensorDe.
+ */
+const conexiones = new WeakMap<Request, boolean>();
+export const apuntarConexion = (r: Request, porCaddy: boolean) => void conexiones.set(r, porCaddy);
+export const llegoPorCaddy = (r: Request): boolean | undefined => conexiones.get(r);

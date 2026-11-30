@@ -15,6 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
+	"strings"
 )
 
 // Enlace es el nombre del enchufe abstracto (despliegue.EnlaceAcompanante).
@@ -53,27 +55,88 @@ const (
 	tipoARP  = 0x0806
 )
 
+// Origenes son las IP de origen con las que la trampa puede mandar: las IPv4 de su
+// interfaz (la trampa, sin NET_ADMIN, no las puede cambiar) y, en la darknet, sus redes
+// oscuras. Nunca la de la puerta de enlace.
+type Origenes struct {
+	Propias  [][4]byte
+	Oscuras  []*net.IPNet
+	Pasarela [4]byte // 0.0.0.0: no se sabe
+}
+
+// Permite: ip es de la trampa y no es la puerta de enlace.
+func (o Origenes) Permite(ip [4]byte) bool {
+	if ip == ([4]byte{}) || ip == o.Pasarela {
+		return false
+	}
+	for _, p := range o.Propias {
+		if p == ip {
+			return true
+		}
+	}
+	for _, r := range o.Oscuras {
+		if r.Contains(net.IP(ip[:])) {
+			return true
+		}
+	}
+	return false
+}
+
+// RedesOscuras lee la lista de redes oscuras de la darknet («10.0.0.0/24, …», la de
+// SD_DARKNET_RANGOS): solo CIDR IPv4, como mucho 32.
+func RedesOscuras(lista string) ([]*net.IPNet, error) {
+	var rs []*net.IPNet
+	for _, p := range strings.Split(lista, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		_, r, err := net.ParseCIDR(p)
+		if err != nil || r.IP.To4() == nil || len(r.Mask) != 4 {
+			return nil, fmt.Errorf("dark network not understood: %.32q", p)
+		}
+		if len(rs) == 32 {
+			return nil, errors.New("at most 32 dark networks")
+		}
+		rs = append(rs, r)
+	}
+	return rs, nil
+}
+
 // TramaPermitida decide si una trama que manda la trampa sale al segmento: entre
 // 42 y 1514 bytes (sin FCS), con la MAC de origen de la interfaz, IPv4 o ARP, y
-// si es ARP, con esa misma MAC como emisora (nada de envenenar con otra).
-func TramaPermitida(t []byte, mac net.HardwareAddr) error {
+// si es ARP, con esa misma MAC como emisora (nada de envenenar con otra). La IP de
+// origen (la del emisor en ARP) tiene que ser una de las suyas (Origenes): con su MAC
+// pero otra IP, la trampa envenenaría el ARP del segmento o suplantaría a otro equipo
+// (C18, auditoría 2026-11-27).
+func TramaPermitida(t []byte, mac net.HardwareAddr, o Origenes) error {
 	if len(t) < 42 || len(t) > 1514 {
 		return errors.New("frame size")
 	}
 	if len(mac) != 6 || string(t[6:12]) != string(mac) {
 		return errors.New("source MAC is not the decoy's")
 	}
+	var origen [4]byte
 	switch binary.BigEndian.Uint16(t[12:14]) {
 	case tipoIPv4:
-		return nil
+		// Cabecera IPv4: versión 4 y origen en 26:30.
+		if t[14]>>4 != 4 {
+			return errors.New("not IPv4")
+		}
+		copy(origen[:], t[26:30])
 	case tipoARP:
-		// ARP sobre Ethernet/IPv4: emisor en 22:28.
-		if binary.BigEndian.Uint16(t[14:16]) != 1 || binary.BigEndian.Uint16(t[16:18]) != tipoIPv4 || string(t[22:28]) != string(mac) {
+		// ARP sobre Ethernet/IPv4: emisor en 22:28 y su IP en 28:32.
+		if binary.BigEndian.Uint16(t[14:16]) != 1 || binary.BigEndian.Uint16(t[16:18]) != tipoIPv4 ||
+			t[18] != 6 || t[19] != 4 || string(t[22:28]) != string(mac) {
 			return errors.New("ARP sender is not the decoy's")
 		}
-		return nil
+		copy(origen[:], t[28:32])
+	default:
+		return errors.New("only IPv4 and ARP")
 	}
-	return errors.New("only IPv4 and ARP")
+	if !o.Permite(origen) {
+		return errors.New("source IP is not the decoy's")
+	}
+	return nil
 }
 
 // interfazDeLaTrampa: la primera interfaz levantada que no es loopback, la que
@@ -89,4 +152,21 @@ func interfazDeLaTrampa() (*net.Interface, error) {
 		}
 	}
 	return nil, errors.New("the decoy has no network interface")
+}
+
+// pasarelaDeRutas: la puerta de enlace de la ruta por defecto en /proc/net/route (en hex,
+// en el orden de la máquina, que en amd64 y arm64 es little endian).
+func pasarelaDeRutas(tabla string) [4]byte {
+	for _, l := range strings.Split(tabla, "\n")[1:] {
+		c := strings.Fields(l)
+		if len(c) < 3 || c[1] != "00000000" {
+			continue
+		}
+		v, err := strconv.ParseUint(c[2], 16, 32)
+		if err != nil || v == 0 {
+			continue
+		}
+		return [4]byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)}
+	}
+	return [4]byte{}
 }

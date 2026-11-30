@@ -16,8 +16,10 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -
 # porque de ella salen el actualizador y sd-motor, los únicos que hablan con el
 # socket de Docker, y el acompañante de captura (NET_RAW). El sensor ya no: los
 # compose lo arrancan como 65532 y sin el socket (docs/diseno/aislamiento-trampas.md).
-FROM gcr.io/distroless/static:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3
+FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG BINARIO=sensor
 COPY --from=construccion /out/${BINARIO} /app
+# Root on purpose: the sensor drives the Docker engine and the host firewall.
+# hadolint ignore=DL3002
 USER 0
 ENTRYPOINT ["/app"]

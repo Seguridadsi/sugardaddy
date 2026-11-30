@@ -1,15 +1,19 @@
 import { error, json } from '@sveltejs/kit';
 import { sinLlavePorIp } from '$lib/llave-por-ip';
-import { pendientesAlEntrar } from '$lib/server/auth/local';
+import { claveCorrecta, pendientesAlEntrar } from '$lib/server/auth/local';
 import { opcionesAltaPasskey } from '$lib/server/auth/segundo-factor';
 import { guardarRetoCuenta, COOKIE_RETO_CUENTA, idLocalDe } from '$lib/server/auth/reto-cuenta';
 
 /* Añadir una passkey desde Mi cuenta: las opciones de registro. */
-export const POST = async ({ url, cookies, locals }) => {
+export const POST = async ({ url, cookies, locals, request }) => {
 	const id = idLocalDe(locals);
 	if (!id) error(403, 'Only users with local sign-in can add a passkey.');
 	const porIp = sinLlavePorIp(url.hostname);
 	if (porIp) error(400, porIp);
+	/* Con solo una sesión robada no se añade una passkey: antes del reto, la contraseña (C37). */
+	const cuerpo = (await request.json().catch(() => null)) as { clave?: unknown } | null;
+	if (!(await claveCorrecta(id, typeof cuerpo?.clave === 'string' ? cuerpo.clave : '')))
+		error(400, 'Enter your current password to add a passkey.');
 	const usuario = (await pendientesAlEntrar(id))?.usuario ?? 'user';
 	const o = await opcionesAltaPasskey(url.hostname, id, usuario);
 	cookies.set(COOKIE_RETO_CUENTA, guardarRetoCuenta({ reto: o.challenge, id }), {

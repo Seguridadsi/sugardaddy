@@ -11,14 +11,13 @@ export const GRUPOS_AJUSTES = [
 	{ id: 'events', texto: 'Events and data' },
 	{ id: 'integrations', texto: 'Integrations' },
 	{ id: 'central', texto: 'Central' },
+	/* Las estadísticas de uso anónimas (estadisticas-uso.ts): solo en Community. */
+	{ id: 'usage', texto: 'Usage statistics', solo: 'community' },
 	{ id: 'all', texto: 'All' }
 ] as const;
 export type GrupoAjustes = (typeof GRUPOS_AJUSTES)[number]['id'];
 
 type PaginaAjustes = { id: string; texto: string; ruta: `/settings/${string}` };
-
-/* La API es de Cloud: construir-community.sh deja esta lista vacía. */
-const PAGINAS_CLOUD: readonly PaginaAjustes[] = [];
 
 /*
  * La exportación completa (la salida del cliente) y las copias fuera de la máquina
@@ -37,5 +36,6 @@ export const PAGINAS_AJUSTES: readonly PaginaAjustes[] = [
 		texto: 'Sensor certificates',
 		ruta: '/settings/sensor-certificates'
 	},
-	...PAGINAS_CLOUD
+	/* La API y el MCP del nodo (lib/server/api), en las dos ediciones (Kino, 2026-11-28). */
+	{ id: 'api', texto: 'API', ruta: '/settings/api' }
 ];

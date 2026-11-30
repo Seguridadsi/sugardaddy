@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -126,7 +127,7 @@ func TestTocarConectaApuntaElPuertoEInforma(t *testing.T) {
 
 	var ts toques
 	informar, informes := recogerInformes()
-	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, informar).Wait()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
 
 	got := informes()
 	if len(got) != 1 || !got[0].ok || got[0].id != "t1" {
@@ -148,7 +149,7 @@ func TestTocarUnPuertoCerradoLoCuenta(t *testing.T) {
 
 	var ts toques
 	informar, informes := recogerInformes()
-	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, informar).Wait()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
 	got := informes()
 	if len(got) != 1 || got[0].ok || got[0].detalle == "" {
 		t.Fatalf("informes = %+v", got)
@@ -163,8 +164,52 @@ func TestTocarDescartaOrdenesMalFormadas(t *testing.T) {
 		{ID: "t2", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: 70000, Codigo: "x"},
 		{ID: "t3", Trampa: "ftp", Direccion: "", Puerto: 21, Codigo: "x"},
 		{ID: "t4", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: 21, Codigo: ""},
-	}, informar).Wait()
+	}, enPlan("ftp"), informar).Wait()
 	if got := informes(); len(got) != 0 {
 		t.Fatalf("informes = %+v", got)
+	}
+}
+
+func enPlan(ids ...string) []plan.TrampaPlan {
+	var r []plan.TrampaPlan
+	for _, id := range ids {
+		r = append(r, plan.TrampaPlan{ID: id})
+	}
+	return r
+}
+
+// C62 (auditoría 2026-11-27): un toque a una trampa que no está en el plan no abre conexión,
+// y uno fallido no cuenta a la consola el texto del error.
+func TestTocarSoloTrampasDelPlan(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	aceptadas := make(chan struct{}, 4)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			aceptadas <- struct{}{}
+			c.Close()
+		}
+	}()
+	puerto := l.Addr().(*net.TCPAddr).Port
+	var ts toques
+	informar, informes := recogerInformes()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ajena", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
+	if got := informes(); len(got) != 0 || len(aceptadas) != 0 {
+		t.Fatalf("toque a una trampa fuera del plan: %+v, %d conexiones", got, len(aceptadas))
+	}
+	l2, _ := net.Listen("tcp", "127.0.0.1:0")
+	cerrado := l2.Addr().(*net.TCPAddr).Port
+	l2.Close()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t2", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: cerrado, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
+	got := informes()
+	if len(got) != 1 || got[0].ok || strings.Contains(got[0].detalle, "127.0.0.1") || strings.Contains(got[0].detalle, "dial") {
+		t.Fatalf("informe sin el texto del error: %+v", got)
 	}
 }

@@ -13,7 +13,7 @@
  * tildes, nada más. Con alerta, el evento sube a crítico; la línea firmada
  * del sensor no se toca.
  */
-import { and, desc, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Evento, Severidad } from '@sugardaddy/contrato';
 import { db, schema as s } from './db';
 import { honeycosas, traductorDeTrampa } from './catalogo';
@@ -23,6 +23,7 @@ import {
 	CREDENCIAL_CADUCADA,
 	MAXIMO_CREDENCIAL,
 	abrir,
+	enmascararLinea,
 	huella,
 	proteger
 } from './credenciales-protegidas';
@@ -337,7 +338,47 @@ export async function cifrarAnteriores(desde: Date | null = null): Promise<numbe
  * cuándo. Con margen: lo que una transacción larga confirme tarde también entra
  * en la pasada siguiente.
  */
+/*
+ * La cuarentena de antes de B-09 guardaba la línea tal cual: con la contraseña o el hash
+ * en claro en la base (y en las copias) hasta el plazo de los eventos, un año, cuando las
+ * credenciales tienen 90 días (auditoría V08). Se enmascaran una vez, como se enmascaran
+ * hoy al guardarlas (enmascararLinea es idempotente). Por la clave primaria, a trozos.
+ */
+const AJUSTE_CUARENTENA = 'cuarentena-enmascarada';
+export async function enmascararCuarentena(): Promise<number> {
+	const [hecho] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, AJUSTE_CUARENTENA));
+	if (hecho) return 0;
+	const claves = clavesCredencial();
+	let ultimo = 0;
+	let cambiadas = 0;
+	for (;;) {
+		const tanda = await db
+			.select({ id: s.cuarentena.id, linea: s.cuarentena.linea })
+			.from(s.cuarentena)
+			.where(gt(s.cuarentena.id, ultimo))
+			.orderBy(s.cuarentena.id)
+			.limit(500);
+		if (!tanda.length) break;
+		for (const f of tanda) {
+			const tapada = enmascararLinea(f.linea, claves);
+			if (tapada !== f.linea) {
+				await db.update(s.cuarentena).set({ linea: tapada }).where(eq(s.cuarentena.id, f.id));
+				cambiadas++;
+			}
+		}
+		ultimo = tanda[tanda.length - 1].id;
+	}
+	await db
+		.insert(s.ajustes)
+		.values({ clave: AJUSTE_CUARENTENA, valor: { cambiadas, cuando: new Date().toISOString() } })
+		.onConflictDoNothing();
+	return cambiadas;
+}
+
 export async function rellenarSiHaceFalta() {
+	const enCuarentena = await enmascararCuarentena();
+	if (enCuarentena)
+		console.log(`[credenciales] ${enCuarentena} quarantined lines with credentials masked`);
 	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, AJUSTE_CIFRADO));
 	const antes = (f?.valor as { hasta?: string } | undefined)?.hasta;
 	const empieza = new Date(Date.now() - 10 * 60_000);

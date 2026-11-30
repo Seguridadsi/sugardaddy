@@ -110,6 +110,11 @@ func (a *Aplicacion) Aplicar(ctx context.Context, f ReleaseFirmada) Resultado {
 	if inst := VersionInstalada(a.ruta("versiones.env")); VueltaAtras(inst, r.Version) {
 		return a.resultado(r.Version, "fallida", "version "+r.Version+" is older than the installed "+inst+": not applied")
 	}
+	// El umbral de dos firmas otra vez, aquí, antes de tocar .env (aplicarConfianza) o
+	// versiones.env: no se fía de que lo mirara quien lanzó el auxiliar (C01, 2026-11-27).
+	if err := a.comprobarUmbral(r, f); err != nil {
+		return a.resultado(r.Version, "fallida", err.Error())
+	}
 	c := r.Nodo
 	if a.Modo == ModoSensorRemoto {
 		c = r.SensorRemoto
@@ -254,6 +259,22 @@ func (a *Aplicacion) verificar(f ReleaseFirmada) (Release, error) {
 		return Release{}, errors.New("this node's edition is unknown: EDICION is missing in .env")
 	}
 	return VerificarEnNodo(clave, edicion, f)
+}
+
+// comprobarUmbral: ComprobarUmbral con lo que hay en la carpeta del nodo (sus claves, su
+// .env, su versiones.env y sus ficheros).
+func (a *Aplicacion) comprobarUmbral(r Release, f ReleaseFirmada) error {
+	env, err := LeerEnv(a.ruta(".env"))
+	if err != nil {
+		return fmt.Errorf("cannot read .env: %w", err)
+	}
+	versiones, _ := LeerEnv(a.ruta("versiones.env"))
+	leer := func(n string) (string, bool) {
+		b, err := os.ReadFile(a.ruta(n))
+		return string(b), err == nil
+	}
+	conf := ConfianzaDelEntorno(func(k string) string { return env[k] })
+	return ComprobarUmbral(conf, r, f, CambiosSensibles(r, a.Modo, env, versiones, leer))
 }
 
 // EdicionDelAuxiliar es la edición con la que el auxiliar liga cada versión, la misma

@@ -170,6 +170,14 @@
 						</div>
 						{@render acciones(p, '')}
 					{/if}
+					{#if data.estadisticasActivas !== null}
+						<p class="ayuda">
+							Once a day this node sends SeguridadSI anonymous usage statistics: a random
+							installation identifier, the version and the dates of these setup steps, nothing else.
+							They are {data.estadisticasActivas ? 'on' : 'off'}; change it in
+							<a href="/settings?tab=usage">Settings → Usage statistics</a>.
+						</p>
+					{/if}
 				{:else if p.id === 'avisos'}
 					{#if h.hayAvisos}
 						<p>

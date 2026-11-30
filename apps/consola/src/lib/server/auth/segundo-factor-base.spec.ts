@@ -90,7 +90,7 @@ describe.skipIf(!hayBase)('segundo factor contra base de datos', () => {
 		expect(await sf.despuesDeLaClave(c, ana.id, ana.identidad, '/events')).toBe(
 			'/sign-in/second-factor'
 		);
-		const p = sf.leerPaso(c)!;
+		const p = (await sf.leerPaso(c))!;
 		expect(p.modo).toBe('alta');
 		/* Ninguna sesión todavía. */
 		const [n] = await db
@@ -130,7 +130,7 @@ describe.skipIf(!hayBase)('segundo factor contra base de datos', () => {
 
 		const c = galletas();
 		await sf.despuesDeLaClave(c, ana.id, ana.identidad, '/');
-		const p = sf.leerPaso(c)!;
+		const p = (await sf.leerPaso(c))!;
 		const b = totp.desdeBase32(secreto)!;
 		const ahora = t0 + 10 * 365 * 86_400_000;
 		const r1 = await sf.verificarCodigo(c, p, totp.codigo(b, totp.pasoDe(ahora)), ahora);
@@ -145,7 +145,7 @@ describe.skipIf(!hayBase)('segundo factor contra base de datos', () => {
 	it('códigos de recuperación: cada uno una vez, y quedan en la auditoría', async () => {
 		const c = galletas();
 		await sf.despuesDeLaClave(c, ana.id, ana.identidad, '/');
-		const p = sf.leerPaso(c)!;
+		const p = (await sf.leerPaso(c))!;
 		const r = await sf.verificarRecuperacion(c, p, codigos[0].toLowerCase().replace('-', ' '));
 		expect(r).toEqual({ ok: true, factor: 'recuperacion', quedan: 9 });
 		expect((await sf.verificarRecuperacion(c, p, codigos[0])).ok).toBe(false);
@@ -158,30 +158,48 @@ describe.skipIf(!hayBase)('segundo factor contra base de datos', () => {
 		expect(a.detalle).toMatchObject({ usuario: `${P}-ana`, quedan: 9 });
 	});
 
-	it('cinco fallos acaban el paso y bloquean al usuario (también para la contraseña)', async () => {
+	it('cinco fallos acaban el paso y bloquean el segundo factor; una contraseña buena no lo desbloquea (C04)', async () => {
 		const c = galletas();
 		await sf.despuesDeLaClave(c, ana.id, ana.identidad, '/');
-		const p = sf.leerPaso(c)!;
+		const p = (await sf.leerPaso(c))!;
 		let ultimo;
 		for (let i = 0; i < sf.INTENTOS_POR_PASO; i++)
 			ultimo = await sf.verificarCodigo(c, p, '000000');
 		expect(ultimo).toMatchObject({ ok: false, fin: true });
-		expect(sf.leerPaso(c)).toBeNull();
-		expect((await local.verificar(`${P}-ana`, CLAVE)).ok).toBe(false);
+		expect(await sf.leerPaso(c)).toBeNull();
 
-		/* Pasado el bloqueo, un acierto deja el contador a cero. */
+		/*
+		 * La contraseña buena pone a cero SU freno, no el del factor: el siguiente
+		 * código, aunque sea el bueno, ni se mira (antes, cada contraseña buena daba
+		 * otra tanda de códigos sin límite).
+		 */
+		for (let vuelta = 0; vuelta < 3; vuelta++) {
+			expect((await local.verificar(`${P}-ana`, CLAVE)).ok).toBe(true);
+			const cx = galletas();
+			await sf.despuesDeLaClave(cx, ana.id, ana.identidad, '/');
+			const px = (await sf.leerPaso(cx))!;
+			const bueno = totp.codigo(totp.desdeBase32(secreto)!, totp.pasoDe(Date.now()));
+			expect(await sf.verificarCodigo(cx, px, bueno)).toMatchObject({ ok: false, fin: true });
+		}
+
+		/* Pasado el bloqueo, un acierto deja los dos contadores a cero. */
 		await db
 			.update(s.usuariosLocales)
-			.set({ bloqueadoHasta: null })
+			.set({ segundoFactorBloqueadoHasta: null })
 			.where(eq(s.usuariosLocales.id, ana.id));
 		const c2 = galletas();
 		await sf.despuesDeLaClave(c2, ana.id, ana.identidad, '/');
-		expect((await sf.verificarRecuperacion(c2, sf.leerPaso(c2)!, codigos[1])).ok).toBe(true);
+		expect((await sf.verificarRecuperacion(c2, (await sf.leerPaso(c2))!, codigos[1])).ok).toBe(
+			true
+		);
 		const [u] = await db
-			.select({ n: s.usuariosLocales.intentosFallidos })
+			.select({
+				n: s.usuariosLocales.intentosFallidos,
+				f: s.usuariosLocales.intentosSegundoFactor
+			})
 			.from(s.usuariosLocales)
 			.where(eq(s.usuariosLocales.id, ana.id));
-		expect(u.n).toBe(0);
+		expect(u).toEqual({ n: 0, f: 0 });
 	});
 
 	it('quitar el último factor: no mientras se exija; sin él, también fuera los códigos', async () => {
@@ -222,6 +240,28 @@ describe.skipIf(!hayBase)('segundo factor contra base de datos', () => {
 		const [cerrada] = await db.select().from(s.sesiones).where(eq(s.sesiones.id, ses.id));
 		expect(cerrada.cerrada).not.toBeNull();
 		expect(await sf.queToca(bea.id)).toBe('alta');
+	});
+
+	it('un paso o un reto de cambio abiertos con la contraseña de antes no valen tras restablecerla (C06)', async () => {
+		const cris = await nuevo('cris');
+		const c = galletas();
+		expect(await sf.despuesDeLaClave(c, cris.id, cris.identidad, '/')).toBe(
+			'/sign-in/second-factor'
+		);
+		expect(await sf.leerPaso(c)).not.toBeNull();
+		const reto = local.abrirRetoCambio(cris.id, null, await local.versionClave(cris.id));
+		expect(await local.retoCambioVigente(reto)).toBe(cris.id);
+
+		expect((await local.restablecer('admin', cris.id, 'otra contraseña nueva y larga')).ok).toBe(
+			true
+		);
+		expect(await sf.leerPaso(c)).toBeNull();
+		expect(await local.retoCambioVigente(reto)).toBeNull();
+
+		/* Con la nueva se vuelve a empezar y el paso sí vale. */
+		const c2 = galletas();
+		await sf.despuesDeLaClave(c2, cris.id, cris.identidad, '/');
+		expect(await sf.leerPaso(c2)).not.toBeNull();
 	});
 
 	it('retirar al usuario se lleva sus factores', async () => {

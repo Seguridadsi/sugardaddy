@@ -10,11 +10,11 @@ import {
 	trampasDeFabrica
 } from '$lib/server/identidad';
 import { exigir } from '$lib/server/auth/permisos';
+import { puede } from '$lib/permisos';
 import { sesionActual } from '$lib/server/auth/sesion';
 import { listar as usuariosLocales, loginLocalHabilitado } from '$lib/server/auth/local';
 import { estadoExigencia, fijarExigido, resumenPorUsuario } from '$lib/server/auth/segundo-factor';
 import { estadoOidc, guardarOidc, quitarOidc } from '$lib/server/auth/oidc-propio';
-import { estadoSaml, guardarSaml, quitarSaml } from '$lib/server/auth/saml-propio';
 import { ROLES } from '$lib/server/auth/permisos';
 import { configuradoEnEntorno } from '$lib/server/auth/entra';
 import { equipoB2B, estadoB2B, retirarB2B } from '$lib/server/auth/b2b';
@@ -68,7 +68,9 @@ import {
 	renovar,
 	webRegistro
 } from '$lib/server/registro';
+import { compartirAgentes, guardarCompartirAgentes } from '$lib/server/compartir-agentes';
 import { honeycosas } from '$lib/server/catalogo';
+import { estadoEstadisticas, guardarEstadisticas } from '$lib/server/estadisticas-uso';
 import { estadoClaveSello, rotarClaveSello } from '$lib/server/balizas-sello';
 import { MODULOS_REGISTRO } from '$lib/server/modulos-gratis';
 import { DIAS_IP_REGISTRO, MESES_REGISTRO } from '@sugardaddy/canal';
@@ -85,7 +87,13 @@ import {
 	renovar as renovarSoporte,
 	soporte
 } from '$lib/server/soporte';
-import { aplicarPerfilBanca, estadoBanca, fijarSeparacion } from '$lib/server/banca';
+import {
+	aplicarPerfilBanca,
+	apagarSeparacion,
+	estadoBanca,
+	fijarSeparacion,
+	separacionCredenciales
+} from '$lib/server/banca';
 import {
 	estadoCodigoEmergencia,
 	llaves,
@@ -142,6 +150,8 @@ export const load = async ({ locals, url }) => {
 		registro: (await puedeRegistrarse())
 			? {
 					...(await estadoRegistro()),
+					/* Compartir las IP de los agentes de IA (compartir-agentes.ts): encendido de serie. */
+					compartir: (await compartirAgentes()).activo,
 					trampas: honeycosas()
 						.filter((h) => MODULOS_REGISTRO.has(h.id))
 						.map((h) => h.nombre),
@@ -232,6 +242,8 @@ export const load = async ({ locals, url }) => {
 			maximo: DIAS_MAXIMO
 		},
 		codigoEmergencia: await estadoCodigoEmergencia(),
+		/* Las estadísticas de uso anónimas de Community: null en Cloud o con panel. */
+		estadisticas: await estadoEstadisticas(),
 		/* La clave con la que se sellan las señales del relé (balizas-sello.ts). */
 		claveSello: await estadoClaveSello(),
 		recuperacionPanel: await recuperacionPanelActiva(),
@@ -249,13 +261,6 @@ export const load = async ({ locals, url }) => {
 			estado: await estadoOidc(),
 			roles: ROLES,
 			retorno: `${url.origin}/auth/oidc/callback`
-		},
-		saml: {
-			estado: await estadoSaml(),
-			roles: ROLES,
-			/* Lo que se fijará al guardar la primera vez (después, lo guardado). */
-			spEntidad: `${url.origin}/auth/saml/metadata`,
-			acs: `${url.origin}/auth/saml/acs`
 		},
 		entra: {
 			propio: await estadoEntraPropio(),
@@ -361,6 +366,18 @@ export const actions = {
 		const r = await activar(u.correo, codigo);
 		if (!r.ok) return fail(400, { error: r.error });
 		return { mensaje: 'Registration activated. You can now deploy the registration honeypots.' };
+	},
+	compartirAgentes: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		if (!(await puedeRegistrarse()))
+			return fail(400, { error: 'This node does not need registration.' });
+		const activo = (await request.formData()).get('activar') === 'on';
+		await guardarCompartirAgentes(u.correo, activo);
+		return {
+			mensaje: activo
+				? 'This node shares the addresses of AI attack agents again.'
+				: 'This node no longer shares the addresses of AI attack agents.'
+		};
 	},
 	renovarRegistro: async ({ locals }) => {
 		exigir(locals, 'ajustes');
@@ -533,6 +550,18 @@ export const actions = {
 	palabras: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
 		const texto = String((await request.formData()).get('palabras') ?? '');
+		/*
+		 * Cambiar las palabras revisa los eventos anteriores con las contraseñas
+		 * descifradas: con la separación encendida servía a un administrador para
+		 * confirmar una contraseña adivinada sin ver-credenciales (hallazgo 1 de la
+		 * auditoría de código del 2026-11-27).
+		 */
+		if ((await separacionCredenciales()) && !puede(u.roles, 'ver-credenciales'))
+			return fail(403, {
+				error:
+					'With the credential role separation on, alert words cannot be changed by an administrator: they search the captured passwords.',
+				palabras: texto
+			});
 		const r = await guardarPalabras(u.correo, texto);
 		if (!r.ok) return fail(400, { error: r.error, palabras: texto });
 		return {
@@ -670,38 +699,6 @@ export const actions = {
 		if (!r.ok) return fail(400, { oidcError: r.error });
 		redirect(303, '/settings?tab=access#oidc');
 	},
-	/* Guarda el SAML propio, pendiente; la prueba es un enlace, como en OIDC. */
-	samlGuardar: async ({ locals, request, url }) => {
-		const u = exigir(locals, 'ajustes');
-		const f = await request.formData();
-		const datos = {
-			metadatos: String(f.get('metadatos') ?? '').slice(0, 600_000),
-			entidad: String(f.get('entidad') ?? ''),
-			sso: String(f.get('sso') ?? ''),
-			cert: String(f.get('cert') ?? '').slice(0, 50_000),
-			nombre: String(f.get('nombre') ?? ''),
-			atributoRoles: String(f.get('atributoRoles') ?? ''),
-			atributoCorreo: String(f.get('atributoCorreo') ?? ''),
-			roles: Object.fromEntries(ROLES.map((r) => [r, String(f.get(`rol-${r}`) ?? '')])),
-			exigirMfa: f.get('exigirMfa') === 'si',
-			contextos: String(f.get('contextos') ?? ''),
-			pedirContexto: f.get('pedirContexto') === 'si',
-			exigirCifrado: f.get('exigirCifrado') === 'si'
-		};
-		const r = await guardarSaml(u.correo, url.origin, datos);
-		if (!r.ok) {
-			const { metadatos, ...valores } = datos;
-			void metadatos;
-			return fail(400, { samlError: r.error, samlValores: valores });
-		}
-		redirect(303, '/settings?tab=access&saml=guardado#saml');
-	},
-	samlQuitar: async ({ locals, cookies }) => {
-		const u = exigir(locals, 'ajustes');
-		const r = await quitarSaml(u.correo, sesionActual(cookies));
-		if (!r.ok) return fail(400, { samlError: r.error });
-		redirect(303, '/settings?tab=access#saml');
-	},
 	/* Guarda el Entra propio, pendiente, y se va a probarlo con Microsoft. */
 	entraGuardar: async ({ locals, request }) => {
 		const u = exigir(locals, 'ajustes');
@@ -769,6 +766,24 @@ export const actions = {
 		});
 		return { mensaje: 'Sharing settings saved.' };
 	},
+	/* Las estadísticas de uso anónimas de Community (estadisticas-uso.ts). */
+	estadisticas: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const e = await estadoEstadisticas();
+		if (!e) return fail(400, { error: 'This node does not send usage statistics.' });
+		const activo = (await request.formData()).get('activo') === 'on';
+		if (activo && e.apagadoEnEnv)
+			return fail(400, {
+				error:
+					'Usage statistics are turned off in the .env file of this node (ESTADISTICAS_USO=no). Remove that line to turn them on here.'
+			});
+		await guardarEstadisticas(u.correo, activo);
+		return {
+			mensaje: activo
+				? 'Usage statistics on: this node sends the anonymous summary once a day.'
+				: 'Usage statistics off: this node no longer sends anything about its usage.'
+		};
+	},
 	/* Latido mínimo: solo lo de la licencia y las actualizaciones (canal.ts). */
 	latidoMinimo: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
@@ -801,11 +816,19 @@ export const actions = {
 	separacionCredenciales: async ({ locals, request }) => {
 		const u = exigir(locals, 'ajustes');
 		const activa = (await request.formData()).get('activa') === 'si';
-		await fijarSeparacion(u.correo, activa);
+		if (activa) {
+			await fijarSeparacion(u.correo, true);
+			return { mensaje: 'Administrators can no longer reveal captured credentials.' };
+		}
+		/* Apagarla lo deciden dos personas (banca.ts, apagarSeparacion). */
+		const r = await apagarSeparacion(u.correo);
 		return {
-			mensaje: activa
-				? 'Administrators can no longer reveal captured credentials.'
-				: 'Administrators who also have the credential viewer role can reveal credentials again.'
+			mensaje:
+				r === 'pedida'
+					? 'Requested: another administrator has to confirm it within 24 hours.'
+					: r === 'esperando-a-otra'
+						? 'You already requested it: another administrator has to confirm it. With no other administrator, turn it off from the server: node scripts/clave.mjs separacion-apagar.'
+						: 'Administrators who also have the credential viewer role can reveal credentials again.'
 		};
 	},
 	posturaSoporte: async ({ locals, request }) => {

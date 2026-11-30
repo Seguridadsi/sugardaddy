@@ -31,6 +31,7 @@ import (
 	"github.com/kinomakino/sugardaddy/sensor/internal/adaptador"
 	"github.com/kinomakino/sugardaddy/sensor/internal/captura"
 	"github.com/kinomakino/sugardaddy/sensor/internal/catalogo"
+	"github.com/kinomakino/sugardaddy/sensor/internal/conexiones"
 	"github.com/kinomakino/sugardaddy/sensor/internal/confianza"
 	"github.com/kinomakino/sugardaddy/sensor/internal/consola"
 	"github.com/kinomakino/sugardaddy/sensor/internal/despliegue"
@@ -116,6 +117,11 @@ func main() {
 		}
 		fmt.Println(motor.LeerPuertaEnlace(f))
 		os.Exit(0)
+	}
+	// La sonda de las conexiones de la máquina, en su red y con NET_ADMIN (ver
+	// motor.Conexiones): confirma la sesión que dice una trampa (ZS-7).
+	if len(os.Args) == 2 && os.Args[1] == motor.OrdenConexiones {
+		os.Exit(conexiones.Main(os.Stdout))
 	}
 	// La sonda de los puertos y las direcciones de la máquina, en la red del
 	// anfitrión (ver motor.SondaAnfitrion).
@@ -317,6 +323,9 @@ func main() {
 	// Sube las copias de los ficheros capturados, si el nodo activó la captura
 	// (opt-in; ver artefactos.go). Inerte si el plan no la anuncia.
 	go s.subirArtefactos(ctx)
+	// Las sesiones que dicen las trampas, contra lo que ve la máquina (ZS-7, sesiones.go).
+	s.sesiones = nuevasSesiones(s.fotoConexiones)
+	go s.sesiones.correr(ctx)
 	s.correr(ctx)
 }
 
@@ -405,6 +414,11 @@ type sensor struct {
 	}
 	// Lo de su máquina que espera a ver qué dice el plan siguiente (ver propio.go).
 	retenidos []retenido
+	// Lo que dice tener sesión y espera a que la máquina lo confirme (ver sesiones.go).
+	// Sin él (las pruebas), nada se confirma.
+	sesiones *sesiones
+	// cerrando: el sensor se para y lo que espera sale ya, como no confirmado.
+	cerrando bool
 	// Fallo general del motor en el último despliegue: lo mira el punto de salud.
 	falloMotor atomic.Pointer[docker.ErrMotor]
 	// Copias de ficheros capturados pendientes de subir a la consola (captura
@@ -470,6 +484,10 @@ func (s *sensor) correr(ctx context.Context) {
 		}
 		select {
 		case <-ctx.Done():
+			// Lo que esperaba a la confirmación de su sesión no se pierde: sale como no
+			// confirmado a la cola del disco, y se entrega al volver.
+			s.cerrando = true
+			s.leer()
 			slog.Info("sensor stopped")
 			return
 		case <-reloj.C:
@@ -495,7 +513,7 @@ func (s *sensor) actualizarPlan(ctx context.Context) {
 	// Hay plan: el sensor habla con su consola aunque desplegar tarde.
 	s.ultimoPlan.Store(time.Now().Unix())
 	// Antes de desplegar, que puede tardar: quien prueba está esperando.
-	s.toques.tocar(ctx, p.Toques, s.consola.InformarToque)
+	s.toques.tocar(ctx, p.Toques, p.Trampas, s.consola.InformarToque)
 	s.ipPublica.preguntar(ctx, p.IPPublicaEn)
 	s.olvidarParadasRetiradas(p)
 	// Un puerto que la máquina ya tiene en una dirección local (el resolvedor
@@ -831,7 +849,7 @@ func (s *sensor) leer() {
 	}
 	cadena := evento.NuevaCadena(s.estado.UltimoHash)
 	ritmo := s.ritmo.copia()
-	cola := s.abrirCola()
+	cola := s.abrirCola(len(s.plan.Trampas))
 	var nuevas [][]byte
 	// Lo de esta vuelta que entra en la cola (sin los resúmenes de lo
 	// descartado) y lo que no cabe: si no queda disco para escribirla, todo
@@ -848,7 +866,7 @@ func (s *sensor) leer() {
 			slog.Error("could not serialize", "err", err)
 			return
 		}
-		if !cola.cabe(len(linea)) {
+		if !cola.cabe(x.Trampa.ID, len(linea)) {
 			// Fuera de la cola y de la cadena: la consola no verá un hueco.
 			cadena = evento.NuevaCadena(antes)
 			cola.descartar(x, len(linea), false)
@@ -891,6 +909,16 @@ func (s *sensor) leer() {
 	listos, retenidos, olvidados := s.repartirRetenidos()
 	for _, r := range listos {
 		procesar(r.sp, r.e)
+	}
+	// Lo que esperaba a que la máquina confirmara su sesión y ya está decidido.
+	if s.sesiones != nil {
+		for _, x := range s.sesiones.listos(time.Now(), s.cerrando) {
+			if s.ignorarPropio(x.sp, x.e) {
+				retenidos = s.retener(retenidos, x.sp, x.e)
+				continue
+			}
+			procesar(x.sp, x.e)
+		}
 	}
 	posiciones := map[string]seguidor.Posicion{}
 	leyendo := map[string]bool{}
@@ -968,6 +996,9 @@ func (s *sensor) leer() {
 			}
 			enEstaVuelta[e.ID] = true
 			s.origen(&e)
+			if !s.filtrarSesion(sp, &e) {
+				continue
+			}
 			if s.ignorarPropio(sp, e) {
 				retenidos = s.retener(retenidos, sp, e)
 				continue

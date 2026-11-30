@@ -53,10 +53,16 @@ export async function revocacionesGuardadas(): Promise<RevocacionFirmada[]> {
  * Junta las revocaciones nuevas con las que ya había: solo las que se comprueban con la
  * clave de licencias, sin repetir y sin quitar nunca ninguna (el panel puede dejar de
  * mandarlas, pero no deshacerlas). Devuelve la lista nueva y cuántas se han añadido.
+ *
+ * Solo las de `cliente`, el de este nodo: una de otro cliente nunca le alcanza, y si se
+ * guardaran, un panel tomado podría empujar 64 auténticas de otros para echar del tope la
+ * nuestra y deshacer así la revocación (auditoría C39). Y lleno el tope, no se echa
+ * ninguna: se dejan fuera las que llegan.
  */
 export function juntarRevocaciones(
 	antes: RevocacionFirmada[],
 	llegan: unknown,
+	cliente: string,
 	clave = confianza()
 ): { lista: RevocacionFirmada[]; nuevas: RevocacionFirmada[] } {
 	const lista = [...antes];
@@ -64,8 +70,9 @@ export function juntarRevocaciones(
 	if (!clave || !Array.isArray(llegan)) return { lista, nuevas };
 	const vistas = new Set(lista.map((r) => r.revocacion));
 	for (const x of llegan.slice(0, MAX_REVOCACIONES)) {
+		if (lista.length >= MAX_REVOCACIONES) break;
 		const v = verificarRevocacion(clave, x);
-		if (!v.ok) continue;
+		if (!v.ok || v.revocacion.cliente !== cliente) continue;
 		const r = x as RevocacionFirmada;
 		if (vistas.has(r.revocacion)) continue;
 		vistas.add(r.revocacion);
@@ -77,8 +84,7 @@ export function juntarRevocaciones(
 		lista.push(limpia);
 		nuevas.push(limpia);
 	}
-	/* Las más recientes, si alguna vez pasaran del tope. */
-	return { lista: lista.slice(-MAX_REVOCACIONES), nuevas };
+	return { lista, nuevas };
 }
 
 /*

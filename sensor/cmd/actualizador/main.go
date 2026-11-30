@@ -500,14 +500,27 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 		}
 	}
 	// Umbral de dos firmas (docs/diseno/politica-cambios.md): si la versión cambia las claves en
-	// las que confía este nodo o su configuración, tiene que traer dos firmas de claves de
-	// confianza distintas. Solo cuando la configuración se va a aplicar de verdad (cfg.puede):
-	// sin carpeta, solo se cambian imágenes.
+	// las que confía este nodo, su configuración o una imagen con el socket de Docker (C01 de
+	// la auditoría 2026-11-27), tiene que traer dos firmas de claves de confianza distintas. La
+	// configuración y la confianza solo cuentan cuando se van a aplicar de verdad (cfg.puede);
+	// las imágenes con el socket, siempre.
+	var errUmbral error
 	if cfg.puede(r) {
-		if err := cfg.comprobarUmbral(clavesRetiradas(cfg.local, clave), r, p.Release); err != nil {
-			d := err.Error()
-			return final(ctx, c, base, ru, token, r.Version, "fallida", d), err
+		errUmbral = cfg.comprobarUmbral(clavesRetiradas(cfg.local, clave), r, p.Release, versiones)
+	} else {
+		conf := clave
+		if cfg.local != "" {
+			conf = clavesRetiradas(cfg.local, clave)
 		}
+		ruta := versiones
+		if ruta == "" && cfg.local != "" {
+			ruta = filepath.Join(cfg.local, "versiones.env")
+		}
+		errUmbral = actualizador.ComprobarUmbral(conf, r, p.Release, actualizador.CambiosDeImagenConSocket(r, leerVersiones(ruta)))
+	}
+	if errUmbral != nil {
+		d := errUmbral.Error()
+		return final(ctx, c, base, ru, token, r.Version, "fallida", d), errUmbral
 	}
 	// La política de cambios del cliente: la decide este actualizador, no la consola ni el
 	// panel. Esperar no es fallar: no se informa nada y se vuelve a mirar en la vuelta siguiente.
@@ -523,7 +536,7 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 	// se avisa y se vuelve a mirar, por si la copia pública aún no la tiene.
 	if cfg.vigia != nil {
 		estado, detalle := cfg.vigia.ComprobarRegistro(ctx, actualizador.EdicionDelNodo(os.Getenv), p.Release.Release, time.Now())
-		exigir := os.Getenv("REGISTRO_EXIGIR") == "1"
+		exigir := cfg.exigirRegistro()
 		if estado == actualizador.RegistroAusente || (estado == actualizador.RegistroSinPrueba && exigir) {
 			_ = cfg.vigia.Informar(ctx, time.Now())
 			return nil, errors.New(detalle)
@@ -633,9 +646,23 @@ func (c configDeAuxiliar) politicaLocal() actualizador.Politica {
 		actualizador.PoliticaDelEntorno(os.Getenv))
 }
 
+// exigirRegistro: REGISTRO_EXIGIR=1 en el .env de la carpeta del nodo (se lee en cada vuelta,
+// como la política de documentos) o en el entorno del proceso. Antes solo se miraba el entorno
+// del proceso y la variable del .env, que es donde la pone el diseño, no frenaba nada (C64).
+func (c configDeAuxiliar) exigirRegistro() bool {
+	if os.Getenv(actualizador.VariableExigirSinRed) == "1" {
+		return true
+	}
+	if c.local == "" {
+		return false
+	}
+	env, _ := actualizador.LeerEnv(filepath.Join(c.local, ".env"))
+	return strings.TrimSpace(env[actualizador.VariableExigirSinRed]) == "1"
+}
+
 // comprobarUmbral compara la versión con la carpeta del nodo (sus ficheros y su .env) y pide
 // dos firmas si cambia algo sensible.
-func (c configDeAuxiliar) comprobarUmbral(conf actualizador.Confianza, r actualizador.Release, f actualizador.ReleaseFirmada) error {
+func (c configDeAuxiliar) comprobarUmbral(conf actualizador.Confianza, r actualizador.Release, f actualizador.ReleaseFirmada, versiones string) error {
 	env, err := actualizador.LeerEnv(filepath.Join(c.local, ".env"))
 	if err != nil {
 		return fmt.Errorf("cannot read .env to check the signatures: %w", err)
@@ -644,7 +671,23 @@ func (c configDeAuxiliar) comprobarUmbral(conf actualizador.Confianza, r actuali
 		b, err := os.ReadFile(filepath.Join(c.local, nombre))
 		return string(b), err == nil
 	}
-	return actualizador.ComprobarUmbral(conf, r, f, actualizador.CambiosSensibles(r, c.modo, env, leer))
+	if versiones == "" {
+		versiones = filepath.Join(c.local, "versiones.env")
+	}
+	return actualizador.ComprobarUmbral(conf, r, f, actualizador.CambiosSensibles(r, c.modo, env, leerVersiones(versiones), leer))
+}
+
+// leerVersiones: las imágenes que corren según versiones.env; nil si no se puede leer (y
+// entonces toda imagen con el socket cuenta como cambio).
+func leerVersiones(ruta string) map[string]string {
+	if ruta == "" {
+		return nil
+	}
+	v, err := actualizador.LeerEnv(ruta)
+	if err != nil {
+		return nil
+	}
+	return v
 }
 
 // puede: la versión trae configuración para este modo y este actualizador sabe dónde está la carpeta.

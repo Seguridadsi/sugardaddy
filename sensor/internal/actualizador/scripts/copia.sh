@@ -15,7 +15,9 @@
 # las claves públicas de clave-copias.pub (una por línea: la del cliente y, si
 # quiere, otra de respaldo). Con solo la pública, esta máquina cifra las copias
 # pero no puede leerlas, y nadie puede cambiar una copia sin que restaurar.sh lo
-# note. Si no hay clave-copias.pub, se crea un par la primera vez y la privada
+# note. Pero age no prueba quién cifró: con la pública se fabrica una copia entera que
+# restaurar.sh acepta (auditoría 2026-11-27, V32); solo vale restaurar lo que se baja de
+# un almacén propio. Si no hay clave-copias.pub, se crea un par la primera vez y la privada
 # se queda en clave-copias.age: hay que guardarla FUERA de esta máquina (y, si
 # se quiere que el nodo no pueda leer sus copias, borrarla de aquí). age va en
 # la imagen del actualizador de la versión: igual en todas las máquinas, sin

@@ -177,7 +177,7 @@ func DocumentoEnRegistro(tipo, texto string, c CabezaRegistro, p PruebaRegistro)
 
 // Lo que sale de mirar si una versión está en el registro.
 const (
-	RegistroSinRegistro = "sin-registro" // aún no hay registro (ninguna marca con cabeza): se instala
+	RegistroSinRegistro = "sin-registro" // aún no hay registro: solo los documentos (registro_documentos.go)
 	RegistroIncluida    = "incluida"     // está: se instala
 	RegistroAusente     = "ausente"      // la copia pública responde y no está: no se instala
 	RegistroSinPrueba   = "sin-prueba"   // no se ha podido saber (sin red): según REGISTRO_EXIGIR
@@ -204,8 +204,12 @@ func (v *Vigia) ComprobarRegistro(ctx context.Context, edicion, textoVersion str
 func (v *Vigia) comprobarRegistro(ctx context.Context, edicion, textoVersion, huella string, ahora time.Time) (string, string) {
 	m := v.marcaDelRegistro(ctx, ahora)
 	if m == nil || m.Marca.Registro == nil {
-		v.registro = ""
-		return RegistroSinRegistro, ""
+		// Sin ninguna marca con cabeza (nodo nuevo sin la copia pública, o solo una del panel sin
+		// cabeza): no se ha podido comprobar, no «aún no hay registro». Con REGISTRO_EXIGIR=1 no
+		// se instala, y si no, se instala avisando (C17, auditoría 2026-11-27). El registro ya
+		// existe: «sin-registro» lo podía provocar quien controla el panel o la consola.
+		v.registro = "could not check the transparency log: no timestamp with a log head is known on this node"
+		return RegistroSinPrueba, v.registro
 	}
 	if u, ok := m.Marca.Ultimas[edicion]; ok && u.Prueba != nil && VersionEnRegistro(textoVersion, *m.Marca.Registro, *u.Prueba) {
 		v.registro = ""

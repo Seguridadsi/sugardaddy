@@ -33,6 +33,7 @@ vi.mock('../canal', () => ({
 const { db, schema: s } = hayBase ? await import('../db') : ({} as never);
 const local = hayBase ? await import('./local') : ({} as never);
 const rec = hayBase ? await import('./recuperar') : ({} as never);
+const sf = hayBase ? await import('./segundo-factor') : ({} as never);
 const { and, eq, isNull, like } = await import('drizzle-orm');
 
 const P = 'zz-recup';
@@ -144,12 +145,38 @@ describe.skipIf(!hayBase)('recuperar la contraseña con un código por correo', 
 			clave2
 		);
 		expect(r.ok).toBe(true);
+		if (!r.ok) return;
+
+		/*
+		 * Con segundo factor, canjear el código no escribe nada todavía (C41): ni la
+		 * contraseña, ni las sesiones, ni los tokens. Quien solo tiene el buzón no
+		 * deja fuera al dueño.
+		 */
+		expect(r.pendiente).toBeDefined();
+		const vivos = async () => ({
+			token: !(await db.select().from(s.tokensApi).where(eq(s.tokensApi.id, token.id)))[0].revocado,
+			sesion: !(await db.select().from(s.sesiones).where(eq(s.sesiones.id, sesion)))[0].cerrada
+		});
+		expect(await vivos()).toEqual({ token: true, sesion: true });
+		expect((await local.verificar(`${P}-ana`, clave1)).ok).toBe(true);
+
+		/* Superado el factor, sí: contraseña nueva, sesiones cerradas y tokens revocados. */
+		const codigos = await sf.nuevosCodigos('tester', id);
+		const m = new Map<string, string>();
+		const c = {
+			get: (k: string) => m.get(k),
+			set: (k: string, v: string) => void m.set(k, v),
+			delete: (k: string) => void m.delete(k)
+		} as never;
+		expect(await sf.despuesDeLaClave(c, r.id, r.identidad, '/', r.pendiente)).toBe(
+			'/sign-in/second-factor'
+		);
+		const paso = (await sf.leerPaso(c))!;
+		expect((await sf.verificarRecuperacion(c, paso, codigos[0])).ok).toBe(true);
+		expect(await sf.leerPaso(c)).not.toBeNull();
 		expect((await local.verificar(`${P}-ana`, clave2)).ok).toBe(true);
 		expect((await local.verificar(`${P}-ana`, clave1)).ok).toBe(false);
-		const [t] = await db.select().from(s.tokensApi).where(eq(s.tokensApi.id, token.id));
-		expect(t.revocado).not.toBeNull();
-		const [ses] = await db.select().from(s.sesiones).where(eq(s.sesiones.id, sesion));
-		expect(ses.cerrada).not.toBeNull();
+		expect(await vivos()).toEqual({ token: false, sesion: false });
 		await db.delete(s.tokensApi).where(eq(s.tokensApi.id, token.id));
 
 		/* Gastado: no vale dos veces. */

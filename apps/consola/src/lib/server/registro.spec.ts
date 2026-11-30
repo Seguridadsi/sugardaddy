@@ -82,6 +82,7 @@ const {
 	avisarContacto,
 	canjear,
 	estadoRegistro,
+	indicadoresPorRegistro,
 	pedirRegistro,
 	renovar,
 	webRegistro
@@ -351,6 +352,41 @@ describe('contacto con el panel', () => {
 		expect(await avisarContacto()).toBe('sin-conexion');
 		vi.stubGlobal('fetch', respuesta(404));
 		expect(await avisarContacto()).toBe('sin-conexion');
+	});
+});
+
+describe('agentes de IA compartidos', () => {
+	const ind = {
+		valor: '45.155.205.1',
+		clase: 'ip' as const,
+		tipo: 'contenedor' as const,
+		primeraVez: dias(0),
+		eventos: 1,
+		agentes: ['ARTEX']
+	};
+
+	it('manda SOLO el token y la lista; 429 dice cuánto esperar; sin registro no llama', async () => {
+		const f = vi.fn(async () => Response.json({ aceptados: 1 }));
+		vi.stubGlobal('fetch', f);
+		expect(await indicadoresPorRegistro([ind])).toBeNull();
+		expect(f).not.toHaveBeenCalled();
+		await activar('a@b.c', codigo(), AHORA);
+		expect(await indicadoresPorRegistro([ind])).toEqual({ ok: true, aceptados: 1 });
+		const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toMatch(/\/api\/registro\/indicadores$/);
+		expect(JSON.parse(init.body as string)).toEqual({ token: TOKEN, indicadores: [ind] });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response(null, { status: 429, headers: { 'retry-after': '120' } }))
+		);
+		expect(await indicadoresPorRegistro([ind])).toEqual({ ok: false, reintentar: 120 });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new Error('sin red');
+			})
+		);
+		expect(await indicadoresPorRegistro([ind])).toEqual({ ok: false, reintentar: null });
 	});
 });
 

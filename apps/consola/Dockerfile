@@ -2,7 +2,7 @@
 #   docker build -f apps/consola/Dockerfile --build-arg VERSION=0.4.0 .
 # Bases fijadas por digest, como las trampas.
 
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS construccion
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS construccion
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY paquetes ./paquetes
@@ -19,7 +19,8 @@ RUN cd apps/consola && npx svelte-kit sync && npx vite build \
 # atribución), la del mes en que se construye la versión. Viaja en la imagen
 # para que el nodo no pregunte a nadie de dónde es una IP. La atribución sale
 # en el pie de la consola (routes/+layout.svelte) cuando estas bases están.
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS geo
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS geo
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 WORKDIR /geo
 RUN set -e; for f in country asn; do \
 		for mes in "$(date +%Y-%m)" "$(date -d "@$(( $(date +%s) - 2592000 ))" +%Y-%m)"; do \
@@ -39,11 +40,14 @@ RUN set -e; for mes in "$(date +%Y-%m)" "$(date -d "@$(( $(date +%s) - 2592000 )
 # Del catálogo solo viajan los manifiestos y las plantillas de los ficheros cebo.
 # El código de las trampas no entra en esta imagen. Se filtra en una etapa aparte
 # porque un rm en la imagen final lo dejaría igualmente en una capa anterior.
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS catalogo
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS catalogo
 COPY modulos /modulos
 RUN sh /modulos/catalogo-de-imagen.sh /modulos /catalogo
 
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+# Los paquetes de Alpine de la base, al día (openssl, zlib): la imagen oficial
+# de Node tarda en rehacerse cuando Alpine saca un arreglo.
+RUN apk upgrade --no-cache
 ARG VERSION=0.0.0
 ENV NODE_ENV=production \
 	SUGARDADDY_VERSION=$VERSION \

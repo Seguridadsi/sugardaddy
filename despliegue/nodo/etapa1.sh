@@ -15,7 +15,9 @@
 #   1. Downloads from Central the signed release, as data.
 #   2. Checks its signature with the keys below, with openssl. Checks that it
 #      is a Cloud release and that every file it is about to use (instalar.sh,
-#      compose.yml, Caddyfile...) has the fingerprint the signed release states.
+#      compose.yml, Caddyfile...) has the fingerprint the signed release states,
+#      and that the release is not older than the oldest one this copy accepts
+#      (written below): Central cannot make a new machine install an old release.
 #   3. Asks for the 6-digit PIN you were given separately and, with it,
 #      downloads this customer's data (registry credential, enrollment code).
 #      Nothing downloaded from Central is ever run or sourced: only the files
@@ -41,6 +43,10 @@ SD_CLAVES='cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEK4wY19UHamiOcmyuoLsEQ9GvV6M
 SD_LEGADO='MCowBQYDK2VwAyEA+mhA3YHVr2fHVfTPf9Xik4haX9NglBXS27t7rQx+bwA='
 # --- end of publication keys ---
 
+# --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
+SD_VERSION_MINIMA='0.33.7'
+# --- end of oldest release ---
+
 SD_EDICION=cloud
 SD_SIGUE=75
 SD_PIEZAS='instalar.sh copia.sh restaurar.sh compose.yml Caddyfile imagenes.env entorno.txt'
@@ -63,6 +69,27 @@ sd_decodifica() {
 # sd_una_linea <file>: true if it has no control characters at all (so, a single line).
 sd_una_linea() {
 	[[ "$(wc -c < "$1")" == "$(LC_ALL=C tr -d '\000-\037\177' < "$1" | wc -c)" ]]
+}
+
+# sd_version_menor <a> <b>: true if release a (X.Y.Z) is older than b. Number by number,
+# as text of digits without leading zeros: no arithmetic, so no overflow and no octal.
+sd_version_menor() {
+	local a=$1 b=$2 x y i
+	for i in 1 2 3; do
+		x="${a%%.*}" y="${b%%.*}"
+		a="${a#*.}" b="${b#*.}"
+		x="${x#"${x%%[!0]*}"}" y="${y#"${y%%[!0]*}"}"
+		x="${x:-0}" y="${y:-0}"
+		if [[ ${#x} -ne ${#y} ]]; then
+			[[ ${#x} -lt ${#y} ]]
+			return
+		fi
+		if [[ $x != "$y" ]]; then
+			[[ $x < $y ]]
+			return
+		fi
+	done
+	return 1
 }
 
 # Fingerprint of a public key: the first 16 hex digits of the sha256 of its DER.
@@ -262,6 +289,16 @@ sd_verificar_version() {
 		i=$((i + 1))
 	done < "$SD_TMP/piezas/imagenes.env"
 	[[ $i == 4 ]] || { sd_di "the signed release has an unexpected list of images."; return 1; }
+	# Not older than the oldest release this copy accepts: an old release, even a signed one,
+	# may lack security fixes. Checked before anything of it runs and before the PIN.
+	if [[ ! $SD_VERSION_MINIMA =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		sd_di "this copy of the installer has no valid oldest release. Download it again from Central or from the Sugardaddy documentation."
+		return 1
+	fi
+	if sd_version_menor "$SD_VERSION" "$SD_VERSION_MINIMA"; then
+		sd_di "the signed release offered is $SD_VERSION, older than $SD_VERSION_MINIMA, the oldest release this installer accepts (older ones may lack security fixes). Nothing was installed."
+		return 1
+	fi
 	while IFS= read -r linea || [[ -n $linea ]]; do
 		[[ $linea =~ ^nueva\ [A-Z][A-Z0-9_]{0,63}=.*$ || $linea =~ ^generar\ [A-Z][A-Z0-9_]{0,63}$ ]] ||
 			{ sd_di "the signed release has a malformed list of settings."; return 1; }

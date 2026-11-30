@@ -766,9 +766,10 @@ type PuntoDeRed struct {
 // PuertoPublicado es un puerto del contenedor publicado en el anfitrión
 // (PublicPort 0: expuesto, sin publicar).
 type PuertoPublicado struct {
-	IP         string `json:"IP"`
-	PublicPort int    `json:"PublicPort"`
-	Type       string `json:"Type"`
+	IP          string `json:"IP"`
+	PrivatePort int    `json:"PrivatePort"`
+	PublicPort  int    `json:"PublicPort"`
+	Type        string `json:"Type"`
 }
 
 func (c *Cliente) ListarConEtiqueta(ctx context.Context, etiqueta string) ([]Contenedor, error) {
@@ -1015,6 +1016,10 @@ type Sonda struct {
 	Orden     []string
 	Red       string // NetworkMode: none, host o una red
 	Etiquetas map[string]string
+	// Capacidades y Usuario: solo la de las conexiones de la máquina (NET_ADMIN y
+	// root, para leer conntrack; ver motor.Conexiones). Las demás, sin nada.
+	Capacidades []string
+	Usuario     string
 }
 
 // Lo que puede tardar una sonda en total, desde que se crea hasta que sale.
@@ -1022,7 +1027,7 @@ const esperaSonda = time.Minute
 
 // ConfigSonda es lo que crea EjecutarSonda: tan endurecida como una trampa.
 func ConfigSonda(s Sonda) map[string]any {
-	return map[string]any{
+	cfg := map[string]any{
 		"Image":  s.Imagen,
 		"Cmd":    s.Orden,
 		"Labels": s.Etiquetas,
@@ -1039,6 +1044,13 @@ func ConfigSonda(s Sonda) map[string]any {
 			"LogConfig":      RegistrosAcotados(),
 		},
 	}
+	if len(s.Capacidades) > 0 {
+		cfg["HostConfig"].(map[string]any)["CapAdd"] = s.Capacidades
+	}
+	if s.Usuario != "" {
+		cfg["User"] = s.Usuario
+	}
+	return cfg
 }
 
 // EjecutarSonda crea la sonda tan endurecida como una trampa (con el mismo
@@ -1046,6 +1058,11 @@ func ConfigSonda(s Sonda) map[string]any {
 // que salga y devuelve su código de salida y lo que ha escrito. La borra
 // siempre, también la que quedara de una vez anterior.
 func (c *Cliente) EjecutarSonda(ctx context.Context, s Sonda) (codigo int, salida string, err error) {
+	return c.EjecutarSondaLineas(ctx, s, 20)
+}
+
+// EjecutarSondaLineas es EjecutarSonda con las últimas «lineas» de lo que escribe.
+func (c *Cliente) EjecutarSondaLineas(ctx context.Context, s Sonda, lineas int) (codigo int, salida string, err error) {
 	ctx, cancelar := context.WithTimeout(ctx, esperaSonda)
 	defer cancelar()
 	if err := c.Borrar(ctx, s.Nombre); err != nil && !NoExiste(err) {
@@ -1064,6 +1081,6 @@ func (c *Cliente) EjecutarSonda(ctx context.Context, s Sonda) (codigo int, salid
 	if codigo, err = c.Esperar(ctx, id); err != nil {
 		return 0, "", err
 	}
-	salida, _ = c.Salida(ctx, id, 20)
+	salida, _ = c.Salida(ctx, id, lineas)
 	return codigo, salida, nil
 }

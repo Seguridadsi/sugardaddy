@@ -9,15 +9,17 @@ import (
 
 // Umbral de dos firmas (docs/diseno/politica-cambios.md, plan de fortificación §6.7).
 //
-// Una versión que cambia la confianza del nodo (las claves en las que confía) o su
-// configuración (compose.yml, el Caddyfile o variables nuevas del .env) no se instala con
-// una sola firma: tiene que venir firmada por dos claves de confianza distintas. Así, quien
-// robe una sola clave puede cambiar imágenes (lo que la versión siguiente deshace), pero no
-// quedarse con el nodo cambiando en qué confía o qué monta.
+// Una versión que cambia la confianza del nodo (las claves en las que confía), su
+// configuración (compose.yml, el Caddyfile o variables nuevas del .env) o una imagen con el
+// socket de Docker (el actualizador, que hace de auxiliar, y sensor y sd-motor) no se instala
+// con una sola firma: tiene que venir firmada por dos claves de confianza distintas. Una
+// imagen con el socket es root en la máquina, y con él se cambia también en qué confía el
+// nodo (auditoría 2026-11-27, C01): por eso cuenta como un cambio de confianza.
 //
-// Las versiones que solo cambian imágenes siguen valiendo con una. Un nodo que confía en una
-// sola clave (los de antes de PUBLICACION_CLAVES) no puede exigir dos: se le pide una, y la
-// primera versión que le deje la lista ya entra con las dos de siempre.
+// Las versiones que solo cambian imágenes sin el socket (la consola) siguen valiendo con una.
+// Un nodo que confía en una sola clave (los de antes de PUBLICACION_CLAVES) no puede exigir
+// dos: se le pide una, y la primera versión que le deje la lista ya entra con las dos de
+// siempre.
 
 // FirmasExigidas: las firmas distintas que se piden a una versión con cambios sensibles.
 const FirmasExigidas = 2
@@ -79,11 +81,37 @@ func (c Confianza) clavesDistintas() int {
 	return len(hs)
 }
 
-// CambiosSensibles: qué cambia la versión de lo que pide dos firmas, comparado con lo que hay
-// en esta máquina. env es el .env de la carpeta; leer, un fichero de esa carpeta (falso si no
-// está). Vacío: nada sensible.
-func CambiosSensibles(r Release, modo string, env map[string]string, leer func(string) (string, bool)) []string {
+// ServiciosConSocket: los servicios de la versión cuya imagen corre con el socket de Docker
+// (los dos del compose usan la imagen del sensor), con la variable de versiones.env que dice
+// cuál corre hoy. El actualizador va aparte (Release.Actualizador, ACTUALIZADOR_IMAGEN).
+var ServiciosConSocket = map[string]string{"sensor": "SENSOR_IMAGEN", "sd-motor": "SD_MOTOR_IMAGEN"}
+
+// CambiosDeImagenConSocket: qué imágenes con el socket de Docker cambia la versión frente a
+// versiones.env (nil o sin la variable: no se sabe cuál corre, y cuenta como cambio).
+func CambiosDeImagenConSocket(r Release, versiones map[string]string) []string {
 	var cambios []string
+	for _, s := range []string{"sensor", "sd-motor"} {
+		img, ok := r.Servicios[s]
+		if !ok || img == "" {
+			continue
+		}
+		// sd-motor arranca con SENSOR_IMAGEN en el compose: si coincide con la que ya corre como
+		// sensor no cambia nada.
+		if img != versiones[ServiciosConSocket[s]] && img != versiones["SENSOR_IMAGEN"] {
+			cambios = append(cambios, s+" image")
+		}
+	}
+	if r.Actualizador != "" && r.Actualizador != versiones["ACTUALIZADOR_IMAGEN"] {
+		cambios = append(cambios, "updater image")
+	}
+	return cambios
+}
+
+// CambiosSensibles: qué cambia la versión de lo que pide dos firmas, comparado con lo que hay
+// en esta máquina. env es el .env de la carpeta; versiones, su versiones.env (las imágenes que
+// corren); leer, un fichero de esa carpeta (falso si no está). Vacío: nada sensible.
+func CambiosSensibles(r Release, modo string, env, versiones map[string]string, leer func(string) (string, bool)) []string {
+	cambios := CambiosDeImagenConSocket(r, versiones)
 	conf := r.Nodo
 	if modo == ModoSensorRemoto {
 		conf = r.SensorRemoto

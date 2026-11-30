@@ -12,7 +12,7 @@ import {
  * ir; en el alta, guarda la passkey y devuelve los códigos de recuperación.
  */
 export const POST = async ({ url, cookies, request }) => {
-	const p = leerPaso(cookies);
+	const p = await leerPaso(cookies);
 	if (!p) error(401, 'Sign-in has expired. Sign in again.');
 	const cuerpo = (await request.json().catch(() => null)) as {
 		respuesta?: unknown;

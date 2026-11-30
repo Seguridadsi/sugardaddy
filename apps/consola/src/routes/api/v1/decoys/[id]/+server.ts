@@ -1,0 +1,5 @@
+/* La ficha de una trampa, sin sus parámetros (lib/server/api/investigar.ts). */
+import { servir } from '$lib/server/api/http';
+import { unaTrampa } from '$lib/server/api/investigar';
+
+export const GET = (event) => servir(event, () => unaTrampa(event.params.id));

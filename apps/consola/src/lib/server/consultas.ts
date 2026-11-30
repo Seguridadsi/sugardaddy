@@ -33,6 +33,7 @@ import { geo, type Geo } from './geo';
 import { descifrar } from './secretos';
 import { ipsTor } from './tor';
 import { panelesDe, type PanelAtaque } from './paneles-ataque';
+import { conConexion } from './conexion-evento';
 import { informeDe, type Informe } from './agentes-ataque/listas';
 import type { CriterioTriaje } from './triaje-auto';
 
@@ -672,45 +673,66 @@ export async function totalEventos() {
 
 export async function resumen() {
 	const ahora = Date.now();
-	const dia = (
-		await db
-			.select(COLUMNAS)
-			.from(s.eventos)
-			/* Inicio cuenta lo que ha tocado las trampas: una visita de un escáner no lo es. */
-			/* Ni el canario (canario.ts), que comprueba las trampas cada pocas horas. */
-			.where(
-				and(
-					gte(s.eventos.cuando, new Date(ahora - DIA)),
-					isNull(s.eventos.escaner),
-					eq(s.eventos.canario, false)
-				)
-			)
-			.orderBy(desc(s.eventos.cuando))
+	/*
+	 * Inicio cuenta lo que ha tocado las trampas: una visita de un escáner no lo es.
+	 * Ni el canario (canario.ts), que comprueba las trampas cada pocas horas.
+	 *
+	 * Los recuentos, en SQL; a memoria solo los 8 últimos. Antes se leían y parseaban
+	 * todos los eventos del día, con el texto del atacante (hasta 64 KB cada uno), en
+	 * cada carga de Inicio: un atacante con líneas largas tumbaba la consola (V07).
+	 */
+	const delDia = and(
+		gte(s.eventos.cuando, new Date(ahora - DIA)),
+		isNull(s.eventos.escaner),
+		eq(s.eventos.canario, false)
+	);
+	const ultimos = (
+		await db.select(COLUMNAS).from(s.eventos).where(delDia).orderBy(desc(s.eventos.cuando)).limit(8)
 	).map((f) => conAlerta(f));
+	const [cuenta] = await db
+		.select({
+			eventos: sql<number>`count(*)::int`,
+			criticos: sql<number>`(count(*) filter (where ${s.eventos.severidad} = 'critica'))::int`,
+			origenes: sql<number>`count(distinct ${s.eventos.ip})::int`
+		})
+		.from(s.eventos)
+		.where(delDia);
 
 	const peor = (a: string | undefined, b: string) =>
 		!a || SEVERIDADES.indexOf(b as Severidad) > SEVERIDADES.indexOf(a as Severidad) ? b : a;
+	const peorDe = (xs: string[]) => xs.reduce<string | undefined>(peor, undefined) ?? 'baja';
+
+	const peorPorTrampa: Record<string, string> = {};
+	for (const f of await db
+		.select({
+			trampa: s.eventos.trampa,
+			severidades: sql<string[]>`array_agg(distinct ${s.eventos.severidad})`
+		})
+		.from(s.eventos)
+		.where(delDia)
+		.groupBy(s.eventos.trampa))
+		peorPorTrampa[f.trampa] = peorDe(f.severidades);
 
 	/* oculta: la IP es la del motor de contenedores de un sensor, no la de un atacante. */
-	const porOrigen = new Map<
-		string,
-		{ ip: string; eventos: number; peor: string; oculta: boolean }
-	>();
-	const peorPorTrampa: Record<string, string> = {};
-	for (const e of dia) {
-		peorPorTrampa[e.trampa.id] = peor(peorPorTrampa[e.trampa.id], e.severidad);
-		if (!e.origen.ip) continue;
-		const o = porOrigen.get(e.origen.ip) ?? {
-			ip: e.origen.ip,
-			eventos: 0,
-			peor: 'baja',
-			oculta: false
-		};
-		o.eventos++;
-		o.peor = peor(o.peor, e.severidad);
-		o.oculta ||= e.origen.oculta === true;
-		porOrigen.set(e.origen.ip, o);
-	}
+	const top = (
+		await db
+			.select({
+				ip: s.eventos.ip,
+				eventos: sql<number>`count(*)::int`,
+				severidades: sql<string[]>`array_agg(distinct ${s.eventos.severidad})`,
+				oculta: sql<boolean>`bool_or(${s.eventos.linea} ~ '"oculta"[[:space:]]*:[[:space:]]*true')`
+			})
+			.from(s.eventos)
+			.where(and(delDia, isNotNull(s.eventos.ip)))
+			.groupBy(s.eventos.ip)
+			.orderBy(desc(sql`count(*)`))
+			.limit(5)
+	).map((o) => ({
+		ip: o.ip!,
+		eventos: o.eventos,
+		peor: peorDe(o.severidades),
+		oculta: !!o.oculta
+	}));
 
 	/* Sin los retirados: no tienen trampas ni van a latir, y en Inicio saldrían como caídos. */
 	const sensores = await db
@@ -738,7 +760,6 @@ export async function resumen() {
 		.orderBy(desc(s.aprobaciones.creado))
 		.limit(1);
 
-	const top = [...porOrigen.values()].sort((a, b) => b.eventos - a.eventos).slice(0, 5);
 	const geos = await geoDe(top.map((o) => ({ origen: { ip: o.ip } }) as Evento));
 	/* Primeros pasos: lo que ya ha pasado alguna vez, aunque ahora esté parado. */
 	const [{ salidas }] = await db.select({ salidas: sql<number>`count(*)::int` }).from(s.salidas);
@@ -753,14 +774,14 @@ export async function resumen() {
 			avisos: salidas > 0
 		},
 		cifras: {
-			eventos: dia.length,
-			criticos: dia.filter((e) => e.severidad === 'critica').length,
-			origenes: porOrigen.size,
+			eventos: cuenta?.eventos ?? 0,
+			criticos: cuenta?.criticos ?? 0,
+			origenes: cuenta?.origenes ?? 0,
 			activos: trampas.filter((t) => t.estado.activa).length,
 			total: trampas.length
 		},
 		primera: primera ?? null,
-		ultimos: dia.slice(0, 8),
+		ultimos,
 		origenes: top.map((o) => ({ ...o, geo: geos[o.ip] ?? null })),
 		sensores: sensores.map((x) => ({
 			id: x.id,
@@ -820,7 +841,9 @@ export async function trampasConEventos() {
 		/* La pone la consola por la conexión del tenant (graph@1): tampoco es de un sensor. */
 		const conector = EJECUTORES[f.ejecutor]?.clase === 'conector';
 		const pausable = EJECUTORES[f.ejecutor]?.pausable ?? false;
-		return estado ? [{ ...f, estado, aMano, conector, pausable }] : [];
+		/* Por qué conector va: la lista dice «Intune» o «Microsoft 365». */
+		const intune = f.ejecutor === 'intune@1';
+		return estado ? [{ ...f, estado, aMano, conector, intune, pausable }] : [];
 	});
 }
 
@@ -1372,7 +1395,15 @@ export async function geoDe(
 ): Promise<Record<string, Geo & { tor: boolean; panel?: PanelAtaque; informe?: Informe }>> {
 	const tor = await ipsTor();
 	/* Si la IP aloja el panel de un agente de IA de ataque (paneles-ataque.ts): una pista. */
-	const paneles = panelesDe(eventos.flatMap((e) => (e.origen.ip ? [e.origen.ip] : [])));
+	/*
+	 * Solo las IP que se conectaron de verdad: no las de una baliza (un empleado que abre
+	 * el cebo) ni las escritas en una petición (C44).
+	 */
+	const paneles = panelesDe(
+		eventos.flatMap((e) =>
+			e.origen.ip && e.accion !== 'baliza' && conConexion(e) ? [e.origen.ip] : []
+		)
+	);
 	const r: Record<string, Geo & { tor: boolean; panel?: PanelAtaque; informe?: Informe }> = {};
 	for (const e of eventos) {
 		const g = e.origen.ip ? geo(e.origen.ip) : null;

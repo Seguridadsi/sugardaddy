@@ -101,19 +101,24 @@ sd_proxy_sistema() { # carpeta: apt y el almacén de CA del sistema
 	return 0
 }
 sd_proxy_docker() { # el motor de Docker descarga las imágenes: necesita el proxy y relee la CA al arrancar
-	local f=/etc/systemd/system/docker.service.d/sugardaddy-proxy.conf nuevo=""
+	local f=/etc/systemd/system/docker.service.d/sugardaddy-proxy.conf nuevo="" valores="" p n
+	# El proxy (puede llevar usuario y contraseña) va en un fichero de root 0600 que lee
+	# systemd, no en Environment=: «systemctl show docker» lo enseña a cualquier usuario.
+	local e=/etc/systemd/system/docker.service.d/sugardaddy-proxy.env
 	command -v systemctl >/dev/null && [[ -d /run/systemd/system ]] || {
 		[[ -z "$SD_PROXY" ]] || echo "Sugardaddy: this machine does not run systemd: set the proxy for the Docker engine by hand (docs: outbound proxy)." >&2
 		return 0
 	}
 	if [[ -n "$SD_PROXY" ]]; then
-		nuevo="$(printf '[Service]\nEnvironment="HTTP_PROXY=%s" "HTTPS_PROXY=%s" "NO_PROXY=%s"\n' "${SD_PROXY//%/%%}" "${SD_PROXY//%/%%}" "$SD_NO_PROXY")"
+		p="${SD_PROXY//\\/\\\\}" && p="${p//\"/\\\"}" && n="${SD_NO_PROXY//\\/\\\\}" && n="${n//\"/\\\"}"
+		nuevo="$(printf '[Service]\nEnvironmentFile=%s\n' "$e")"
+		valores="$(printf 'HTTP_PROXY="%s"\nHTTPS_PROXY="%s"\nNO_PROXY="%s"\n' "$p" "$p" "$n")"
 	fi
-	if [[ "$(cat "$f" 2>/dev/null)" != "$nuevo" ]]; then
+	if [[ "$(cat "$f" 2>/dev/null)" != "$nuevo" || "$(cat "$e" 2>/dev/null)" != "$valores" ]]; then
 		if [[ -n "$nuevo" ]]; then
-			mkdir -p "${f%/*}" && (umask 077 && printf '%s\n' "$nuevo" > "$f")
+			mkdir -p "${f%/*}" && (umask 077 && printf '%s\n' "$valores" > "$e" && printf '%s\n' "$nuevo" > "$f")
 		else
-			rm -f "$f"
+			rm -f "$f" "$e"
 		fi
 		SD_PROXY_CAMBIO=1
 	fi
@@ -124,8 +129,8 @@ sd_proxy_docker() { # el motor de Docker descarga las imágenes: necesita el pro
 		# («process … is still running»): se reintenta hasta un par de minutos. Si systemd
 		# ya lo da por parado y su dockerd sigue vivo fuera de la unidad (visto en máquinas
 		# emuladas), nada lo va a parar: se le pide que acabe y, si no, se le corta.
-		local i viejo
-		for i in $(seq 1 24); do
+		local viejo
+		for _ in $(seq 1 24); do
 			systemctl restart docker 2>/dev/null && docker info >/dev/null 2>&1 && break
 			viejo="$(cat /var/run/docker.pid 2>/dev/null || true)"
 			if [[ "$viejo" =~ ^[0-9]+$ ]] && ! systemctl is-active -q docker \
@@ -490,6 +495,17 @@ if [[ -s "$AQUI/entorno-extra.env" ]]; then
 fi
 # El suelo de la política de cambios, si se dio al instalar (comprobado al principio).
 sd_politica_env "$DIR/.env"
+# Estadísticas de uso anónimas de Community (docs/diseno/estadisticas-uso.md): encendidas
+# salvo ESTADISTICAS_USO=no al instalar, que se queda en el .env y gana sobre la consola.
+# Sin la variable, lo que ya hubiera en el .env se respeta.
+if [[ -n "${ESTADISTICAS_USO+x}" ]]; then
+	case "$(printf '%s' "$ESTADISTICAS_USO" | tr '[:upper:]' '[:lower:]')" in
+	no | off | 0 | false) fijar_env ESTADISTICAS_USO no ;;
+	"" | yes | si | on | 1 | true) fijar_env ESTADISTICAS_USO "" ;;
+	*) echo "Sugardaddy: ESTADISTICAS_USO must be \"no\" (turn the anonymous usage statistics off) or \"yes\"." >&2; exit 1 ;;
+	esac
+fi
+# shellcheck disable=SC2034 # read by name in the loop below
 SENSOR_LOCAL_RED="$RED_DETECTADA" SENSOR_LOCAL_VLAN="$VLAN_DETECTADA"
 for k in SENSOR_LOCAL_RED SENSOR_LOCAL_VLAN; do
 	grep -v "^$k=" "$DIR/.env" > "$DIR/.env.tmp" || true
@@ -744,6 +760,18 @@ fi
 echo "Node running. Console at $URL"
 echo "Until you choose who can open it, the console only answers this machine's network${RED_DETECTADA:+ ($RED_DETECTADA)} and the address you installed from."
 echo "If you ever lock yourself out, run this on this machine: sudo touch $DIR/abrir-consola (it opens the console to everyone for 24 hours)"
+# Community: se avisa de las estadísticas de uso anónimas y de cómo se apagan.
+if grep -q '^EDICION=community' "$DIR/.env"; then
+	if grep -qE '^ESTADISTICAS_USO=no$' "$DIR/.env"; then
+		echo "Anonymous usage statistics: OFF (ESTADISTICAS_USO=no in $DIR/.env)."
+	else
+		echo "Anonymous usage statistics: ON. Once a day this node sends SeguridadSI a random installation"
+		echo "identifier, its version and edition, and the date it reached each setup step (installed, first"
+		echo "honeypot, free registration, second sensor, first integration). Never names, domains, addresses,"
+		echo "events or attack counts. Turn them off in the console (Settings, Usage statistics) or with"
+		echo "ESTADISTICAS_USO=no in $DIR/.env."
+	fi
+fi
 
 # Copias de seguridad cada noche, encendidas por defecto (plan de fortificación
 # §8.2): con systemd, un temporizador; sin él, cron. SUGARDADDY_COPIAS=0 las

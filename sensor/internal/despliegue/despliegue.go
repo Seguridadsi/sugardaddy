@@ -664,6 +664,7 @@ func dePago(s plan.TrampaPlan, licenciaRuta string) bool {
 // plan lo lleva en su estado (menos las paradas por el sensor, que siguen
 // diciendo por qué): la consola tiene que saberlo de todas.
 func Aplicar(ctx context.Context, d *docker.Cliente, o Opciones, p plan.Plan) ([]Estado, error) {
+	empezarVueltaSondeo(time.Now())
 	// El nombre del sensor acaba en filtros de etiquetas y en nombres de contenedores,
 	// volúmenes y discos: con la forma de un id, o no se toca nada.
 	if !SensorValido(p.Sensor) {
@@ -1240,10 +1241,15 @@ func nombreCaptura(sensor, id string) string { return "sd_captura_" + sensor + "
 // trampa se ha rehecho, el acompañante se rehace con ella (su red es la del
 // contenedor de entonces).
 func asegurarCaptura(ctx context.Context, d *docker.Cliente, o Opciones, sensor, id, contenedor string, cfg map[string]any) error {
-	bpf := ""
+	bpf, oscuras := "", ""
 	for _, e := range lista(cfg["Env"]) {
 		if v, ok := strings.CutPrefix(e, "SD_RED_BPF="); ok {
 			bpf = v
+		}
+		// La darknet contesta por sus IP oscuras: el acompañante deja salir solo esas y las
+		// de la interfaz (C18).
+		if v, ok := strings.CutPrefix(e, "SD_DARKNET_RANGOS="); ok {
+			oscuras = v
 		}
 	}
 	if bpf == "" {
@@ -1253,17 +1259,21 @@ func asegurarCaptura(ctx context.Context, d *docker.Cliente, o Opciones, sensor,
 		return errors.New("the sensor image is not known (SENSOR_IMAGEN), so the decoy cannot capture")
 	}
 	nombre := nombreCaptura(sensor, id)
+	quiero := configCaptura(o.ImagenSonda, id, contenedor, bpf, oscuras)
 	if i, err := d.Inspeccionar(ctx, nombre); err == nil {
 		st, _ := i["State"].(map[string]any)
 		hc, _ := i["HostConfig"].(map[string]any)
-		if st["Running"] == true && hc["NetworkMode"] == "container:"+contenedor {
+		c, _ := i["Config"].(map[string]any)
+		// Con la orden de ahora: uno de antes (sin las redes oscuras) se rehace.
+		if st["Running"] == true && hc["NetworkMode"] == "container:"+contenedor &&
+			slices.Equal(lista(c["Cmd"]), lista(quiero["Cmd"])) {
 			return nil
 		}
 	}
 	if err := borrar(ctx, d, nombre); err != nil {
 		return err
 	}
-	cid, err := d.Crear(ctx, nombre, configCaptura(o.ImagenSonda, id, contenedor, bpf))
+	cid, err := d.Crear(ctx, nombre, quiero)
 	if err != nil {
 		return err
 	}
@@ -1272,10 +1282,14 @@ func asegurarCaptura(ctx context.Context, d *docker.Cliente, o Opciones, sensor,
 
 // configCaptura es el acompañante de captura de una trampa: la imagen del sensor
 // con su orden «captura», unido al espacio de red de la trampa, NET_RAW y nada más.
-func configCaptura(imagen, id, contenedor, bpf string) map[string]any {
+func configCaptura(imagen, id, contenedor, bpf, oscuras string) map[string]any {
+	orden := []string{"captura", bpf}
+	if oscuras != "" {
+		orden = append(orden, oscuras)
+	}
 	return map[string]any{
 		"Image":  imagen,
-		"Cmd":    []string{"captura", bpf},
+		"Cmd":    orden,
 		"User":   "0:0",
 		"Labels": map[string]string{etiquetaCaptura: id},
 		"HostConfig": map[string]any{
@@ -1425,6 +1439,47 @@ func borrarVolumenesRetirados(ctx context.Context, d *docker.Cliente, sensor str
 		}
 	}
 	return errors.Join(fallos...)
+}
+
+// RedDeTrampa es por dónde contesta una trampa en marcha: sus direcciones en las redes
+// del motor y los puertos TCP de dentro que publica. Lo dice el motor, no la trampa.
+type RedDeTrampa struct {
+	IPs     map[netip.Addr]bool
+	Puertos map[uint16]bool
+}
+
+// RedesDeTrampas da, por id, la RedDeTrampa de cada trampa en marcha de este sensor
+// (ZS-7: con qué se casa una conexión que ha visto la máquina).
+func RedesDeTrampas(ctx context.Context, d *docker.Cliente, sensor string) (map[string]RedDeTrampa, error) {
+	cs, err := d.ListarConEtiqueta(ctx, etiquetaSensor+"="+sensor)
+	if err != nil {
+		return nil, err
+	}
+	r := map[string]RedDeTrampa{}
+	for _, c := range cs {
+		id := c.Labels[etiquetaTrampa]
+		if id == "" {
+			id = c.Labels[etiquetaAntigua]
+		}
+		if id == "" || c.State != "running" {
+			continue
+		}
+		t := RedDeTrampa{IPs: map[netip.Addr]bool{}, Puertos: map[uint16]bool{}}
+		for _, p := range c.NetworkSettings.Networks {
+			for _, ip := range []string{p.IPAddress, p.GlobalIPv6Address} {
+				if a, err := netip.ParseAddr(ip); err == nil {
+					t.IPs[a.Unmap()] = true
+				}
+			}
+		}
+		for _, p := range c.Ports {
+			if p.Type == "tcp" && p.PublicPort > 0 && p.PrivatePort > 0 && p.PrivatePort <= 65535 {
+				t.Puertos[uint16(p.PrivatePort)] = true
+			}
+		}
+		r[id] = t
+	}
+	return r, nil
 }
 
 // ContenedorDeTrampa da el id del contenedor EN MARCHA de una trampa de este

@@ -40,8 +40,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.9@sha256:c29dc04df5bdac94f26c77212bddabba5a839784f9f1fce80e582f25724d9d73
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.9@sha256:c29dc04df5bdac94f26c77212bddabba5a839784f9f1fce80e582f25724d9d73
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.12@sha256:41afc9df2a5c2b2a0998e97d0631fe9a6b0bdf85e48f5463576fd4b3fd0b41da
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.12@sha256:41afc9df2a5c2b2a0998e97d0631fe9a6b0bdf85e48f5463576fd4b3fd0b41da
   puertos:
     - { interno: 9100, expuesto: '${puertoRaw}', protocolo: tcp }
     - { interno: 1631, expuesto: '${puertoIpp}', protocolo: tcp, si: ipp }

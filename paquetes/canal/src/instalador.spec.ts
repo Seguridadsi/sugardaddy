@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	CABECERA_ETAPA1,
 	clavesDeEtapa1,
+	conSueloEtapa1,
 	FICHEROS_INSTALADOR,
 	firmaParaOpenssl,
 	firmarRelease,
@@ -19,6 +20,7 @@ import {
 	piezasInstaladorSensor,
 	releaseParaNodos,
 	sellarEtapa1,
+	sueloDeEtapa1,
 	tamanoParaNodos,
 	verificarRelease,
 	type Release
@@ -170,6 +172,26 @@ describe('la primera etapa', () => {
 		expect(() => sellarEtapa1(ETAPA1, `cloud:abc'; rm -rf /; '`, '')).toThrow();
 		expect(() => sellarEtapa1(ETAPA1, '', `x' y`)).toThrow();
 		expect(() => sellarEtapa1('#!/bin/sh\n', `cloud:${ec}`, '')).toThrow();
+	});
+
+	it('lleva una versión mínima, y se cambia sin tocar el resto ni las claves (V15)', () => {
+		const suelo = sueloDeEtapa1(ETAPA1);
+		expect(suelo).toMatch(/^\d+\.\d+\.\d+$/);
+		const otra = conSueloEtapa1(ETAPA1, '9.10.0');
+		expect(sueloDeEtapa1(otra)).toBe('9.10.0');
+		expect(clavesDeEtapa1(otra)).toEqual(clavesDeEtapa1(ETAPA1));
+		expect(huellaEtapa1(otra)).not.toBe(huellaEtapa1(ETAPA1));
+		expect(conSueloEtapa1(otra, suelo!)).toBe(ETAPA1);
+		/* Sellar no la toca: las claves y la versión mínima van por separado. */
+		expect(sueloDeEtapa1(sellarEtapa1(otra, `cloud:${ec}`, ''))).toBe('9.10.0');
+	});
+
+	it('la versión mínima solo es X.Y.Z: nada que el guion pudiera ejecutar', () => {
+		for (const mala of ['', '1.2', '1.2.3.4', "1.2.3'; touch /tmp/x; '", 'v1.2.3', '1.2.3\n'])
+			expect(() => conSueloEtapa1(ETAPA1, mala)).toThrow();
+		expect(() => conSueloEtapa1('#!/bin/sh\n', '1.2.3')).toThrow();
+		expect(sueloDeEtapa1('#!/bin/sh\n')).toBeNull();
+		expect(sueloDeEtapa1("SD_VERSION_MINIMA='1.2'\n")).toBeNull();
 	});
 
 	it('la firma ECDSA sale en DER, como la quiere openssl, y la de Ed25519 tal cual', () => {

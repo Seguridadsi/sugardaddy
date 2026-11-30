@@ -14,6 +14,7 @@
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
+import { revocarTokensApiDeOid } from './auth/revocar-tokens';
 import {
 	DIAS_INACTIVIDAD_POR_DEFECTO,
 	aDesactivar,
@@ -142,6 +143,8 @@ export async function desactivarInactivas(ahora = Date.now()) {
 		if (!f) continue;
 		await cerrarSesiones(oid);
 		await auditar('node', 'user disabled for inactivity', { usuario: f.correo, oid, dias });
+		/* Fuera también sus tokens y sus cuentas de servicio: la baja no se rodea por la API (C09). */
+		await revocarTokensApiDeOid('node', oid, 'account disabled for inactivity');
 	}
 	return fuera.length;
 }
@@ -161,6 +164,12 @@ export async function desactivar(quien: string, oid: string): Promise<ResultadoC
 		.where(eq(s.usuariosAcceso.oid, oid));
 	await cerrarSesiones(oid);
 	await auditar(quien, 'user disabled', { usuario: c.correo, oid });
+	/*
+	 * Sus tokens personales y las cuentas de servicio de las que es propietario se
+	 * revocan de verdad: si no, quien se va guarda el secreto de una y sigue
+	 * entrando por la API hasta 90 días (auditoría C09). Reactivarle no las devuelve.
+	 */
+	await revocarTokensApiDeOid(quien, oid, 'account disabled in the access review');
 	return { ok: true };
 }
 

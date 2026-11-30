@@ -10,6 +10,9 @@
  *
  * Nunca espera a la central: lo que no sabe aún lo pide aparte y sale en la próxima
  * carga. Es una pista, no una prueba, y no se comparte (no va a los indicadores).
+ *
+ * Preguntar es mandar a SeguridadSI IP de terceros: solo con la compartición
+ * encendida en Ajustes (auditoría C44). Apagada, solo la lista local.
  */
 import { esIpPublica } from '@sugardaddy/canal';
 import { consolaEn } from './agentes-ataque/listas';
@@ -38,12 +41,19 @@ let preguntar: Preguntar = async (ips) => {
 	return panelesPorRegistro(ips);
 };
 
-export function _probar(p: Preguntar | null) {
+/* Si se puede preguntar a la central: con la compartición encendida. Se cambia en las pruebas. */
+let sePuede: () => Promise<boolean> = async () => {
+	const { comparticion } = await import('./consultas');
+	return (await comparticion()).compartir;
+};
+
+export function _probar(p: Preguntar | null, puede: (() => Promise<boolean>) | null = null) {
 	sabido.clear();
 	pendientes.clear();
 	enCurso = false;
 	pausaHasta = 0;
 	if (p) preguntar = p;
+	sePuede = puede ?? (async () => true);
 }
 
 const valida = (p: unknown): p is PanelAtaque =>
@@ -56,6 +66,10 @@ async function vaciar() {
 	if (enCurso || !pendientes.size || Date.now() < pausaHasta) return;
 	enCurso = true;
 	try {
+		if (!(await sePuede())) {
+			pendientes.clear();
+			return;
+		}
 		while (pendientes.size) {
 			const lote = [...pendientes].slice(0, POR_LOTE);
 			const r = await preguntar(lote);

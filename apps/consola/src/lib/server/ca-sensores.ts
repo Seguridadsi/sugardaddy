@@ -25,6 +25,7 @@ import { error } from '@sveltejs/kit';
 import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { cifrar, descifrar, estadoClave } from './secretos';
+import { llegoPorCaddy } from './proxy-caddy';
 
 x509.cryptoProvider.set(webcrypto as unknown as Crypto);
 
@@ -275,7 +276,16 @@ export async function renovarConCsr(
 		.select()
 		.from(s.certificadosSensor)
 		.where(and(eq(s.certificadosSensor.sensor, sensor), eq(s.certificadosSensor.estado, 'actual')));
-	if (actual?.visto && limpiarHuella(presentada) !== actual.huella)
+	/*
+	 * Se decide por el sensor, no por el certificado vigente (auditoría C42): si ya ha
+	 * llegado con alguno que sigue valiendo (el actual o, justo tras renovar, el
+	 * anterior), renovar exige presentar uno de esos. Si no, un token robado sin
+	 * certificado se quedaba con el nuevo en cuanto el actual llevaba 30 minutos sin
+	 * presentarse.
+	 */
+	const yaPresento = await certificadosVistos(sensor, ahora);
+	const huellaPresentada = limpiarHuella(presentada);
+	if (yaPresento.length && !yaPresento.includes(huellaPresentada))
 		return {
 			estado: 403,
 			mensaje: 'Renewing needs the current client certificate of this sensor'
@@ -315,6 +325,22 @@ export async function leerPolitica(): Promise<Politica> {
 	return valor;
 }
 
+/* Las huellas de los certificados de este sensor que siguen valiendo y con los que ya ha llegado. */
+async function certificadosVistos(sensor: string, ahora: Date): Promise<string[]> {
+	const filas = await db
+		.select({ huella: s.certificadosSensor.huella })
+		.from(s.certificadosSensor)
+		.where(
+			and(
+				eq(s.certificadosSensor.sensor, sensor),
+				inArray(s.certificadosSensor.estado, ['actual', 'anterior']),
+				gt(s.certificadosSensor.hasta, ahora),
+				sql`${s.certificadosSensor.visto} is not null`
+			)
+		);
+	return filas.map((f) => f.huella);
+}
+
 /*
  * Lo que mira sensorDe en cada petición de un sensor remoto, después del token.
  * Lanza 401 si no entra; si entra, apunta que usó su certificado.
@@ -324,6 +350,13 @@ export async function comprobarCertificadoSensor(
 	request: Request
 ): Promise<void> {
 	if (!sensor.remoto) return;
+	/*
+	 * Un sensor remoto llega siempre por Caddy, que es quien comprueba el certificado y
+	 * pone las cabeceras: por una conexión directa a consola:3000 esas cabeceras (o su
+	 * falta) no dicen nada, y un token robado bastaría (V06).
+	 */
+	if (llegoPorCaddy(request) === false)
+		error(401, 'Remote sensors must connect through the console HTTPS port');
 	const mtls = request.headers.get(CABECERA_MTLS) === '1';
 	const huella = mtls ? limpiarHuella(request.headers.get(CABECERA_HUELLA)) : '';
 	const ahora = new Date();
@@ -361,20 +394,13 @@ export async function comprobarCertificadoSensor(
 	}
 	if ((await leerPolitica()) === 'require')
 		error(401, 'This console requires a client certificate from remote sensors');
-	/* Caddy pide certificado y este sensor ya ha llegado con el suyo: sin él, no. */
-	if (mtls) {
-		const [usado] = await db
-			.select({ huella: s.certificadosSensor.huella })
-			.from(s.certificadosSensor)
-			.where(
-				and(
-					eq(s.certificadosSensor.sensor, sensor.id),
-					eq(s.certificadosSensor.estado, 'actual'),
-					sql`${s.certificadosSensor.visto} is not null`
-				)
-			);
-		if (usado) error(401, 'This sensor must present its client certificate');
-	}
+	/*
+	 * Caddy pide certificado y este sensor ya ha llegado con uno que sigue valiendo:
+	 * sin él, no. También el anterior: justo tras renovar, el actual aún no se ha
+	 * visto y antes esa ventana dejaba entrar con el token solo (auditoría C42).
+	 */
+	if (mtls && (await certificadosVistos(sensor.id, ahora)).length)
+		error(401, 'This sensor must present its client certificate');
 }
 
 /* Al retirar un sensor: sus certificados dejan de valer. */

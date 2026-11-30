@@ -43,6 +43,9 @@ esperado: si Cowrie cambia, falla aquí en vez de dejar algo a medias.
    La shell interactiva avisa de cada tecla y de cada borrado: solo se cuenta y
    se mide el tiempo entre una y otra, no se guarda qué tecla es. No cambia lo
    que Cowrie contesta.
+9. Dependencias con avisos, al día: Twisted 26.10.0 (DoS en conch Telnet,
+   GHSA-cwm5-jh59-mwxr) y fuera txmongo, que fija un pymongo con avisos y
+   solo sirve a la salida de MongoDB, que no se usa.
 """
 
 from pathlib import Path
@@ -685,3 +688,18 @@ cambiar(
 )
 
 print("Nota para agentes de IA: AGENTS.md en el home del usuario y en /root, y marca en los eventos de comando")
+
+# ---- 9. Dependencias con avisos, al día ----------------------------------------
+# Twisted 26.4.0, el de Cowrie v3.1.2, tiene una DoS sin autenticar en conch
+# Telnet (GHSA-cwm5-jh59-mwxr, CVE-2026-115778: búfer de subnegociación sin
+# tope) y avisos en partes que Cowrie no usa (web, HTTP/2, IRC, IMAP, XML,
+# names). 26.10.0 los arregla todos (escaneo CVE del 2026-11-27).
+for ruta in ("requirements.txt", "pyproject.toml"):
+    cambiar(ruta, "twisted[conch]==26.4.0", "twisted[conch]==26.10.0")
+# txmongo (salida a MongoDB, que Sugardaddy no configura: solo jsonlog) obliga
+# a pymongo<=4.10.1, con 9 avisos (uno de escritura fuera de límites en BSON).
+# Fuera de la imagen: sin él no se instala pymongo. Cowrie solo lo importa si
+# se activa [output_mongodb].
+cambiar("requirements-output.txt", "txmongo==25.0.0\n", "")
+
+print("Twisted 26.10.0 (GHSA-cwm5-jh59-mwxr) y sin txmongo/pymongo en la imagen")

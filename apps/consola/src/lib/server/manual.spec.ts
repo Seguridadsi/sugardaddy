@@ -28,6 +28,12 @@ try {
 }
 vi.mock('$env/dynamic/private', () => ({ env: process.env }));
 vi.mock('$app/environment', () => ({ building: false, dev: true }));
+/* Los pasos como los guarda el alta: con su sello (BAL-10; sin él no se descargan, C08). */
+const sellados = async <T extends { sha256: string }>(p: T) => {
+	const { sellarPasos } = await import('./sello-pasos');
+	const sello = sellarPasos(p.sha256);
+	return sello ? { ...p, sello } : p;
+};
 /*
  * El candado de licencia (capa 4) tiene su propio banco (plan-licencia-base.spec):
  * aquí se prueba la vía manual, no la licencia, así que el nodo cuenta como
@@ -262,7 +268,7 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 				ejecutor: 'manual@1',
 				parametros: p.valor,
 				donde: 'pasos a mano',
-				manual: r.valor,
+				manual: await sellados(r.valor),
 				senalTrampa: OBJETIVO
 			});
 		});
@@ -313,7 +319,7 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 			const bytes = new Uint8Array(await r.arrayBuffer());
 			expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 			const texto = new TextDecoder().decode(bytes);
-			expect(texto).toContain(`sha256 ${guardados.sha256}\r\n`);
+			expect(texto).toContain(`sha256 ${guardados.sha256} · seal ${guardados.sello}\r\n`);
 			expect(sha256Pasos(guardados)).toBe(guardados.sha256);
 			expect((await auditoria('steps downloaded')).map((a) => a.detalle)).toEqual([
 				{ id: ID, formato: 'ps1', parte: 'colocar', pasos: guardados.sha256 }
@@ -833,7 +839,7 @@ describe.skipIf(!hayBase)('la vía manual en la consola', () => {
 				ejecutor: 'manual@1',
 				parametros: p.valor,
 				donde: 'pasos a mano',
-				manual: r.valor,
+				manual: await sellados(r.valor),
 				senalTrampa: OBJETIVO
 			});
 		});

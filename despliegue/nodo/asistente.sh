@@ -249,6 +249,21 @@ pregunta_politica() {
 	fi
 }
 
+# Estadísticas de uso anónimas (solo Community, docs/diseno/estadisticas-uso.md): se avisa
+# y se puede decir que no ya aquí. En un nodo que ya las tiene apagadas en su .env, no se pregunta.
+ESTADISTICAS=""
+es_community() {
+	grep -qs '^EDICION=community' "$AQUI/entorno-extra.env" || grep -qs '^EDICION=community' "${DIR:-/nonexistent}/.env"
+}
+pregunta_estadisticas() {
+	es_community || return 0
+	[[ -z "${ESTADISTICAS_USO:-}" ]] || { ESTADISTICAS="$ESTADISTICAS_USO"; return 0; }
+	[[ -z "$YA" || -z "$(de_env "$DIR/.env" ESTADISTICAS_USO)" ]] || return 0
+	if ! confirmar "Anonymous usage statistics. Once a day this node sends SeguridadSI a random installation identifier, its version and edition, and the date it reached each setup step (installed, first honeypot, free registration, second sensor, first integration). Never names, domains, addresses, events or attack counts, and the address it comes from is not kept. You can turn them off at any time in the console (Settings, Usage statistics)." "Send them" "Do not send"; then
+		ESTADISTICAS=no
+	fi
+}
+
 preguntas() {
 	local propuesta
 
@@ -311,10 +326,12 @@ preguntas() {
 
 	pregunta_proxy
 	pregunta_politica
+	pregunta_estadisticas
 }
 
 resumen() {
-	local url="https://$DOMINIO$([[ "$PUERTO" == 443 ]] || echo ":$PUERTO")" texto
+	local url texto
+	url="https://$DOMINIO$([[ "$PUERTO" == 443 ]] || echo ":$PUERTO")"
 	texto="  Folder:          $DIR"$'\n'
 	texto+="  Company:         $NOMBRE"$'\n'
 	texto+="  Node:            $NODO_ID"$'\n'
@@ -324,6 +341,9 @@ resumen() {
 	fi
 	texto+="  Outbound proxy:  $([[ -n "$PROXY" ]] && printf '%s' "$PROXY" | sed -E 's#//[^@]*@#//***@#' || echo "none (direct)")${PROXY_CA:+, with its CA}"$'\n'
 	[[ -z "$BANCA" ]] || texto+="  Update policy:   banking (manual approval, 72 hours), set on this machine"$'\n'
+	if es_community; then
+		texto+="  Usage statistics: $([[ "$ESTADISTICAS" == no ]] && echo "off" || echo "anonymous, once a day (Settings, Usage statistics)")"$'\n'
+	fi
 	if [[ -n "$CONSTRUIR" ]]; then
 		texto+=$'\n'"The node images are built from source on this machine first. It takes a while the first time (10 to 20 minutes)."$'\n'
 	fi
@@ -335,9 +355,13 @@ resumen() {
 comprobar
 informe
 
-# Desde un clon (Community) las imágenes se construyen aquí; con una versión
-# publicada, imagenes.env ya viene al lado del instalador.
+# Desde un clon (Community) se usan las imágenes de la versión firmada que trae el clon
+# (ultima-community.json, en ghcr.io por digest), si la firma vale y es la versión del clon;
+# si no, se construyen aquí. Con una versión publicada, imagenes.env ya viene al lado del instalador.
 CONSTRUIR=""
+if [[ ! -f "$AQUI/imagenes.env" && -f "$AQUI/imagenes-firmadas.sh" ]] && bash "$AQUI/imagenes-firmadas.sh"; then
+	echo "==> Using the signed images of version $(tr -d '[:space:]' < "$AQUI/VERSION") (no build needed)"
+fi
 if [[ ! -f "$AQUI/imagenes.env" ]]; then
 	if [[ -f "$AQUI/construir-imagenes-local.sh" ]]; then
 		CONSTRUIR=1
@@ -366,6 +390,7 @@ export SUGARDADDY_PROXY="${PROXY:-none}" SUGARDADDY_NO_PROXY="${PROXY_NO:-none}"
 [[ -z "$PROXY_CA" ]] || export SUGARDADDY_PROXY_CA="$PROXY_CA"
 [[ -z "$ACCESO" ]] || export CONSOLA_ACCESO="$ACCESO"
 [[ -z "$BANCA" ]] || export ACTUALIZACION_POLITICA=manual ACTUALIZACION_RETARDO_HORAS=72
+[[ -z "$ESTADISTICAS" ]] || export ESTADISTICAS_USO="$ESTADISTICAS"
 # Sin Entra configurado, la entrada es con usuario y contraseña: si no, no habría cómo entrar.
 [[ -n "${ENTRA_TENANT_ID:-}" || -n "${LOGIN_LOCAL:-}" ]] || export LOGIN_LOCAL=1
 

@@ -285,10 +285,15 @@ func TestRedes(t *testing.T) {
 	bien := []map[string]any{
 		{"Name": "sugardaddy-trampas-aisladas", "Driver": "bridge", "Options": map[string]any{"com.docker.network.bridge.enable_icc": "false",
 			"com.docker.network.bridge.enable_ip_masquerade": "false", "com.docker.network.bridge.name": "sd-trampas0"}},
-		{"Name": "sugardaddy-trampas-ip-propia", "Driver": "macvlan", "Options": map[string]any{"parent": "eth0"}},
+		{"Name": "sugardaddy-trampas-ip-propia", "Driver": "macvlan", "Options": map[string]any{"parent": "eth0"},
+			"IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "10.0.0.240/28", "Gateway": "10.0.0.241"}}}},
+	}
+	propia, err := RedPropiaDe("eth0", "10.0.0.240/28")
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, r := range bien {
-		if err := ValidarRed(r); err != nil {
+		if err := ValidarRed(r, propia); err != nil {
 			t.Errorf("%v: %v", r["Name"], err)
 		}
 	}
@@ -309,11 +314,69 @@ func TestRedes(t *testing.T) {
 		{"Name": "sugardaddy-trampas-x", "Driver": "host"},
 		{"Name": "sugardaddy-trampas-x", "Driver": "ipvlan"},
 		{"Name": "sugardaddy-trampas-x", "Driver": "macvlan", "Options": map[string]any{"macvlan_mode": "passthru"}},
+		// C16 (ZS-5): la macvlan sobre otra interfaz, con otra subred o sin la del instalador,
+		// y un puente de trampas sin nombre fijo, con subred elegida o con IPv6.
+		{"Name": "sugardaddy-trampas-ip-propia", "Driver": "macvlan", "Options": map[string]any{"parent": "eth9"},
+			"IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "10.0.0.240/28", "Gateway": "10.0.0.241"}}}},
+		{"Name": "sugardaddy-trampas-ip-propia", "Driver": "macvlan", "Options": map[string]any{"parent": "eth0"},
+			"IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "192.168.1.0/24", "Gateway": "192.168.1.254"}}}},
+		{"Name": "sugardaddy-trampas-ip-propia", "Driver": "macvlan", "Options": map[string]any{"parent": "eth0"}},
+		{"Name": "sugardaddy-trampas-otra", "Driver": "macvlan", "Options": map[string]any{"parent": "eth0"},
+			"IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "10.0.0.240/28", "Gateway": "10.0.0.241"}}}},
+		{"Name": "sugardaddy-trampas-otra", "Driver": "bridge", "Options": map[string]any{"com.docker.network.bridge.enable_icc": "false",
+			"com.docker.network.bridge.enable_ip_masquerade": "false"},
+			"IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "192.168.1.0/24"}}}},
+		{"Name": "sugardaddy-trampas-otra", "Driver": "bridge", "Options": map[string]any{"com.docker.network.bridge.enable_icc": "false",
+			"com.docker.network.bridge.enable_ip_masquerade": "false", "com.docker.network.bridge.name": "sd-trampas1"},
+			"IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "192.168.1.0/24"}}}},
+		{"Name": "sugardaddy-trampas-otra", "Driver": "bridge", "EnableIPv6": true, "Options": map[string]any{"com.docker.network.bridge.enable_icc": "false",
+			"com.docker.network.bridge.enable_ip_masquerade": "false", "com.docker.network.bridge.name": "sd-trampas1"}},
 	}
 	for _, r := range mal {
-		if err := ValidarRed(r); err == nil {
+		if err := ValidarRed(r, propia); err == nil {
 			t.Errorf("%v: tenía que rechazarse", r)
 		}
+	}
+	// Sin IP propia puesta al instalar, ninguna macvlan.
+	if err := ValidarRed(bien[1], nil); err == nil {
+		t.Error("macvlan sin -enlace ni -rango en sd-motor")
+	}
+	// Otro puente de trampas con su nombre fijo sí vale.
+	if err := ValidarRed(map[string]any{"Name": "sugardaddy-trampas-otra", "Driver": "bridge", "Options": map[string]any{"com.docker.network.bridge.enable_icc": "false",
+		"com.docker.network.bridge.enable_ip_masquerade": "false", "com.docker.network.bridge.name": "sd-trampas1"}, "IPAM": map[string]any{"Driver": "default", "Config": []any{}}}, nil); err != nil {
+		t.Errorf("puente sd-trampas1: %v", err)
+	}
+}
+
+// C16: la IP fija de una trampa, solo en la macvlan de IP propia y dentro del rango del
+// instalador, nunca la red, la pasarela ni la difusión.
+func TestIPDeTrampaEnElRango(t *testing.T) {
+	propia, _ := RedPropiaDe("eth0", "10.0.0.240/28")
+	r := Reglas{RedPropia: propia}
+	casos := []struct {
+		red, ip string
+		vale    bool
+	}{
+		{RedPropia, "10.0.0.245", true},
+		{RedPropia, "10.0.0.254", true},
+		{RedPropia, "192.168.1.1", false},
+		{RedPropia, "10.0.0.240", false},
+		{RedPropia, "10.0.0.241", false},
+		{RedPropia, "10.0.0.255", false},
+		{"sugardaddy-trampas-aisladas", "10.0.0.245", false},
+		{"sd-banco-ip", "172.30.0.9", true},
+	}
+	for _, c := range casos {
+		err := r.ipamTrampa(map[string]any{"IPv4Address": c.ip}, c.red)
+		if (err == nil) != c.vale {
+			t.Errorf("%s %s: %v", c.red, c.ip, err)
+		}
+	}
+	if err := (Reglas{}).ipamTrampa(map[string]any{"IPv4Address": "10.0.0.245"}, RedPropia); err == nil {
+		t.Error("sin IP propia del instalador")
+	}
+	if err := r.ipamTrampa(map[string]any{"IPv6Address": "fe80::1"}, RedPropia); err == nil {
+		t.Error("IPv6")
 	}
 }
 
@@ -410,5 +473,46 @@ func TestRegistroDeTrampa(t *testing.T) {
 		if _, err := r.RegistroDeTrampa(mal); err == nil {
 			t.Errorf("%s: tenía que rechazarse", mal)
 		}
+	}
+}
+
+// ZS-7: la sonda de las conexiones es la única con root y una capacidad, y solo con
+// su forma exacta: la orden fija sin argumentos, en la red de la máquina, NET_ADMIN y nada más.
+func TestSondaConexiones(t *testing.T) {
+	buena := func() map[string]any {
+		return map[string]any{
+			"Image": "r/sensor@sha256:bbbb", "Cmd": []any{"conexiones"}, "User": "0:0", "Labels": map[string]any{"sugardaddy.sonda": "local"},
+			"HostConfig": map[string]any{"NetworkMode": "host", "ReadonlyRootfs": true, "CapDrop": []any{"ALL"}, "CapAdd": []any{"NET_ADMIN"},
+				"SecurityOpt": []any{"no-new-privileges"}, "Memory": float64(32 << 20), "MemorySwap": float64(32 << 20), "NanoCpus": float64(5e8), "PidsLimit": float64(16)},
+		}
+	}
+	if _, err := reglasPrueba().Validar(Peticion{Config: buena()}); err != nil {
+		t.Fatalf("la sonda de las conexiones tenía que pasar: %v", err)
+	}
+	casos := map[string]func(c map[string]any){
+		"con argumentos":       func(c map[string]any) { c["Cmd"] = []any{"conexiones", "-x"} },
+		"en la red de trampas": func(c map[string]any) { hc(c)["NetworkMode"] = "sugardaddy-trampas-aisladas" },
+		"sin red":              func(c map[string]any) { hc(c)["NetworkMode"] = "none" },
+		"con otra capacidad":   func(c map[string]any) { hc(c)["CapAdd"] = []any{"SYS_ADMIN"} },
+		"con dos capacidades":  func(c map[string]any) { hc(c)["CapAdd"] = []any{"NET_ADMIN", "NET_RAW"} },
+		"con un montaje": func(c map[string]any) {
+			hc(c)["Mounts"] = []any{map[string]any{"Type": "bind", "Source": "/", "Target": "/h"}}
+		},
+		"escribiendo su raíz": func(c map[string]any) { hc(c)["ReadonlyRootfs"] = false },
+		"que se reinicia":     func(c map[string]any) { hc(c)["RestartPolicy"] = map[string]any{"Name": "always"} },
+		"con otra imagen":     func(c map[string]any) { c["Image"] = "alpine" },
+	}
+	for n, f := range casos {
+		c := buena()
+		f(c)
+		if _, err := reglasPrueba().Validar(Peticion{Config: c}); err == nil {
+			t.Errorf("sonda de conexiones %s: tenía que rechazarse", n)
+		}
+	}
+	// Las demás sondas siguen sin root ni capacidades.
+	c := buena()
+	c["Cmd"] = []any{"puertos-anfitrion"}
+	if _, err := reglasPrueba().Validar(Peticion{Config: c}); err == nil {
+		t.Error("otra sonda con NET_ADMIN y root tenía que rechazarse")
 	}
 }

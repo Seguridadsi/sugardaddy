@@ -82,6 +82,7 @@ const fila = async (id: string) =>
 	(await db.select().from(s.eventos).where(eq(s.eventos.id, id)))[0];
 
 async function limpiar() {
+	await db.delete(s.cuarentena).where(eq(s.cuarentena.sensor, SENSOR));
 	await db.delete(s.eventos).where(eq(s.eventos.sensor, SENSOR));
 	await db.delete(s.sensores).where(eq(s.sensores.id, SENSOR));
 	await borrarAuditoriaDePrueba(db, like(s.auditoria.quien, 'zz-cred%'));
@@ -132,6 +133,25 @@ describe.skipIf(!hayBase)('credenciales capturadas cifradas', () => {
 		expect(ssh.hash).toMatch(/^zz-cred-/);
 		/* Un hash de fichero es un IOC, no una credencial: la fila no se toca. */
 		expect(await fila(ids.fichero)).toEqual(antes);
+	});
+
+	it('la cuarentena de antes de B-09 se enmascara una vez en la base (V08)', async () => {
+		await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'cuarentena-enmascarada'));
+		const [q] = await db
+			.insert(s.cuarentena)
+			.values({
+				sensor: SENSOR,
+				hash: 'zz-cred-q1',
+				linea: linea('cowrie', { password: CLARA, comando: 'ls' }),
+				motivo: 'prueba'
+			})
+			.returning({ id: s.cuarentena.id });
+		expect(await c.enmascararCuarentena()).toBeGreaterThanOrEqual(1);
+		const [f] = await db.select().from(s.cuarentena).where(eq(s.cuarentena.id, q.id));
+		expect(f.linea).not.toContain(CLARA);
+		expect(f.linea).toContain('"comando":"ls"');
+		/* Una vez hecho, no se repite. */
+		expect(await c.enmascararCuarentena()).toBe(0);
 	});
 
 	it('repetirla no vuelve a tocar lo ya cifrado', async () => {

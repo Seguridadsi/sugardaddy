@@ -33,7 +33,9 @@
 	/* Lo que enseña la tabla en «Sensor» y en «Location»: con eso se filtra y se ordena. */
 	const MANUAL = 'Manual';
 	const CONECTOR = 'Microsoft 365';
-	const sensorDe = (s: Fila) => (s.conector ? CONECTOR : s.aMano ? MANUAL : s.sensorNombre);
+	const INTUNE = 'Intune';
+	const sensorDe = (s: Fila) =>
+		s.conector ? (s.intune ? INTUNE : CONECTOR) : s.aMano ? MANUAL : s.sensorNombre;
 	const dondeDe = (s: Fila) =>
 		s.aMano
 			? `on ${s.destinoNombre ?? 'its target'}`
@@ -51,7 +53,8 @@
 	const sensores = $derived([
 		...distintos(deGrupo.filter((s) => !s.aMano).map((s) => s.sensorNombre)),
 		...(deGrupo.some((s) => s.aMano && !s.conector) ? [MANUAL] : []),
-		...(deGrupo.some((s) => s.conector) ? [CONECTOR] : [])
+		...(deGrupo.some((s) => s.conector && !s.intune) ? [CONECTOR] : []),
+		...(deGrupo.some((s) => s.intune) ? [INTUNE] : [])
 	]);
 	const tipos = $derived(distintos(deGrupo.map((s) => s.tipo)));
 	const estados = $derived(distintos(deGrupo.map((s) => s.estado.etiqueta)));

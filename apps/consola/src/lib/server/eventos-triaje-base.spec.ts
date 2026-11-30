@@ -129,6 +129,42 @@ describe.skipIf(!hayBase)('triaje y búsqueda de eventos', () => {
 	 * reventaba al construir la consulta. Con un evento de cowrie (tiene «sesion»)
 	 * triado, las dos tienen que correr sin lanzar.
 	 */
+	it('resumen(): los recuentos del día en SQL y solo 8 últimos (V07)', async () => {
+		const antes = await resumen();
+		const ahora = Date.now();
+		const reciente = (n: number, ip: string, severidad: 'alta' | 'critica', oculta = false) => {
+			const e = evento(n, 'ls');
+			const cuando = new Date(ahora - n * 1000);
+			const linea = JSON.parse(e.linea);
+			linea.cuando = cuando.toISOString();
+			linea.origen = { ip, ...(oculta ? { oculta: true } : {}) };
+			linea.severidad = severidad;
+			return { ...e, linea: JSON.stringify(linea), cuando, ip, severidad };
+		};
+		await db
+			.insert(s.eventos)
+			.values([
+				reciente(11, '198.51.100.201', 'alta'),
+				reciente(12, '198.51.100.201', 'critica'),
+				reciente(13, '198.51.100.202', 'alta', true),
+				...Array.from({ length: 10 }, (_, i) => reciente(20 + i, '198.51.100.201', 'alta'))
+			]);
+		try {
+			const r = await resumen();
+			expect(r.cifras.eventos - antes.cifras.eventos).toBe(13);
+			expect(r.cifras.criticos - antes.cifras.criticos).toBe(1);
+			expect(r.cifras.origenes - antes.cifras.origenes).toBe(2);
+			expect(r.ultimos).toHaveLength(8);
+			const a = r.origenes.find((o) => o.ip === '198.51.100.201');
+			expect(a).toMatchObject({ eventos: 12, peor: 'critica', oculta: false });
+			const b = r.origenes.find((o) => o.ip === '198.51.100.202');
+			if (b) expect(b).toMatchObject({ eventos: 1, oculta: true });
+		} finally {
+			for (const n of [11, 12, 13, ...Array.from({ length: 10 }, (_, i) => 20 + i)])
+				await db.delete(s.eventos).where(eq(s.eventos.id, ID(n)));
+		}
+	});
+
 	it('resumen() y visita() siguen funcionando con un evento triado', async () => {
 		await fijarTriaje('zz-operador', ID(1), 'interesante', null);
 		await expect(resumen()).resolves.toBeTruthy();

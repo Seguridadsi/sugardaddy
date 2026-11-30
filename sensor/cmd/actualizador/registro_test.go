@@ -1,0 +1,31 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// C64 (auditoría 2026-11-27): REGISTRO_EXIGIR=1 en el .env de la carpeta del nodo, que es donde
+// lo pone el diseño, frena igual que en el entorno del proceso.
+func TestExigirRegistroDelEnv(t *testing.T) {
+	t.Setenv("REGISTRO_EXIGIR", "")
+	dir := t.TempDir()
+	c := configDeAuxiliar{local: dir}
+	if c.exigirRegistro() {
+		t.Fatal("sin .env no se exige")
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("EDICION=cloud\nREGISTRO_EXIGIR=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !c.exigirRegistro() {
+		t.Fatal("REGISTRO_EXIGIR=1 en el .env no se exige")
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("REGISTRO_EXIGIR=0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REGISTRO_EXIGIR", "1")
+	if !c.exigirRegistro() {
+		t.Fatal("el entorno del proceso también cuenta")
+	}
+}

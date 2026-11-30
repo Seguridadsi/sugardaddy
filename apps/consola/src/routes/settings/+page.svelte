@@ -10,7 +10,6 @@
 	import { haceCuanto } from '$lib/formato';
 	import EntraPropio from '$lib/components/EntraPropio.svelte';
 	import OidcPropio from '$lib/components/OidcPropio.svelte';
-	import SamlPropio from '$lib/components/SamlPropio.svelte';
 	import SoporteAcceso from '$lib/components/SoporteAcceso.svelte';
 	import MigrarEntra from '$lib/components/MigrarEntra.svelte';
 	import MenuAjustes from '$lib/components/MenuAjustes.svelte';
@@ -79,12 +78,12 @@
 		certificado: 'access',
 		entra: 'access',
 		oidc: 'access',
-		saml: 'access',
 		'segundo-factor': 'access',
 		'recuperacion-panel': 'recovery',
 		central: 'central',
 		'clave-balizas': 'central',
-		latido: 'central'
+		latido: 'central',
+		'usage-statistics': 'usage'
 	};
 	let porAncla = $state<Grupo | null>(null);
 	$effect(() => {
@@ -99,9 +98,7 @@
 		const pedido = page.url.searchParams.get('tab');
 		if (esGrupo(pedido)) return pedido;
 		if (porAncla) return porAncla;
-		return page.url.searchParams.has('entra') ||
-			page.url.searchParams.has('oidc') ||
-			page.url.searchParams.has('saml')
+		return page.url.searchParams.has('entra') || page.url.searchParams.has('oidc')
 			? 'access'
 			: 'general';
 	});
@@ -190,12 +187,25 @@
 		<form method="POST" action="?/separacionCredenciales" use:enhance>
 			<input type="hidden" name="activa" value={data.banca.separacion ? 'no' : 'si'} />
 			<button class="boton"
-				>{data.banca.separacion
-					? 'Let administrators reveal credentials'
-					: 'Separate the credential role'}</button
+				>{!data.banca.separacion
+					? 'Separate the credential role'
+					: data.banca.apagarPedida
+						? 'Confirm: let administrators reveal credentials'
+						: 'Let administrators reveal credentials'}</button
 			>
 		</form>
 	</div>
+	{#if data.banca.separacion}
+		<p class="ayuda">
+			{#if data.banca.apagarPedida}
+				{data.banca.apagarPedida.por} asked to turn the separation off on {fechaHora(
+					data.banca.apagarPedida.cuando
+				)}. Another administrator has to confirm it within 24 hours.
+			{:else}
+				Turning it off takes two administrators: one asks and another confirms within 24 hours.
+			{/if}
+		</p>
+	{/if}
 </section>
 
 <section class="panel bloque" id="dominio" hidden={oculto('general')}>
@@ -307,7 +317,10 @@
 						this node sends the request from. No email or personal name is sent. The legal basis is
 						your acceptance of the registration honeypot terms; for the IP address, our legitimate
 						interest in preventing abuse. While automatic updates are on, this node also reports the
-						version it runs each time it checks for a new one; you can turn that off here. We keep
+						version it runs each time it checks for a new one; you can turn that off here. Once
+						active, it also shares the IP addresses of AI attack agents its honeypots recognise,
+						with the agent name, the honeypot type and the time, for SeguridadSI's open threat
+						lists, on the basis of our legitimate interest; you can turn that off here too. We keep
 						the registration while it renews and for {reg.plazos.meses} months after its last license
 						expires, and the IP address for {reg.plazos.diasIp} days. The data is stored in Microsoft
 						Azure in Spain and is not shared with anyone. You can exercise your rights by writing to
@@ -338,6 +351,35 @@
 						{/if}
 					</label>
 					<button class="boton principal">Activate free honeypots</button>
+				</form>
+			{/if}
+
+			{#if reg.estado === 'vigente' || reg.estado === 'caducada'}
+				<form
+					method="POST"
+					action="?/compartirAgentes"
+					use:enhance
+					class="fila-registro"
+					id="share-ai-agents"
+				>
+					{#if reg.compartir}
+						<span>
+							<strong>Share AI attack agent addresses</strong> is on. When a honeypot recognises an AI
+							attack agent, this node sends SeguridadSI only its IP address, the agent name from a closed
+							list, the honeypot type and the time. Never events, passwords, commands or anything about
+							you beyond the registration. They go into SeguridadSI's open threat lists. The legal basis
+							is our legitimate interest in protecting networks.
+						</span>
+						<button class="boton" type="submit">Turn off</button>
+					{:else}
+						<input type="hidden" name="activar" value="on" />
+						<span>
+							<strong>Share AI attack agent addresses</strong> is off. Turned on, this node sends SeguridadSI
+							only the IP address, the agent name, the honeypot type and the time of each AI attack agent
+							its honeypots recognise.
+						</span>
+						<button class="boton" type="submit">Turn on</button>
+					{/if}
 				</form>
 			{/if}
 
@@ -710,10 +752,21 @@
 		no variants: enter the one that truly identifies you, such as the company name. Minimum {data.minimoPalabra}
 		letters. One per line.
 	</p>
-	<textarea name="palabras" rows="3" class="mono" spellcheck="false"
-		>{form?.palabras ?? data.palabras.join('\n')}</textarea
+	<textarea
+		name="palabras"
+		rows="3"
+		class="mono"
+		spellcheck="false"
+		disabled={data.banca.separacion}>{form?.palabras ?? data.palabras.join('\n')}</textarea
 	>
-	<button class="boton">Save</button>
+	{#if data.banca.separacion}
+		<p class="ayuda">
+			With the credential role separation on, administrators cannot change these words: they search
+			the captured passwords.
+		</p>
+	{:else}
+		<button class="boton">Save</button>
+	{/if}
 </form>
 
 <form
@@ -903,7 +956,6 @@
 		error={form?.oidcError}
 		valores={form?.oidcValores}
 	/>
-	<SamlPropio {...data.saml} error={form?.samlError} valores={form?.samlValores} />
 	{#if data.entra.b2b === 'activo'}
 		<MigrarEntra propio={data.entra.propio} equipo={data.equipoB2B} error={form?.migrarError} />
 	{/if}
@@ -1203,6 +1255,43 @@
 		>
 			<button class="boton">Rotate the key</button>
 		</form>
+	</section>
+{/if}
+
+{#if data.estadisticas}
+	{@const est = data.estadisticas}
+	<section class="panel bloque" id="usage-statistics" hidden={oculto('usage')}>
+		<h2>Usage statistics</h2>
+		<p class="ayuda">
+			To learn how Sugardaddy Community is used, once a day this node sends SeguridadSI an anonymous
+			summary: a random identifier created for this installation (it is not derived from anything of
+			your company), the version and edition, and the date on which it reached each setup step:
+			installed, first honeypot, free registration, a second sensor and a first integration. It
+			never sends names, domains, addresses, events or attack counts, and Central does not keep the
+			address it comes from. If the node has no internet access, nothing happens.
+		</p>
+		{#if est.apagadoEnEnv}
+			<p>
+				<b>Off.</b> They are turned off in the <code>.env</code> file of this node (<code
+					>ESTADISTICAS_USO=no</code
+				>); remove that line and restart the node to choose here.
+			</p>
+		{:else}
+			<form method="POST" action="?/estadisticas" use:enhance={sinVaciar}>
+				<label class="interruptor">
+					<input type="checkbox" name="activo" checked={est.activo} />
+					<span>
+						<b>Send anonymous usage statistics</b>
+						<small
+							>{#if est.enviado}Last sent {fechaHora(est.enviado)}.{:else}Not sent yet.{/if}</small
+						>
+					</span>
+				</label>
+				<button class="boton">Save</button>
+			</form>
+		{/if}
+		<p class="ayuda">This is exactly what the next summary contains:</p>
+		<pre class="mono plantilla">{JSON.stringify(est.aviso, null, 2)}</pre>
 	</section>
 {/if}
 

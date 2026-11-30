@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 )
 
@@ -181,7 +182,7 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 		if err != nil {
 			return err
 		}
-		if err := ValidarRed(cuerpo); err != nil {
+		if err := ValidarRed(cuerpo, s.Reglas.RedPropia); err != nil {
 			return err
 		}
 	case rutaRed.MatchString(ruta):
@@ -340,6 +341,9 @@ func (s *Servidor) esNuestro(ctx context.Context, id string, w http.ResponseWrit
 // otra vez, con la misma regla que al crear (sinEnlaceFuera).
 func (s *Servidor) revalidarMontajes(ctx context.Context, id string) error {
 	var c struct {
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"Config"`
 		HostConfig struct {
 			Mounts []struct {
 				Type          string `json:"Type"`
@@ -364,6 +368,13 @@ func (s *Servidor) revalidarMontajes(ctx context.Context, id string) error {
 		case m.Type == "volume" && m.VolumeOptions != nil && m.VolumeOptions.DriverConfig != nil:
 			ruta = m.VolumeOptions.DriverConfig.Options["device"]
 		}
+		if m.Type == "volume" && m.Source != "" {
+			// Lo que monta Docker son las opciones guardadas del volumen, no las del
+			// contenedor: un volumen ya creado con otras se reutiliza sin DriverConfig (V30).
+			if err := s.volumenGuardado(ctx, m.Source, c.Config.Labels[EtiquetaTrampa], datos); err != nil {
+				return err
+			}
+		}
 		if ruta == "" {
 			continue
 		}
@@ -372,6 +383,45 @@ func (s *Servidor) revalidarMontajes(ctx context.Context, id string) error {
 		}
 	}
 	return nil
+}
+
+// volumenGuardado: un volumen con opciones solo puede ser una carpeta del disco de su trampa
+// (type none, o bind, device dentro de discos/<id>), como pide volumen() al crearlo.
+func (s *Servidor) volumenGuardado(ctx context.Context, nombre, trampa string, datos string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/volumes/"+url.PathEscape(nombre), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := s.cliente.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("docker %d inspecting volume %s", resp.StatusCode, nombre)
+	}
+	var v struct {
+		Driver  string            `json:"Driver"`
+		Options map[string]string `json:"Options"`
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if len(bytes.TrimSpace(b)) > 0 {
+		if err := json.Unmarshal(b, &v); err != nil {
+			return err
+		}
+	}
+	if len(v.Options) == 0 {
+		return nil
+	}
+	dev := v.Options["device"]
+	if (v.Driver != "" && v.Driver != "local") || len(v.Options) != 3 || v.Options["type"] != "none" || v.Options["o"] != "bind" ||
+		trampa == "" || filepath.Clean(dev) != dev || !dentro(dev, discos.Dir(datos, trampa)) {
+		return rechazar("volume %q is not a folder of its decoy's disk", recortar(nombre, 80))
+	}
+	return sinEnlaceFuera(dev, datos)
 }
 
 // errRespondido: ya se ha contestado; ServeHTTP no añade nada.

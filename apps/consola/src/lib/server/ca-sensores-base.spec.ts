@@ -135,6 +135,21 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.CLAVE_SECRETOS)(
 			expect(f.visto).toBeNull();
 		});
 
+		it('por una conexión directa (no por Caddy) un sensor remoto no entra, diga lo que digan las cabeceras (V06)', async () => {
+			const { apuntarConexion } = await import('./proxy-caddy');
+			await alta('v6');
+			const pem = (await ca.certificadoParaInstalador(id('v6')))!;
+			const directa = (r: Request) => (apuntarConexion(r, false), r);
+			expect(await entra('v6', directa(peticion(huellaDe(pem))))).toBe(false);
+			expect(await entra('v6', directa(peticion(null, false)))).toBe(false);
+			const porCaddy = peticion(huellaDe(pem));
+			apuntarConexion(porCaddy, true);
+			expect(await entra('v6', porCaddy)).toBe(true);
+			/* El sensor local sí habla directo. */
+			await alta('v6-local', false);
+			expect(await entra('v6-local', directa(peticion(null, false)), false)).toBe(true);
+		});
+
 		it('los sensores del nodo no necesitan certificado', async () => {
 			await alta('local', false);
 			await ca.cambiarPolitica('zz-mtls@prueba', 'require', true);
@@ -157,6 +172,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.CLAVE_SECRETOS)(
 			});
 			const r = await ca.renovarConCsr(id('e'), await csr(), h1, dentro);
 			const h2 = huellaDe((r as { certificado: string }).certificado);
+			/*
+			 * C42: justo tras renovar (el anterior visto, el actual aún no), un token sin
+			 * certificado no entra, ni se queda con otro certificado pasado el plazo de «perdido».
+			 */
+			expect(await entra('e', peticion(null))).toBe(false);
+			const tarde = new Date(dentro.getTime() + ca.PERDIDO_TRAS + 60_000);
+			expect(await ca.renovarConCsr(id('e'), await csr(), '', tarde)).toMatchObject({
+				estado: 403
+			});
 			/* Mientras no llega con el nuevo, valen los dos; cuando llega, el viejo deja de valer. */
 			expect(await entra('e', peticion(h1))).toBe(true);
 			expect(await entra('e', peticion(h2))).toBe(true);

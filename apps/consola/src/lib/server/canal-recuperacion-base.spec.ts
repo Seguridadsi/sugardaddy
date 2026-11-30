@@ -102,8 +102,11 @@ describe.skipIf(!hayBase)('código de recuperación mandado desde el panel', () 
 		expect(filas).toHaveLength(1);
 		expect(filas[0].origen).toBe('panel');
 
-		expect((await rec.canjearCodigo(`${P}-admin`, '424242', clave)).ok).toBe(true);
-		expect((await local.verificar(`${P}-admin`, clave)).ok).toBe(true);
+		const canje = await rec.canjearCodigo(`${P}-admin`, '424242', clave);
+		expect(canje.ok).toBe(true);
+		/* Con segundo factor, la nueva espera al factor (C41): de momento vale la de antes. */
+		expect(canje.ok && canje.pendiente).toBeTruthy();
+		expect((await local.verificar(`${P}-admin`, 'contraseña vieja bien larga')).ok).toBe(true);
 		/* Ya canjeado: aunque el estado lo siga trayendo, no se vuelve a abrir. */
 		await guardar(r);
 		expect((await rec.canjearCodigo(`${P}-admin`, '424242', clave)).ok).toBe(false);

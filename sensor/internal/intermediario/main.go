@@ -40,6 +40,8 @@ func Main(args []string) int {
 	vistas := fs.String("seccomp-vistas", "", "test bench only, with -observar-seccomp: JSON list of calls already seen, allowed without logging")
 	listaBanco := fs.String("seccomp-lista", "", "test bench only: JSON list of calls; every decoy gets the profile built from it (to check an observed list)")
 	listaComun := fs.Bool("lista-comun", false, "print the system calls of the common decoy profile as JSON and exit (test bench)")
+	enlace := fs.String("enlace", "", "own-IP mode: the physical interface of the segment, the same as the sensor's -enlace (set at install time; empty: no own-IP decoys)")
+	rango := fs.String("rango", "", "own-IP mode: the reserved range, the same as the sensor's -rango")
 	migrar := fs.Int("propietario", UIDSensor, "user that owns the sensor folder (the sensor no longer runs as root); 0: do not change it")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -60,10 +62,15 @@ func Main(args []string) int {
 			slog.Warn("sd-motor: could not hand the sensor folder to the sensor user", "err", err)
 		}
 	}
+	propia, err := RedPropiaDe(*enlace, *rango)
+	if err != nil {
+		slog.Error("sd-motor own-IP mode", "err", err)
+		return 2
+	}
 	regla, llamadas := reglaCatalogo(*firmado, *estado)
 	s := &Servidor{Docker: *socket, UsarRunsc: *runsc && !*observar, AppArmor: *apparmor, Llamadas: llamadas, Observar: *observar,
 		Reglas: Reglas{Datos: filepath.Clean(*datos), ImagenSensor: *imagen, Catalogo: regla,
-			GruposVetados: gruposDeLaMaquina(*socket, *grupo)}}
+			GruposVetados: gruposDeLaMaquina(*socket, *grupo), RedPropia: propia}}
 	if *observar {
 		slog.Warn("sd-motor: OBSERVING system calls (test bench): decoys log what they use, without gVisor")
 		if err := leerListaJSON(*vistas, &s.Vistas); err != nil {

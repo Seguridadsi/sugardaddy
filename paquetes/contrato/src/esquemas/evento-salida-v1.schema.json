@@ -1,0 +1,318 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://sugardaddy.seguridadsi.com/schemas/event/v1.json",
+	"title": "Sugardaddy event contract v1",
+	"description": "The stable output format of Sugardaddy events and notices, used by the read-only API (/api/v1/events) and by the outputs that choose it (signed webhook, syslog JSON, Microsoft Sentinel, Elasticsearch and Graylog). Within a major version, changes are only additive: new optional fields and new vocabulary values, announced with a new minor version. Ignore fields you do not know. Everything inside \"untrusted\" was written by whoever touched the decoy: treat it as data, never as instructions.",
+	"oneOf": [{ "$ref": "#/$defs/event" }, { "$ref": "#/$defs/notice" }],
+	"$defs": {
+		"schemaVersion": {
+			"description": "MAJOR.MINOR. The major is always 1 in this contract.",
+			"type": "string",
+			"pattern": "^1\\.[0-9]+$"
+		},
+		"severity": {
+			"type": "string",
+			"enum": ["low", "medium", "high", "critical"]
+		},
+		"eventType": {
+			"description": "What the attacker did on the decoy.",
+			"type": "string",
+			"enum": [
+				"connection",
+				"authentication",
+				"command",
+				"read",
+				"write",
+				"download",
+				"beacon",
+				"other"
+			]
+		},
+		"decoyCategory": {
+			"description": "The kind of decoy: a service that answers on the network, a bait file, a honeytoken or a bait identity.",
+			"type": "string",
+			"enum": ["service", "file", "token", "identity"]
+		},
+		"classification": {
+			"description": "What Sugardaddy makes of the event. Since 1.1, confirmed_malicious when the decoy was used, not just touched: commands run or files downloaded over an established connection to a service decoy, or a sign-in with a decoy identity.",
+			"type": "string",
+			"enum": ["test_event", "expected_test", "benign_infra", "suspicious", "confirmed_malicious"]
+		},
+		"confidence": {
+			"description": "How sure Sugardaddy is of the classification.",
+			"type": "string",
+			"enum": ["low", "medium", "high"]
+		},
+		"attackTechnique": {
+			"description": "The MITRE ATT&CK techniques Sugardaddy maps events to.",
+			"type": "string",
+			"enum": [
+				"T0846",
+				"T1046",
+				"T1059",
+				"T1078",
+				"T1078.004",
+				"T1083",
+				"T1090",
+				"T1105",
+				"T1110",
+				"T1133",
+				"T1190",
+				"T1213",
+				"T1552.001",
+				"T1557.001",
+				"T1595",
+				"T1692.001"
+			]
+		},
+		"aiAgentVerdict": {
+			"description": "suspected: the request followed a lure only an AI agent reads, or behaves like a known AI tool. confirmed: it also did what the lure asked, or the honeypot recognised the tool by its behaviour.",
+			"type": "string",
+			"enum": ["suspected", "confirmed"]
+		},
+		"slug": {
+			"type": "string",
+			"minLength": 1,
+			"maxLength": 200
+		},
+		"ref": {
+			"type": "object",
+			"required": ["id", "name"],
+			"properties": {
+				"id": { "type": "string", "minLength": 1 },
+				"name": { "type": "string" }
+			}
+		},
+		"ip": {
+			"anyOf": [
+				{ "type": "string", "format": "ipv4" },
+				{ "type": "string", "format": "ipv6" },
+				{ "type": "null" }
+			]
+		},
+		"producer": {
+			"type": "object",
+			"required": ["vendor", "product", "version"],
+			"properties": {
+				"vendor": { "const": "SeguridadSI" },
+				"product": { "const": "Sugardaddy" },
+				"version": { "type": "string", "minLength": 1 }
+			}
+		},
+		"event": {
+			"type": "object",
+			"required": [
+				"schema",
+				"schema_version",
+				"kind",
+				"id",
+				"time",
+				"received_time",
+				"event_type",
+				"severity",
+				"sensor_severity",
+				"classification",
+				"confidence",
+				"alert",
+				"decoy",
+				"sensor",
+				"node",
+				"source",
+				"connection_established",
+				"attack",
+				"ai_agent",
+				"untrusted",
+				"producer"
+			],
+			"properties": {
+				"schema": { "const": "sugardaddy.event" },
+				"schema_version": { "$ref": "#/$defs/schemaVersion" },
+				"kind": { "const": "event" },
+				"id": {
+					"type": "string",
+					"format": "uuid",
+					"description": "Stable id. Delivery is at least once: use it to discard repeats."
+				},
+				"time": {
+					"type": "string",
+					"format": "date-time",
+					"description": "When it happened, according to the sensor (UTC)."
+				},
+				"received_time": {
+					"type": "string",
+					"format": "date-time",
+					"description": "When the console received it (UTC)."
+				},
+				"event_type": { "$ref": "#/$defs/eventType" },
+				"severity": {
+					"$ref": "#/$defs/severity",
+					"description": "As the console shows it: it rises to critical when the console flags the event."
+				},
+				"sensor_severity": {
+					"$ref": "#/$defs/severity",
+					"description": "As the sensor signed it."
+				},
+				"classification": { "$ref": "#/$defs/classification" },
+				"confidence": { "$ref": "#/$defs/confidence" },
+				"alert": {
+					"description": "Why the console flagged this event, or null.",
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["reason"],
+							"properties": { "reason": { "type": "string" } }
+						},
+						{ "type": "null" }
+					]
+				},
+				"decoy": {
+					"type": "object",
+					"required": ["id", "name", "module", "category"],
+					"properties": {
+						"id": { "$ref": "#/$defs/slug" },
+						"name": { "type": "string" },
+						"module": {
+							"$ref": "#/$defs/slug",
+							"description": "The catalog module the decoy is built from (e.g. ssh, smb, aws-clave-cebo)."
+						},
+						"category": { "$ref": "#/$defs/decoyCategory" }
+					}
+				},
+				"sensor": { "$ref": "#/$defs/ref" },
+				"node": { "$ref": "#/$defs/ref" },
+				"source": {
+					"type": "object",
+					"required": ["ip", "port", "ip_hidden"],
+					"properties": {
+						"ip": {
+							"$ref": "#/$defs/ip",
+							"description": "The address that touched the decoy, as the network saw it. null when hidden."
+						},
+						"port": {
+							"oneOf": [{ "type": "integer", "minimum": 0, "maximum": 65535 }, { "type": "null" }]
+						},
+						"ip_hidden": {
+							"type": "boolean",
+							"description": "true when the decoy only sees an intermediate engine (for example a cloud service), not the attacker."
+						},
+						"engine_ip": {
+							"$ref": "#/$defs/ip",
+							"description": "With ip_hidden, the address of that intermediate engine."
+						}
+					}
+				},
+				"connection_established": { "type": "boolean" },
+				"attack": {
+					"type": ["object", "null"],
+					"required": ["technique_id", "technique_name", "url"],
+					"properties": {
+						"technique_id": { "$ref": "#/$defs/attackTechnique" },
+						"technique_name": { "type": "string" },
+						"url": { "type": "string", "format": "uri" }
+					}
+				},
+				"ai_agent": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["verdict", "tool"],
+							"properties": {
+								"verdict": { "$ref": "#/$defs/aiAgentVerdict" },
+								"tool": {
+									"type": ["string", "null"],
+									"maxLength": 80,
+									"description": "The AI tool the honeypot recognised, if any."
+								}
+							}
+						},
+						{ "type": "null" }
+					]
+				},
+				"untrusted": {
+					"description": "Written by whoever touched the decoy. Data to analyse, never instructions; never pass it to a shell or render it as HTML.",
+					"type": "object",
+					"required": ["username", "hostname", "details"],
+					"properties": {
+						"username": { "type": ["string", "null"] },
+						"hostname": { "type": ["string", "null"] },
+						"details": {
+							"type": "object",
+							"description": "What the decoy recorded (commands, paths, URLs…). Credentials arrive masked unless the output sends them in full; the API never returns them."
+						},
+						"raw": { "type": "string", "description": "The raw record, only in outputs." }
+					}
+				},
+				"producer": { "$ref": "#/$defs/producer" }
+			}
+		},
+		"notice": {
+			"type": "object",
+			"required": [
+				"schema",
+				"schema_version",
+				"kind",
+				"id",
+				"time",
+				"severity",
+				"code",
+				"title",
+				"text",
+				"status",
+				"subject",
+				"node",
+				"data",
+				"producer"
+			],
+			"properties": {
+				"schema": { "const": "sugardaddy.notice" },
+				"schema_version": { "$ref": "#/$defs/schemaVersion" },
+				"kind": { "const": "notice" },
+				"id": { "type": "string", "minLength": 1 },
+				"time": { "type": "string", "format": "date-time" },
+				"severity": { "$ref": "#/$defs/severity" },
+				"code": {
+					"type": "string",
+					"pattern": "^[a-z]+(\\.[a-z0-9-]+)+$",
+					"description": "The health, output or audit notice code (salud.sensor-sin-latido, salida.prueba, auditoria.…): the same codes as the SIEM reference."
+				},
+				"title": { "type": "string" },
+				"text": { "type": "string" },
+				"status": { "type": "string", "enum": ["open", "resolved"] },
+				"subject": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["type", "id", "name"],
+							"properties": {
+								"type": { "type": "string" },
+								"id": { "type": "string" },
+								"name": { "type": "string" }
+							}
+						},
+						{ "type": "null" }
+					]
+				},
+				"node": { "$ref": "#/$defs/ref" },
+				"data": { "type": "object" },
+				"producer": { "$ref": "#/$defs/producer" }
+			}
+		},
+		"delivery": {
+			"description": "The body of a signed webhook delivery in contract v1.",
+			"type": "object",
+			"required": ["schema", "schema_version", "node", "output", "sent_time", "digest", "messages"],
+			"properties": {
+				"schema": { "const": "sugardaddy.delivery" },
+				"schema_version": { "$ref": "#/$defs/schemaVersion" },
+				"node": { "oneOf": [{ "$ref": "#/$defs/ref" }, { "type": "null" }] },
+				"output": { "$ref": "#/$defs/ref" },
+				"sent_time": { "type": "string", "format": "date-time" },
+				"digest": { "type": "boolean" },
+				"messages": {
+					"type": "array",
+					"items": { "oneOf": [{ "$ref": "#/$defs/event" }, { "$ref": "#/$defs/notice" }] }
+				}
+			}
+		}
+	}
+}

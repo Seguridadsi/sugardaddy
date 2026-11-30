@@ -16,7 +16,6 @@
  * se rechaza con un mensaje que explica qué hay que configurar allí. Se puede
  * apagar, y queda en la auditoría.
  *
- * SAML 2.0: saml-propio.ts, con el mismo patrón.
  */
 import { createHash } from 'node:crypto';
 import { and, eq, isNull, like, ne } from 'drizzle-orm';
@@ -258,11 +257,8 @@ export async function quitarOidc(
 	if (!g) return { ok: true };
 	const [entra] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'entra_propio'));
 	const entraActivo = !!(entra?.valor as { activo?: boolean } | undefined)?.activo;
-	/* El SAML propio (saml-propio.ts) activo también es una entrada. */
-	const [saml] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'saml_propio'));
-	const samlActivo = !!(saml?.valor as { activo?: boolean } | undefined)?.activo;
 	const b2b = configuradoEnEntorno() && !(await retiradaB2B());
-	if (g.activo && !loginLocalHabilitado() && !entraActivo && !b2b && !samlActivo)
+	if (g.activo && !loginLocalHabilitado() && !entraActivo && !b2b)
 		return {
 			ok: false,
 			error:
@@ -270,8 +266,8 @@ export async function quitarOidc(
 		};
 	await db.delete(s.ajustes).where(eq(s.ajustes.clave, AJUSTE_OIDC));
 	/*
-	 * Las sesiones abiertas con él se cierran con él (como el SAML propio y el
-	 * Entra propio), salvo la de quien lo quita: quitarlo suele ser para cortar el
+	 * Las sesiones abiertas con él se cierran con él (como el Entra
+	 * propio), salvo la de quien lo quita: quitarlo suele ser para cortar el
 	 * acceso (proveedor comprometido, baja). Auditoría 2026-11-23 §4.7. Aunque
 	 * quedara alguna, sesion.ts:leer ya no da por buena una sesión oidc: sin
 	 * proveedor.

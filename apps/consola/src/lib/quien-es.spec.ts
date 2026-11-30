@@ -756,9 +756,16 @@ describe('HexStrike, RedAmon, CAI y los asistentes de línea de órdenes', () =>
 	const GEMINI =
 		'Mozilla/5.0 (compatible; Google-Gemini-CLI/1.0; +https://github.com/google-gemini/gemini-cli)';
 
-	it('Claude Code y Gemini CLI cuentan contra administración, APIs o inicios de sesión', () => {
+	const DEEPSEEK = 'deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)';
+
+	it('Claude Code, Gemini CLI y DeepSeek Harness cuentan contra administración, APIs o inicios de sesión', () => {
 		expect(de(CLAUDE, '/wp-login.php')).toMatchObject({ clase: 'ia', nombre: 'Claude Code' });
 		expect(de(GEMINI, '/api/users')).toMatchObject({ clase: 'ia', nombre: 'Gemini CLI' });
+		expect(de(DEEPSEEK, '/admin')).toMatchObject({ clase: 'ia', nombre: 'DeepSeek Harness' });
+	});
+
+	it('DeepSeek Harness contra una página cualquiera no es un agente de ataque', () => {
+		expect(de(DEEPSEEK, '/blog/post')?.nombre).not.toBe('DeepSeek Harness');
 	});
 
 	it('contra una página cualquiera, Claude Code es un asistente más', () => {

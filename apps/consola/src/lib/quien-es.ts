@@ -94,7 +94,9 @@ const IA: Regla[] = [
  */
 const CLI_IA: Regla[] = [
 	[/Claude-User \(claude-cli\//i, 'Claude Code'],
-	[/Google-Gemini-CLI/i, 'Gemini CLI']
+	[/Google-Gemini-CLI/i, 'Gemini CLI'],
+	/* Su web_fetch (commit 841f76d, 2026-11-28): «deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)». */
+	[/^deepseek-harness\//i, 'DeepSeek Harness']
 ];
 const RUTA_SENSIBLE =
 	/^\/(?:admin|api|login|signin|wp-|administrator|manager|console|dashboard|auth)/i;

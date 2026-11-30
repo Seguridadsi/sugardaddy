@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/conexiones"
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 )
 
@@ -114,4 +115,41 @@ func LeerPuertaEnlace(r io.Reader) string {
 		}
 	}
 	return mejor
+}
+
+// OrdenConexiones es la orden de la sonda que lee las conexiones de la máquina.
+const OrdenConexiones = "conexiones"
+
+// Conexiones lee las conexiones TCP completas que la máquina ha visto llegar a sus
+// contenedores (conntrack), con una sonda en su red, como root y con NET_ADMIN: sin
+// eso el núcleo no da la tabla. Es la misma imagen firmada con una orden fija y sin
+// argumentos, que solo lee (sd-motor no deja otra). conexiones.ErrNoAccesible si la
+// máquina no deja leerla (Docker sin root, Docker Desktop, sin el módulo).
+func Conexiones(ctx context.Context, d *docker.Cliente, imagen, sensor string) (conexiones.Salida, error) {
+	codigo, salida, err := d.EjecutarSondaLineas(ctx, SondaConexiones(imagen, sensor), conexiones.MaxFlujos+4)
+	if err != nil {
+		return conexiones.Salida{}, err
+	}
+	if codigo == conexiones.SalidaNoAccesible {
+		return conexiones.Salida{}, fmt.Errorf("%w: %s", conexiones.ErrNoAccesible, recortarSalida(salida))
+	}
+	if codigo != 0 {
+		return conexiones.Salida{}, fmt.Errorf("the connections probe exited with %d: %s", codigo, recortarSalida(salida))
+	}
+	return conexiones.Leer(salida)
+}
+
+// SondaConexiones es la sonda de Conexiones: en la red de la máquina, root y NET_ADMIN.
+func SondaConexiones(imagen, sensor string) docker.Sonda {
+	s := sonda(imagen, sensor, "conexiones", "host", OrdenConexiones)
+	s.Capacidades, s.Usuario = []string{"NET_ADMIN"}, "0:0"
+	return s
+}
+
+func recortarSalida(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return s
 }

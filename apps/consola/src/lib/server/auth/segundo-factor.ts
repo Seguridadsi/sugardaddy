@@ -41,11 +41,14 @@ import type { Identidad } from './entra';
 import {
 	COOKIE_CAMBIO,
 	abrirRetoCambio,
+	cambiarClaveHash,
 	cerrarSesionesDe,
 	claveCorrecta,
 	intentoSegundoFactor,
 	pendientesAlEntrar,
-	sinFallos
+	revocarTokensApiDe,
+	sinFallos,
+	versionClave
 } from './local';
 import { abrir } from './sesion';
 import * as totp from './totp';
@@ -475,6 +478,10 @@ type Paso = {
 	reto?: string;
 	/* Ya dio de alta un factor: le quedan por ver sus códigos y seguir. */
 	hecho?: Factor;
+	/* La versión de la contraseña con que se abrió (versionClave): si cambia, el paso no vale. */
+	version: string | null;
+	/* Viene de recuperar la contraseña por correo: la nueva se escribe al superar el factor (C41). */
+	recuperacion?: { claveHash: string; usuario: string; origen: string | null };
 };
 
 const pasos = new Map<string, Paso>();
@@ -484,10 +491,15 @@ function limpiarPasos(ahora = Date.now()) {
 	while (pasos.size >= MAX_PASOS) pasos.delete(pasos.keys().next().value as string);
 }
 
-export function leerPaso(cookies: Cookies): Paso | null {
+export async function leerPaso(cookies: Cookies): Promise<Paso | null> {
 	const t = cookies.get(COOKIE_PASO);
 	const p = t ? pasos.get(t) : undefined;
 	if (!p || p.caduca < Date.now()) return null;
+	/* Restablecida o cambiada la contraseña desde que empezó: a entrar de nuevo (C06). */
+	if (!p.version || p.version !== (await versionClave(p.id))) {
+		pasos.delete(t!);
+		return null;
+	}
 	return p;
 }
 
@@ -526,7 +538,7 @@ export async function despuesDelFactor(
 ): Promise<string> {
 	const p = await pendientesAlEntrar(usuarioId);
 	if (p && (p.clave || p.correo)) {
-		cookies.set(COOKIE_CAMBIO, abrirRetoCambio(usuarioId, factor), {
+		cookies.set(COOKIE_CAMBIO, abrirRetoCambio(usuarioId, factor, await versionClave(usuarioId)), {
 			path: '/sign-in',
 			httpOnly: true,
 			sameSite: 'lax',
@@ -544,7 +556,8 @@ export async function despuesDeLaClave(
 	cookies: Cookies,
 	usuarioId: string,
 	identidad: Identidad,
-	volverA: string
+	volverA: string,
+	recuperacion?: Paso['recuperacion']
 ): Promise<string> {
 	const modo = await queToca(usuarioId);
 	if (!modo) return despuesDelFactor(cookies, usuarioId, identidad, volverA, null);
@@ -556,7 +569,9 @@ export async function despuesDeLaClave(
 		volverA,
 		modo,
 		intentos: 0,
-		caduca: Date.now() + VIDA_PASO
+		caduca: Date.now() + VIDA_PASO,
+		version: await versionClave(usuarioId),
+		...(recuperacion ? { recuperacion } : {})
 	});
 	cookies.set(COOKIE_PASO, token, {
 		path: '/sign-in',
@@ -578,6 +593,26 @@ export type Comprobacion =
 	{ ok: true; factor: Factor; quedan?: number } | { ok: false; error: string; fin?: boolean };
 
 const MAL = 'That code is not valid. Try again.';
+
+/*
+ * Superado el factor de un paso que viene de la recuperación por correo: ahora
+ * sí, la contraseña nueva, sus sesiones cerradas y sus tokens revocados, como
+ * hacía canjearCodigo antes de pedir el factor (auditoría C41).
+ */
+async function aplicarRecuperacion(p: Paso) {
+	const r = p.recuperacion;
+	if (!r) return;
+	p.recuperacion = undefined;
+	const c = await cambiarClaveHash(p.id, r.claveHash);
+	if (!c.ok) return;
+	/* La contraseña cambió con el paso abierto: que siga valiendo para terminar de entrar. */
+	p.version = await versionClave(p.id);
+	await auditar(c.identidad.correo, 'password reset with code', {
+		usuario: r.usuario,
+		origen: r.origen
+	});
+	await revocarTokensApiDe(c.identidad.correo, p.id, 'password reset with code');
+}
 
 /* Un intento fallido más en este paso. Al quinto se acaba: hay que volver a la contraseña. */
 async function fallo(cookies: Cookies, p: Paso, motivo: string): Promise<Comprobacion> {
@@ -618,6 +653,7 @@ export async function verificarCodigo(
 	if (parado) return parado;
 	if (await comprobarTotp(p.id, codigo, ahora)) {
 		await sinFallos(p.id);
+		await aplicarRecuperacion(p);
 		return { ok: true, factor: 'totp' };
 	}
 	return fallo(cookies, p, 'second factor: wrong code');
@@ -632,6 +668,7 @@ export async function verificarRecuperacion(
 	if (parado) return parado;
 	if (await gastarCodigo(p.id, codigo)) {
 		await sinFallos(p.id);
+		await aplicarRecuperacion(p);
 		const quedan = await codigosRestantes(p.id);
 		await auditar(p.identidad.correo, 'two-factor recovery code used', {
 			usuario: await nombreUsuario(p.id),
@@ -656,6 +693,7 @@ export async function verificarPasskey(
 	if (parado) return parado;
 	if (await comprobarPasskey(p.id, reto, respuesta, origen, rpID)) {
 		await sinFallos(p.id);
+		await aplicarRecuperacion(p);
 		return { ok: true, factor: 'passkey' };
 	}
 	return fallo(cookies, p, 'second factor: passkey rejected');

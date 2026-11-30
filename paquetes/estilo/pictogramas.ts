@@ -102,6 +102,9 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	'imagen-web-cebo': 'web',
 	/* Código QR (H49): la URL de la baliza del relé, impresa como QR */
 	'codigo-qr-cebo': 'web',
+	/* Redirección rápida y lenta (H46, H47): una página del cliente que pide la baliza y salta */
+	'redireccion-rapida-cebo': 'web',
+	'redireccion-lenta-cebo': 'web',
 	/* Web clonada (H51/H52): snippet JS o CSS que delata el clonado por el Referer */
 	'web-clonada-cebo': 'web',
 	/* Consola de copias de seguridad (H85): consola web que imita Veeam/Nakivo */

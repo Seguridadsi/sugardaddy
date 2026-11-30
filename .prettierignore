@@ -30,6 +30,13 @@ docs/seguridad/privilegios-creados.json
 # Las fuentes de los esquemas (marca/README.md): de ellas sale la imagen tal cual, y
 # reformatearlas puede mover espacios del dibujo.
 marca/diagramas/fuente/
+# Lo mismo con la fuente de la cabecera de las tiendas de apps (sale la imagen tal cual).
+apps/movil/tienda/capturas/fuente/
 
 # Evidencias de pruebas reales: se guardan tal cual salieron de la máquina.
 docs/seguridad/evidencias/
+
+# Los catálogos de iconos los reescribe Xcode al abrir el proyecto iOS.
+apps/movil/ios/App/App/Assets.xcassets/
+# El de Firebase se descarga tal cual de su consola.
+apps/movil/android/app/google-services.json

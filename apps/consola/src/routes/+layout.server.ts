@@ -24,6 +24,7 @@ import {
 import { avisoCa } from '$lib/server/ca-nodo';
 import { resumenConfiguracion } from '$lib/server/configuracion-inicial';
 import { avisoPartnerFuera } from '$lib/server/catalogo-partner';
+import { peticionesPendientes } from '$lib/server/api/peticiones';
 
 /*
  * El acceso a la consola por IP (docs/diseno/acceso-consola.md): sin decidir,
@@ -112,6 +113,8 @@ export const load = async ({ locals, url, cookies }) =>
 				actualizacion: await actualizacionDisponible(),
 				autoActualizar: await autoActualizar(),
 				community: esCommunity(),
+				/* Peticiones de despliegue de un agente por aprobar (MCP guiado, Cloud): solo las ve quien decide. */
+				peticionesApi: puede(locals.usuario.roles, 'ajustes') ? await peticionesPendientes() : 0,
 				/* Docker por detrás de la versión firmada y el cortafuegos estricto que no queda (anfitrion.ts). */
 				anfitrion: puede(locals.usuario.roles, 'ajustes')
 					? await avisoAnfitrion().catch(() => null)
@@ -155,6 +158,7 @@ export const load = async ({ locals, url, cookies }) =>
 				actualizacion: { version: null },
 				autoActualizar: { decidido: true, activo: false, correo: null, consentimiento: null },
 				community: false,
+				peticionesApi: 0,
 				anfitrion: null,
 				versionPorAprobar: null,
 				pentest: null,

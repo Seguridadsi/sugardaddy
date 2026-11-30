@@ -1,0 +1,349 @@
+# API de IA expuesta (H77). Un servidor de IA abierto —estilo Ollama, con su
+# API y la compatible con OpenAI— que responde creíble pero no carga ningún
+# modelo, nunca reenvía a un LLM de verdad y nunca sale a la red. Registra quién
+# la descubre, los prompts que manda (recortados), las claves que prueba
+# (completas) y los intentos de pull/push de modelos. Código propio de
+# SeguridadSI, sin dependencias.
+version: 1
+id: api-ia
+nombre: Exposed AI API (Ollama / OpenAI / Anthropic)
+descripcion: >-
+  An AI server that answers like an open Ollama, with its OpenAI- and
+  Anthropic-compatible APIs, but runs no model and forwards nothing. It detects LLMjacking and key
+  theft: it stores who discovers it, the prompts (truncated), the keys that are
+  tried (in full) and the attempts to download, upload or tamper with models
+  (the Ollama CVE route).
+# Ataque si está en la red interna (abre incidente al primer toque); fuera, por puntos.
+alerta:
+  fidelidad: interno
+ficha:
+  detecta: >-
+    Anyone looking for unprotected AI models on the internal network (shadow
+    AI): the prompts they send to use the model for free (LLMjacking), the AI
+    keys they try against the API (with the provider they seem to belong to),
+    and the attempts to download, upload, create, copy or delete models: names
+    and digests with path traversal and downloads from the attacker's registry
+    for the Ollama CVEs.
+  donde: >-
+    Where a developer's Ollama or an inference server would live: the
+    workstation network, a development VLAN or a machine with a GPU. With port
+    11434, Ollama's, the most sought after. Avoid a machine that already runs a
+    real Ollama or LM Studio.
+  requisitos:
+    - A Linux sensor with Docker (the node's own or one installed on another machine).
+    - Open in that machine's firewall the port you choose.
+  instalacion:
+    automatica: true
+versionModulo: 0.1.0
+tipo: contenedor
+procedencia:
+  proyecto: Sugardaddy (SeguridadSI)
+  url: https://github.com/kinomakino/sugardaddy
+  # Código propio; sin dependencias de terceros: solo la biblioteca estándar de Go.
+  licencia: Código propio (SeguridadSI), AGPL-3.0 como la Community; biblioteca estándar de Go, BSD-3-Clause
+
+contenedor:
+  # Imagen propia, construida con imagen/preparar.sh (código propio en Go, base
+  # scratch, usuario no root). La construye y deja aquí su digest
+  # herramientas/publicar-trampa.sh api-ia; el banco de pruebas usa la local.
+  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.8@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.8@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  puertos:
+    - { interno: 11434, expuesto: '${puerto}', protocolo: tcp }
+  entorno:
+    # La trampa lee su configuración de SD_IA_*.
+    SD_IA_LISTEN: ':11434'
+    SD_IA_LOG: /registros/ia.json
+    # Versión de Ollama que anuncian /api/version y los modelos. Solo cambia el texto.
+    SD_IA_VERSION: ${version}
+    # Qué modelos finge tener instalados (mezcla creíble para un equipo distinto).
+    SD_IA_CATALOGO: ${catalogo}
+    # Clave: vacía = API abierta (como un Ollama recién instalado, lo que más se
+    # ataca). Con valor, finge estar tras un proxy con clave: sin ella todo
+    # contesta 401 salvo la raíz ("Ollama is running", el «health» que deja
+    # pasar un proxy). Siempre se guardan las claves probadas, también en modo
+    # abierto; la misma clave repetida por la misma IP, una vez cada 10 minutos.
+    SD_IA_CLAVE: ${clave}
+    # Identidad distinta y coherente por trampa (qué modelos, digests, tamaños,
+    # fechas y si hay GPU): se deriva de esta semilla. Vacía: la trampa guarda
+    # una al azar junto al registro la primera vez y la mantiene entre reinicios
+    # (la imagen es la misma para todos; lo que cambia es el dato de arranque).
+    SD_IA_SEMILLA: ''
+    # Topes fijos (no los toca el cliente): acotan memoria, CPU y disco aunque
+    # miles de atacantes escriban. El cuerpo de cada petición tiene tope, y
+    # solo se leen SD_IA_MAX_CUERPOS a la vez (los demás esperan y, si no hay
+    # sitio, reciben el 503 de Ollama con la cola llena, que también se
+    # apunta); una IP no retiene más de la cuarta parte de esas plazas. Lo que
+    # puede tener cualquier forma (tools, messages, input, files...) no se
+    # decodifica en estructuras de Go: se recorre en bruto y solo se sacan sus
+    # textos, así que un cuerpo lleno de objetos vacíos no multiplica la
+    # memoria. Cada cuerpo tiene 20 s para llegar (lo lea la trampa o no), y una
+    # subida a /api/blobs, 20 s de gracia y luego un ritmo mínimo de 256 KB/s
+    # (2 minutos como mucho): ni la memoria ni un cuerpo gota a gota ciegan la
+    # trampa. Lo que suben a
+    # /api/blobs no se guarda (solo tamaño y huella). Los modelos que «bajan» o
+    # crean los visitantes se recuerdan en memoria (16 como mucho, sin pesos)
+    # para que el cliente de Ollama vea un servidor coherente. El registro
+    # rota a diario por renombrado, no pasa de SD_IA_MAX_LOG_BYTES por día y
+    # reparte ese tope por horas, por IP y en bolsas (prompts, claves y lo grave
+    # aparte), dejando pasar siempre los primeros de cada tipo de cada IP.
+    SD_IA_MAX_CONN: '256'
+    SD_IA_MAX_CONN_IP: '16'
+    SD_IA_MAX_BODY_KB: '256'
+    SD_IA_MAX_CUERPOS: '16'
+    SD_IA_MAX_BLOB_MB: '64'
+    SD_IA_MAX_LOG_BYTES: '67108864'
+    SD_IA_RESUMEN_S: '300'
+    # Pausa entre trozos de una respuesta en streaming (como un modelo que
+    # genera en CPU); de paso retiene un poco al que automatiza.
+    SD_IA_PAUSA_MS: '60'
+    # El recolector de Go aprieta antes del límite del contenedor (defensa en
+    # profundidad; el Dockerfile ya lo fija).
+    GOMEMLIMIT: 48MiB
+  # La trampa solo escribe su registro (y, junto a él, la semilla de su
+  # identidad) en esta carpeta; no hay otro estado en disco.
+  registros: /registros
+
+aislamiento:
+  # Nunca sale a la red: no reenvía a ningún LLM de verdad.
+  salida: false
+  soloLectura: true
+  cpu: 0.25
+  memoriaMb: 64
+
+parametros:
+  type: object
+  required: [puerto, version, catalogo]
+  properties:
+    puerto:
+      type: integer
+      title: Port
+      description: 11434 is Ollama's, the most believable and the most attacked. Only if the machine does not already use it for a real Ollama.
+      minimum: 1
+      maximum: 65535
+      default: 11434
+    version:
+      type: string
+      title: Ollama version it pretends to be
+      description: The version that /api/version and the models announce. It only changes the text, not the behavior.
+      enum: ['0.12.3', '0.11.4', '0.9.6']
+      x-opciones:
+        '0.12.3': Ollama 0.12.3
+        '0.11.4': Ollama 0.11.4
+        '0.9.6': Ollama 0.9.6
+      default: '0.12.3'
+    catalogo:
+      type: string
+      title: Which models it pretends to have
+      description: >-
+        The mix of installed models. "General": varied chat and embeddings.
+        "Code": programming models (development machine). "Large": large and
+        multimodal models on a machine with a GPU. All are well-known open
+        models.
+      enum: [general, codigo, grande]
+      x-opciones:
+        general: General use
+        codigo: Development machine
+        grande: Machine with GPU
+      default: general
+    clave:
+      type: string
+      title: API key
+      description: >-
+        If you leave it empty, the decoy pretends to be an open API (no key),
+        which is what gets attacked most. If you set one, it pretends to sit
+        behind a proxy that requires that Bearer key: use it as bait (leave it
+        in a .env or a script) and you will know who stole it when they use it.
+        Whatever you choose, it always stores the keys that are tried against
+        it.
+      pattern: '^[\x21-\x7e]{0,256}$'
+      maxLength: 256
+      default: ''
+
+eventos:
+  fuente: { tipo: fichero, ruta: ia.json }
+  formato: json-lineas
+  campos:
+    cuando: cuando
+    ip: src_ip
+    puerto: src_port
+    # El del Basic si lo usan (quién aparece dentro de una clave Basic).
+    usuario: usuario
+  accion:
+    campo: eventid
+    valores:
+      ia.discovery: conexion
+      ia.session.rechazos: conexion
+      # Un recorrido de rutas en la URL o en el digest de un HEAD: intenta
+      # leer (o sondear) ficheros del servidor.
+      ia.traversal: lectura
+      # HEAD /api/blobs: solo pregunta si un blob existe; no sube nada.
+      ia.model.blob.check: lectura
+      ia.chat: comando
+      ia.generate: comando
+      ia.embed: comando
+      ia.auth: autenticacion
+      ia.auth.ok: autenticacion
+      ia.model.pull: descarga
+      ia.model.push: escritura
+      ia.model.create: escritura
+      ia.model.copy: escritura
+      ia.model.delete: escritura
+      ia.model.blob: escritura
+    porDefecto: otra
+  severidad:
+    porDefecto: media
+    porAccion:
+      conexion: baja
+      lectura: media
+      autenticacion: alta
+      comando: alta
+      descarga: critica
+      escritura: critica
+    porValor:
+      # El descubrimiento es ruido de fondo (también una petición de navegador
+      # con un Origin ajeno, que recibe el 403 de Ollama y queda con su
+      # origen); usar el modelo ya es LLMjacking.
+      ia.discovery: baja
+      # Un recorrido de rutas no es un vistazo: busca leer ficheros (la familia
+      # de CVE de Ollama). Comprobar si existe un blob, lo primero de un
+      # `ollama create`, es solo preparación.
+      ia.traversal: alta
+      ia.model.blob.check: media
+      ia.chat: alta
+      ia.generate: alta
+      ia.embed: media
+      # Una clave probada es robo de claves; una clave buena acertada, crítico.
+      ia.auth: alta
+      ia.auth.ok: critica
+      # Gestión de modelos: la vía de los CVE de Ollama y del robo de modelos.
+      ia.model.pull: critica
+      ia.model.push: critica
+      ia.model.create: critica
+      ia.model.blob: critica
+      ia.model.delete: alta
+      ia.model.copy: alta
+      # Alguien aporrea la trampa: la consola tiene que verlo.
+      ia.session.rechazos: alta
+      # El registro va lleno y se está callando parte: avisos que la consola ve.
+      ia.log.tope: alta
+      ia.log.omitidos: alta
+      ia.log.error: alta
+  # HTTP sobre TCP, y la IP es la del socket (no una cabecera): el origen no está falseado.
+  conexionEstablecida: true
+  detalle:
+    - eventid
+    - api
+    - metodo
+    - ruta
+    - consulta
+    - user_agent
+    # Los nombres de las cabeceras, sin valores (imagen/fuente/cabeceras.go): la
+    # consola reconoce por ellos a algunos agentes de ataque (lib/quien-es-agentes.ts).
+    - cabeceras
+    - origen
+    - estado
+    - modelo
+    - prompt
+    - sistema
+    - prompt_bytes
+    - prompt_sha256
+    - mensajes
+    - herramientas
+    - stream
+    - usuario
+    - password
+    - cabecera
+    - proveedor
+    - aceptada
+    - destino
+    - digest
+    - tamano
+    - sha256
+    - grave
+    - session
+    - motivo
+    - omitidos
+    - omitidos_graves
+    - omitidos_auth
+    - rechazadas
+    - de_su_ip
+    - por_tope_global
+    - por_tope_ip
+    - ips_distintas
+    - ips_sin_contar
+    - activas
+    - periodo_s
+    - perdidos
+    - error
+    - aviso
+    - tope_bytes
+  # La clave probada se guarda completa, como en Cowrie (decisión de SeguridadSI).
+  contrasena: password
+  # Una sesión por conexión TCP: junta lo que hace un atacante en una visita.
+  sesion: session
+  resumen:
+    [ruta, estado, modelo, prompt, password, proveedor, destino, grave, rechazadas, omitidos, aviso]
+  etiquetas:
+    eventid: What happens
+    api: API
+    metodo: Method
+    ruta: Path
+    consulta: Parameters
+    user_agent: Client
+    cabeceras: Request headers (names only)
+    origen: Browser origin (Origin)
+    estado: Response
+    modelo: Model
+    prompt: Prompt (truncated)
+    sistema: System instruction
+    prompt_bytes: Prompt size (bytes)
+    prompt_sha256: Prompt fingerprint
+    mensajes: Messages
+    herramientas: Tools requested
+    stream: Streaming
+    usuario: User
+    password: Key tried
+    cabecera: How the key arrives
+    proveedor: Key provider
+    aceptada: Lets in
+    destino: Target
+    digest: Digest
+    tamano: Bytes received (not stored)
+    sha256: Fingerprint of what was received
+    grave: Why it is critical
+    session: Session
+    motivo: Muted because
+    omitidos: Events not recorded
+    omitidos_graves: Of which, critical
+    omitidos_auth: Of which, keys
+    rechazadas: Connections rejected
+    de_su_ip: From this IP
+    por_tope_global: By the total limit
+    por_tope_ip: By its IP's limit
+    ips_distintas: Distinct IPs
+    ips_sin_contar: Rejections from other IPs not counted
+    activas: Simultaneous connections
+    periodo_s: In the last (s)
+    perdidos: Events lost (disk)
+    error: Log error
+    aviso: Alert
+    tope_bytes: Daily limit (bytes)
+    ia.discovery: Discovery (looks at what is there)
+    ia.traversal: Path traversal (tries to read files)
+    ia.chat: Uses the model (chat)
+    ia.generate: Uses the model (generation)
+    ia.embed: Uses the model (embeddings)
+    ia.auth: Tries an AI key
+    ia.auth.ok: Hits the configured key
+    ia.model.pull: Downloads a model
+    ia.model.push: Uploads a model
+    ia.model.create: Creates or modifies a model
+    ia.model.copy: Copies a model
+    ia.model.delete: Deletes a model
+    ia.model.blob: Uploads a model blob
+    ia.model.blob.check: Asks whether a model blob exists
+    ia.session.rechazos: Connections rejected (summary)
+    ia.log.tope: Today's log is full; nothing more is recorded until tomorrow
+    ia.log.omitidos: Events that do not fit (summary)
+    ia.log.error: Failed to write the log

@@ -23,7 +23,7 @@ import { secretoLegible, uriOtpauth } from '$lib/server/auth/totp';
  */
 export const load = async ({ cookies, url, locals }) => {
 	if (locals.usuario) redirect(303, '/');
-	const p = leerPaso(cookies);
+	const p = await leerPaso(cookies);
 	if (!p) {
 		cerrarPaso(cookies);
 		redirect(303, '/sign-in');
@@ -58,7 +58,7 @@ function sinPaso() {
 
 export const actions = {
 	codigo: async ({ request, cookies }) => {
-		const p = leerPaso(cookies);
+		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'verificar') return sinPaso();
 		const r = await verificarCodigo(
 			cookies,
@@ -70,7 +70,7 @@ export const actions = {
 		redirect(303, await despuesDelFactor(cookies, p.id, p.identidad, p.volverA, r.factor));
 	},
 	recuperacion: async ({ request, cookies }) => {
-		const p = leerPaso(cookies);
+		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'verificar') return sinPaso();
 		const r = await verificarRecuperacion(
 			cookies,
@@ -83,7 +83,7 @@ export const actions = {
 	},
 	/* Alta de una app de autenticación: comprueba el primer código y da los códigos de recuperación. */
 	alta: async ({ request, cookies }) => {
-		const p = leerPaso(cookies);
+		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'alta') return sinPaso();
 		const f = await request.formData();
 		const r = await altaEnPasoTotp(p, String(f.get('codigo') ?? ''), String(f.get('nombre') ?? ''));
@@ -92,7 +92,7 @@ export const actions = {
 	},
 	/* Ya guardó sus códigos: a lo siguiente. */
 	seguir: async ({ cookies }) => {
-		const p = leerPaso(cookies);
+		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'alta' || !p.hecho) return sinPaso();
 		cerrarPaso(cookies);
 		redirect(303, await despuesDelFactor(cookies, p.id, p.identidad, p.volverA, p.hecho));

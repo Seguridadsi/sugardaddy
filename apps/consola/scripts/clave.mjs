@@ -8,6 +8,12 @@
  *   sudo docker compose --env-file .env --env-file versiones.env exec consola node scripts/clave.mjs reset <usuario>
  *   sudo docker compose --env-file .env --env-file versiones.env exec consola node scripts/clave.mjs crear-admin <usuario> [nombre] [correo]
  *   sudo docker compose --env-file .env --env-file versiones.env exec consola node scripts/clave.mjs segundo-factor <usuario>
+ *   sudo docker compose --env-file .env --env-file versiones.env exec consola node scripts/clave.mjs separacion-apagar
+ *
+ * separacion-apagar apaga la separación de credenciales del perfil bancario
+ * (lib/server/banca.ts). En la consola apagarla lo deciden dos administradores;
+ * quien está solo, o se quedó sin el segundo, lo hace aquí: el acceso a la
+ * máquina es la autorización, y queda en la auditoría como el resto.
  *
  * reset NO quita el segundo factor (passkeys, apps de autenticación): quien
  * tenga la contraseña nueva sigue necesitándolo. Si también se perdió, se quita
@@ -53,17 +59,54 @@ function imprimirClave(usuario, clave) {
 	);
 }
 
+/*
+ * Lo mismo que hace la consola al restablecer (auth/local.ts restablecer y
+ * auth/revocar-tokens.ts): cerrar sus sesiones, revocar sus tokens personales y
+ * las cuentas de servicio de las que es propietario, rechazar lo que tenían
+ * pendiente y dejar cada cosa en la auditoría. Recuperar la cuenta por la
+ * máquina es justo echar a quien la tuviera: sin esto, sus tokens seguían
+ * valiendo (auditoría C10). La condición es la de revocarTokensApiDeOid; si
+ * cambia allí, cámbiala aquí. En Community las tablas de la API están vacías.
+ */
+async function echarDe(tx, id, motivo) {
+	const oid = 'local:' + id;
+	await tx`update sesiones set cerrada = now() where oid = ${oid} and cerrada is null`;
+	const revocados = await tx`update tokens_api
+		set revocado = now(), revocado_por = 'node machine', anterior_hash = null, anterior_hasta = null
+		where revocado is null
+			and (case when tipo = 'servicio' then coalesce(propietario_oid, creador_oid) else creador_oid end) = ${oid}
+		returning id, nombre, tipo`;
+	for (const t of revocados)
+		await tx`insert into auditoria (quien, accion, detalle)
+			values ('node machine', ${t.tipo === 'servicio' ? 'API service account revoked' : 'API token revoked'},
+				${JSON.stringify({ id: t.id, nombre: t.nombre, motivo })}::text::jsonb)`;
+	if (revocados.length) {
+		const rechazadas = await tx`update peticiones_api
+			set estado = 'rechazada', decidida = now(), decidida_por = 'node machine'
+			where token_id in ${tx(revocados.map((t) => t.id))} and estado = 'pendiente'
+			returning id, token_id`;
+		for (const p of rechazadas)
+			await tx`insert into auditoria (quien, accion, detalle)
+				values ('node machine', 'API deployment request rejected',
+					${JSON.stringify({ peticion: p.id, token: p.token_id, motivo: `token revoked: ${motivo}` })}::text::jsonb)`;
+	}
+	return revocados.length;
+}
+
 const [orden, arg2, arg3, arg4] = process.argv.slice(2);
 const USO =
 	'Usage:\n' +
 	'  node scripts/clave.mjs listar\n' +
 	'  node scripts/clave.mjs reset <username>\n' +
 	'  node scripts/clave.mjs crear-admin <username> [name] [email]\n' +
-	'  node scripts/clave.mjs segundo-factor <username>';
+	'  node scripts/clave.mjs segundo-factor <username>\n' +
+	'  node scripts/clave.mjs separacion-apagar';
 
 if (!process.env.DATABASE_URL) {
 	salir('DATABASE_URL is missing from the environment.');
-} else if (!['listar', 'reset', 'crear-admin', 'segundo-factor'].includes(orden)) {
+} else if (
+	!['listar', 'reset', 'crear-admin', 'segundo-factor', 'separacion-apagar'].includes(orden)
+) {
 	salir(USO);
 } else {
 	const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
@@ -94,17 +137,23 @@ if (!process.env.DATABASE_URL) {
 				salir('The username is missing. ' + USO);
 			} else {
 				const clave = randomBytes(12).toString('base64url');
-				const filas = await sql`update usuarios_locales
-					set clave_hash = ${hashClaveLocal(clave)}, debe_cambiar = true,
-						intentos_fallidos = 0, bloqueado_hasta = null
-					where usuario = ${usuario} returning usuario`;
-				if (filas.length === 0) {
+				const hecho = await sql.begin(async (tx) => {
+					const filas = await tx`update usuarios_locales
+						set clave_hash = ${hashClaveLocal(clave)}, debe_cambiar = true,
+							intentos_fallidos = 0, bloqueado_hasta = null,
+							intentos_segundo_factor = 0, segundo_factor_bloqueado_hasta = null
+						where usuario = ${usuario} returning id, usuario`;
+					if (filas.length === 0) return false;
+					await echarDe(tx, filas[0].id, 'password reset from the machine');
+					await tx`insert into auditoria (quien, accion, detalle)
+						values ('node machine', 'local password reset from the machine', ${JSON.stringify({ usuario })}::text::jsonb)`;
+					return true;
+				});
+				if (!hecho) {
 					salir(
 						`There is no local user "${usuario}". See which ones exist: node scripts/clave.mjs listar`
 					);
 				} else {
-					await sql`insert into auditoria (quien, accion, detalle)
-						values ('node machine', 'local password reset from the machine', ${JSON.stringify({ usuario })}::text::jsonb)`;
 					imprimirClave(usuario, clave);
 				}
 			}
@@ -121,8 +170,7 @@ if (!process.env.DATABASE_URL) {
 				await sql.begin(async (tx) => {
 					await tx`delete from factores_usuario where usuario_id = ${u.id}`;
 					await tx`delete from codigos_recuperacion_mfa where usuario_id = ${u.id}`;
-					await tx`update sesiones set cerrada = now()
-						where oid = ${'local:' + u.id} and cerrada is null`;
+					await echarDe(tx, u.id, 'two-factor reset from the machine');
 					await tx`insert into auditoria (quien, accion, detalle)
 						values ('node machine', 'two-factor reset from the machine', ${JSON.stringify({ usuario })}::text::jsonb)`;
 				});
@@ -152,6 +200,25 @@ if (!process.env.DATABASE_URL) {
 					imprimirClave(usuario, clave);
 				}
 			}
+		} else if (orden === 'separacion-apagar') {
+			/* Las claves de lib/server/banca.ts: CLAVE y CLAVE_APAGAR. */
+			const valor = { activa: false, por: 'node machine', cuando: new Date().toISOString() };
+			const antes = await sql.begin(async (tx) => {
+				const [f] = await tx`select valor from ajustes where clave = 'separacion-credenciales'`;
+				const v = typeof f?.valor === 'string' ? JSON.parse(f.valor) : f?.valor;
+				await tx`insert into ajustes (clave, valor)
+					values ('separacion-credenciales', ${JSON.stringify(valor)}::text::jsonb)
+					on conflict (clave) do update set valor = excluded.valor`;
+				await tx`delete from ajustes where clave = 'separacion-credenciales.apagar'`;
+				await tx`insert into auditoria (quien, accion, detalle)
+					values ('node machine', 'credential role separation turned off from the machine', ${JSON.stringify({ estaba: v?.activa === true })}::text::jsonb)`;
+				return v?.activa === true;
+			});
+			console.log(
+				antes
+					? '\nCredential role separation is now off. The console picks it up within a minute.\n'
+					: '\nCredential role separation was already off.\n'
+			);
 		}
 	} finally {
 		await sql.end();

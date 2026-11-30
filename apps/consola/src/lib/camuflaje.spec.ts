@@ -195,6 +195,17 @@ describe('propuestas', () => {
 			expect(p.n.length, p.n).toBeLessThanOrEqual(16);
 		}
 	});
+	it('un pattern de retroceso exponencial (de un partner) no cuelga la consola', () => {
+		/* Con RegExp, (?:[a-z]+-?)+ contra un nombre largo que no casa por el final no acaba. */
+		const malo = {
+			properties: {
+				n: { type: 'string', 'x-camuflaje': 'dominio', pattern: '^(?:[a-z]+-?)+!$' }
+			}
+		};
+		const t = Date.now();
+		expect(propuestas(malo, 'supermercadosdelsurdeandaluciayextremadura.es')).toEqual({});
+		expect(Date.now() - t).toBeLessThan(1000);
+	});
 });
 
 describe('cambiosDeFabrica', () => {

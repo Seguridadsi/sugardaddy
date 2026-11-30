@@ -18,6 +18,7 @@
 	const sf = $derived(data.segundoFactor);
 
 	let nombrePasskey = $state('');
+	let clavePasskey = $state('');
 	let esperando = $state(false);
 	let errorPasskey = $state('');
 	let codigosPasskey = $state<string[] | null>(null);
@@ -28,7 +29,11 @@
 		esperando = true;
 		errorPasskey = '';
 		try {
-			const o = await fetch('/account/passkey/options', { method: 'POST' });
+			const o = await fetch('/account/passkey/options', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ clave: clavePasskey })
+			});
 			if (!o.ok) throw new Error((await o.json()).message);
 			const respuesta = await startRegistration({ optionsJSON: await o.json() });
 			const r = await fetch('/account/passkey/register', {
@@ -39,6 +44,7 @@
 			const j = await r.json();
 			if (!r.ok) throw new Error(j.message);
 			nombrePasskey = '';
+			clavePasskey = '';
 			if (j.codigos) codigosPasskey = j.codigos;
 			const { invalidateAll } = await import('$app/navigation');
 			await invalidateAll();
@@ -189,6 +195,10 @@
 				<span>Name (optional)</span>
 				<input bind:value={nombrePasskey} maxlength="60" placeholder="Work laptop" />
 			</label>
+			<label class="campo">
+				<span>Current password</span>
+				<input bind:value={clavePasskey} type="password" autocomplete="current-password" required />
+			</label>
 			<button class="boton" onclick={anadirPasskey} disabled={esperando}>
 				{esperando ? 'Waiting for your passkey…' : 'Add a passkey'}
 			</button>
@@ -221,6 +231,10 @@
 							maxlength="7"
 							required
 						/>
+					</label>
+					<label class="campo">
+						<span>Current password</span>
+						<input name="clave" type="password" autocomplete="current-password" required />
 					</label>
 					<button class="boton">Verify and add</button>
 				</form>

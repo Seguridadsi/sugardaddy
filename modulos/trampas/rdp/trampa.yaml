@@ -39,8 +39,8 @@ procedencia:
   licencia: MIT AND BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd8@sha256:7e7c4c06ebbebe74efb458acaa872c3eed1cfba9adc10f4c6722962935e4145d
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd8@sha256:7e7c4c06ebbebe74efb458acaa872c3eed1cfba9adc10f4c6722962935e4145d
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd10@sha256:e8e75ceb2b72a8baefe782041daafac391f91bbdb02cf71cbc18bfde42225d15
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-rdp:1.0.1-sd10@sha256:e8e75ceb2b72a8baefe782041daafac391f91bbdb02cf71cbc18bfde42225d15
   puertos:
     - { interno: 3389, expuesto: '${puertoRdp}', protocolo: tcp }
   entorno:

@@ -158,19 +158,16 @@ describe.skipIf(!hayBase)('OIDC propio contra base de datos', () => {
 		const federada = await sesionAbierta('oidc:abcd1234:sub-1');
 		const otraFederada = await sesionAbierta('oidc:abcd1234:sub-2');
 		const local = await sesionAbierta('local:zz-oidc-admin');
-		const saml = await sesionAbierta('saml:eeff5678:nameid-1');
 		/* Con el proveedor puesto, la sesión federada vale. */
 		expect(await sesion.leer(federada.cookies)).toMatchObject({ oid: 'oidc:abcd1234:sub-1' });
 
 		expect((await oidc.quitarOidc('admin', otraFederada.huella)).ok).toBe(true);
 		expect(await cerrada(federada.huella)).toBeInstanceOf(Date);
 		expect(await cerrada(local.huella)).toBeNull();
-		expect(await cerrada(saml.huella)).toBeNull();
 		expect(await sesion.leer(federada.cookies)).toBeNull();
 		/* La de quien lo quita no se cierra al quitarlo, pero tampoco vale ya: sin proveedor no hay sesión oidc. */
 		expect(await cerrada(otraFederada.huella)).toBeNull();
 		expect(await sesion.leer(otraFederada.cookies)).toBeNull();
 		expect(await cerrada(otraFederada.huella)).toBeInstanceOf(Date);
-		expect(await sesion.leer(saml.cookies)).toMatchObject({ oid: 'saml:eeff5678:nameid-1' });
 	});
 });

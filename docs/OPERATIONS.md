@@ -108,6 +108,10 @@ The console's audit log (who signs in and what they do) is kept for a year, or f
 
 Deleted data cannot be recovered. If you need to keep something longer (for example, for a criminal complaint), make a backup first. The first time, deletions wait 30 days, so you have time to change the period.
 
+### Anonymous usage statistics
+
+Once a day the node sends SeguridadSI a random identifier created for this installation, its version and edition, and the day on which it reached each setup step (installed, first decoy, free registration, a second sensor, a first integration). No names, domains, addresses, events or attack counts. **Settings → Usage statistics** shows the exact summary and turns it off. To turn it off for good on this machine, add `ESTADISTICAS_USO=no` to the node's `.env` (or install with `ESTADISTICAS_USO=no` in the environment) and apply it from the node's folder with `sudo docker compose --env-file .env --env-file versiones.env up -d`: the console can no longer turn it on.
+
 ## 5. Backups
 
 Make regular backups. From the node's folder:

@@ -7,6 +7,15 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.8 — 2026-11-30
+
+- New menu layout: your account, time zone and Sign out are now at the top left, and the menu no longer shows a scroll bar.
+- The node API and MCP server now come with Sugardaddy Community. With the new "deploy" scope, AI agents can deploy honeypots through `deploy_decoys`. Codex appears in **Settings → API → Connect**.
+- The fake AI API honeypot is now part of Community.
+- Seeded credentials now raise an alert when someone uses them against their target honeypot.
+- Community sends anonymous usage statistics. The installer tells you, and you can turn them off in **Settings**.
+- Security fixes from the latest code review: per-address memory and rate limits in many honeypots (IPv6 counted per /64), seccomp profiles for amd64, Cowrie updated to Twisted 26.10.0, and safer handling of remote sensor certificates.
+
 ## 0.33.7 — 2026-11-28
 
 - The registration honeypots activate with one click in **Settings → Free registration**: no email needed. An email is now optional, only to receive version notices, and attaches to the same registration.

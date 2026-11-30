@@ -6,6 +6,7 @@ import esquemaTrampa from './esquemas/trampa.schema.json' with { type: 'json' };
 import esquemaRespuesta from './esquemas/respuesta.schema.json' with { type: 'json' };
 import esquemaTrampaV2 from './esquemas/trampa-v2.schema.json' with { type: 'json' };
 import { normalizar } from './honeycosa.ts';
+import { regExpAjv } from './regex-lineal.ts';
 import type {
 	CargaContenedor,
 	CargaIntune,
@@ -829,7 +830,13 @@ function nuevoAjvParametros() {
 		strict: false,
 		coerceTypes: true,
 		useDefaults: true,
-		removeAdditional: false
+		removeAdditional: false,
+		/*
+		 * Cada pattern, sin retroceso (regex-lineal.ts): los manifiestos de partner los escribe
+		 * un tercero y un ^(a+)+$ dejaba la consola sin CPU (C13). Uno que no se pueda recorrer
+		 * así no compila y el manifiesto se rechaza.
+		 */
+		code: { regExp: regExpAjv }
 	});
 	addFormats.default(ajv);
 	return ajv;

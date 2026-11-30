@@ -455,3 +455,33 @@ func TestMkfsOtroFalloNoReintenta(t *testing.T) {
 		t.Fatalf("resultado: %+v, mkfs: %d", r, n)
 	}
 }
+
+// C19 (auditoría 2026-11-27): mientras cp copia (como root en la máquina) los registros de
+// antes al disco nuevo, la carpeta de registros del disco no es de todos ni del sensor: nadie
+// puede poner en ella un enlace que cp siga. Se le da después.
+func TestRegistrosDelDiscoSoloDespuesDeCopiar(t *testing.T) {
+	m, a, datos := nuevaMaquina(t)
+	antes := filepath.Join(datos, "registros", "t1")
+	_ = os.MkdirAll(antes, 0o777)
+	_ = os.WriteFile(filepath.Join(antes, "cowrie.json"), []byte("{}\n"), 0o644)
+	ejecutar := a.Ejecutar
+	var durante os.FileMode
+	a.Ejecutar = func(ctx context.Context, orden string, args ...string) (string, error) {
+		if orden == "cp" && strings.HasSuffix(args[len(args)-1], "/registros/") {
+			if fi, err := os.Lstat(strings.TrimSuffix(args[len(args)-1], "/")); err == nil {
+				durante = fi.Mode()
+			}
+		}
+		return ejecutar(ctx, orden, args...)
+	}
+	r := a.Aplicar(context.Background(), Pedido{Datos: datos, TamMb: 1024, Montar: []Montaje{{ID: "t1"}}})
+	if r.Codigo != "" || r.Discos["t1"].Codigo != "" || !m.hizo("cp") {
+		t.Fatalf("resultado: %+v %v", r, m.ordenes)
+	}
+	if durante == 0 || durante&os.ModeSticky != 0 || durante.Perm()&0o022 != 0 {
+		t.Fatalf("durante la copia la carpeta de registros era %v", durante)
+	}
+	if reg, _ := os.Stat(Registros(datos, "t1")); reg == nil || reg.Mode()&os.ModeSticky == 0 || reg.Mode().Perm() != 0o777 {
+		t.Fatalf("después, la de siempre: %v", reg)
+	}
+}

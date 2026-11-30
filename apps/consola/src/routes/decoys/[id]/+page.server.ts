@@ -28,6 +28,7 @@ import {
 import { fichaDePasos, opcionesDeObjetivo } from '$lib/server/pasos';
 import { abrirPrueba, normalizarIp, pruebaDeTrampa } from '$lib/server/pruebas';
 import { fijarPolitica, inventario, leerPolitica } from '$lib/server/colocaciones';
+import { activacionesDe } from '$lib/server/sembradas';
 import { colocarPorConector, retirarPorConector } from '$lib/server/conector-ficheros';
 import { EJECUTORES_CONECTOR } from '$lib/server/ejecutores-conector';
 import { otrosObjetivos, reapuntar } from '$lib/server/reapuntar';
@@ -146,6 +147,8 @@ export const load = async ({ params, getClientAddress }) => {
 			 */
 			sitios: await sitiosPara(t, h, destino?.id),
 			objetivo: objetivo && { id: objetivo.id, nombre: objetivo.nombre },
+			/* Cada vez que alguien ha usado lo sembrado contra su objetivo (§8.5). */
+			activaciones: t.senalTrampa ? await activacionesDe(t.id) : [],
 			/* A qué otras puede apuntar (reapuntar.ts): vacío si no apunta a ninguna. */
 			otrosObjetivos: await otrosObjetivos(t.id),
 			pasos: t.manual ? fichaDePasos(t.manual) : null,

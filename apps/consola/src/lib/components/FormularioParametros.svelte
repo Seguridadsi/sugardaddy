@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { AVISO_SIN_IMAGENES, TEXTO_AJENO, TEXTO_DERECHO } from '$lib/clonar-derecho';
 	import type { EsquemaParametros } from '@sugardaddy/contrato';
+	import { regexLineal } from '@sugardaddy/contrato/regex-lineal';
 
 	/*
 	 * Pinta un formulario a partir del esquema de parámetros de un módulo. Así un
@@ -137,6 +138,39 @@
 		if (!p) return undefined;
 		const desde = p.startsWith('^') ? p.slice(1) : `.*(?:${p})`;
 		return desde.endsWith('$') && !desde.endsWith('\\$') ? desde.slice(0, -1) : `(?:${desde}).*`;
+	}
+	/*
+	 * El pattern puede ser de un partner, y el atributo pattern lo corre el RegExp del
+	 * navegador, que retrocede: ^(a+)+$ colgaría la pestaña de quien despliega (auditoría
+	 * de código 2026-11-27, índice 54). Si cabe en el motor lineal del contrato, se comprueba
+	 * con él (setCustomValidity); si no, solo puede ser uno nuestro (los de partner que no
+	 * caben se rechazan al leer el catálogo) y va con el atributo, como antes.
+	 */
+	function lineal(p: string | undefined): { test(s: string): boolean } | null {
+		if (!p) return null;
+		try {
+			return regexLineal(p);
+		} catch {
+			return null;
+		}
+	}
+	function patronLineal(el: HTMLInputElement, p: string | undefined) {
+		let r = lineal(p);
+		const comprobar = () =>
+			el.setCustomValidity(
+				!r || el.value === '' || r.test(el.value) ? '' : 'Please match the requested format.'
+			);
+		comprobar();
+		el.addEventListener('input', comprobar);
+		return {
+			update(nuevo: string | undefined) {
+				r = lineal(nuevo);
+				comprobar();
+			},
+			destroy() {
+				el.removeEventListener('input', comprobar);
+			}
+		};
 	}
 	/*
 	 * x-html: el HTML se puede subir de un fichero (se lee aquí, en el
@@ -424,7 +458,8 @@
 				id="{prefijo}-{clave}"
 				name="{prefijo}.{clave}"
 				type={c.format === 'uri' ? 'url' : 'text'}
-				pattern={patronHtml(c.pattern)}
+				pattern={lineal(c.pattern) ? undefined : patronHtml(c.pattern)}
+				use:patronLineal={c.pattern}
 				value={valor(clave, c)}
 				required={obligatorio(clave)}
 				class="mono"

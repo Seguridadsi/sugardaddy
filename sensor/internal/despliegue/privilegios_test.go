@@ -28,6 +28,7 @@ import (
 	"github.com/kinomakino/sugardaddy/sensor/internal/cortafuegos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 	"github.com/kinomakino/sugardaddy/sensor/internal/intermediario"
+	"github.com/kinomakino/sugardaddy/sensor/internal/motor"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 )
 
@@ -153,11 +154,16 @@ func TestTablaDePrivilegios(t *testing.T) {
 		m.a.Endurecer(cfg, true)
 		anadir("decoy with capture (own IP), "+m.nombre, "sensor → sd-motor", "decoys with red.capturar (always runc, also with gVisor)", cfg)
 	}
-	anadir("capture companion", "sensor → sd-motor", "one per decoy with red.capturar", configCaptura("sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000", "darknet", "sd_trampa", "BPF"))
+	anadir("capture companion", "sensor → sd-motor", "one per decoy with red.capturar", configCaptura("sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000", "darknet", "sd_trampa", "BPF", ""))
 	for _, s := range []struct{ orden, red string }{{"probar-clone3", "none"}, {"puerta-enlace", "host"}, {"puertos-anfitrion", "host"}, {"escuchar", "sd-trampas"}, {"sondear", "sd-trampas"}} {
 		anadir("probe «"+s.orden+"»", "sensor → sd-motor", "seconds, on start and every few minutes",
 			docker.ConfigSonda(docker.Sonda{Nombre: "sd_sonda", Imagen: "sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000", Orden: []string{s.orden}, Red: s.red}))
 	}
+	// La de las conexiones de la máquina (ZS-7): la única sonda con root y una capacidad.
+	conx := motor.SondaConexiones("sensor@sha256:7300000000000000000000000000000000000000000000000000000000000000", "local")
+	conx.Nombre, conx.Etiquetas = "sd_sonda", nil
+	anadir("probe «conexiones» (connection tracking of the machine)", "sensor → sd-motor", "seconds, at most every 5 s while decoys report sessions",
+		docker.ConfigSonda(conx))
 	// Los auxiliares del actualizador (que ya tiene el socket de Docker).
 	anadir("version helper («aplicar»)", "updater", "while a signed version is applied",
 		actualizador.ConfigAuxiliar(actualizador.Pedido{Imagen: "actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", Dir: "<NODO>", Proyecto: "sugardaddy"}))

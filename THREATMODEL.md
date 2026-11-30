@@ -20,15 +20,15 @@ Each threat lists its mitigations with one of three labels:
 
 ## 1. System overview
 
-| Component          | Where it runs                                 | What it does                                                                                                            |
-| ------------------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **Decoys**         | Containers on the node or on a remote sensor  | Look like real services (SSH, SMB, RDP, web…). Everything that reaches them is attacker-controlled.                     |
-| **Sensor**         | Node and remote sensors                       | Starts the decoys the console asks for and collects their events.                                                       |
-| **sd-motor**       | Node and remote sensors, no network           | The only process that talks to Docker on the sensor's behalf.                                                           |
-| **Console**        | Node, behind its own HTTPS                    | Web UI, events, decoy configuration. Stores its data in a local Postgres.                                               |
-| **Updater**        | Node and remote sensors                       | Applies new versions, only when they carry a valid signature.                                                           |
-| **Update channel** | GitHub (public repository and ghcr.io images) | Publishes signed versions and the list of withdrawn images.                                                             |
-| **Registration**   | SeguridadSI, only if you register             | Issues the free license for the registration decoys. Receives your email and the node's name and version, never events. |
+| Component          | Where it runs                                 | What it does                                                                                                                                                                                  |
+| ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Decoys**         | Containers on the node or on a remote sensor  | Look like real services (SSH, SMB, RDP, web…). Everything that reaches them is attacker-controlled.                                                                                           |
+| **Sensor**         | Node and remote sensors                       | Starts the decoys the console asks for and collects their events.                                                                                                                             |
+| **sd-motor**       | Node and remote sensors, no network           | The only process that talks to Docker on the sensor's behalf.                                                                                                                                 |
+| **Console**        | Node, behind its own HTTPS                    | Web UI, events, decoy configuration. Stores its data in a local Postgres.                                                                                                                     |
+| **Updater**        | Node and remote sensors                       | Applies new versions, only when they carry a valid signature.                                                                                                                                 |
+| **Update channel** | GitHub (public repository and ghcr.io images) | Publishes signed versions and the list of withdrawn images.                                                                                                                                   |
+| **Registration**   | SeguridadSI, only if you register             | Issues the free license for the registration decoys. Receives the node's name and version (your email only if you add it) and the IP of AI attack agents your decoys recognise, never events. |
 
 ```mermaid
 flowchart LR
@@ -226,9 +226,14 @@ employees).
 
 - **Implemented:**
   - Decoys have no outbound access.
-  - Without registration, the node sends nothing to SeguridadSI. With registration, it sends your
-    email, the node's name and version, and license renewals. Never events, IPs or captures. The
-    exact flows, and the code each one comes from, are in the public documentation.
+  - Without registration, the node sends SeguridadSI only its daily anonymous usage statistics (a
+    random installation ID, the version and the day each setup step was reached), which can be
+    turned off in Settings → Usage statistics or with `ESTADISTICAS_USO=no`. With registration, it
+    also sends the node's name and version (and your email, only if you add it), license
+    renewals and, unless you turn it off in Settings → Free registration, the IP address of each
+    AI attack agent its decoys recognise, with the agent name, the decoy type and the time. Never
+    events, passwords, commands or captures. The exact flows, and the code each one comes from, are
+    in the public documentation.
   - Behind a corporate proxy, the node uses a short, documented list of outbound destinations.
   - Captured credentials (passwords, hashes, tokens) are stored in full, so that you can see what
     was tried, but never in clear: the event keeps a masked copy (`P*****d1`), and the real value

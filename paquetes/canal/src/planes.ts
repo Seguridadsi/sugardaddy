@@ -12,7 +12,12 @@
  *   (docs/diseno/registro-community.md).
  * - Cloud: todo el catálogo. Las de registro también van en su licencia.
  */
-export const MODULOS_GRATIS: ReadonlySet<string> = new Set(['cowrie']);
+/*
+ * Las de código libre (AGPL) y sin registro. api-ia (H77) entra el 2026-11-28 por
+ * decisión de Kino: una trampa de IA en la edición gratis, para la comunidad de
+ * seguridad de IA (docs/negocio/difusion.md).
+ */
+export const MODULOS_GRATIS: ReadonlySet<string> = new Set(['cowrie', 'api-ia']);
 
 export const MODULOS_REGISTRO: ReadonlySet<string> = new Set([
 	'smb',

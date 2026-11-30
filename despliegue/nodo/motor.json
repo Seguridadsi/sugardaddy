@@ -21,5 +21,9 @@
 			"version": "5.6.0-1~ubuntu.24.04~noble",
 			"sha256": "132266d499d9873aafcbe5b515997b8abd714914fa32a62ccac705c1ede7ca81"
 		}
-	]
+	],
+	"gvisor": {
+		"version": "20261026",
+		"sha512": "e6aa030fb8379fe92b53e9b8b696419e0dce8a3bbcc7d4c1cf76b2ea3d6569eabd7360e694deda6ccbdcd77095b3e82ca0f90a3d8fd13a3e5d6b11cd29fe4649"
+	}
 }

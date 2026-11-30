@@ -417,6 +417,29 @@ label {
 	min-height: 0;
 	overflow-y: auto;
 	scrollbar-width: thin;
+	/* Sin barra a la vista: solo aparece, fina y oscura, al pasar por encima. */
+	scrollbar-color: transparent transparent;
+}
+
+.menu-grupos:hover {
+	scrollbar-color: var(--line) transparent;
+}
+
+.menu-grupos::-webkit-scrollbar {
+	width: 6px;
+}
+
+.menu-grupos::-webkit-scrollbar-thumb {
+	border-radius: 99px;
+	background: transparent;
+}
+
+.menu-grupos:hover::-webkit-scrollbar-thumb {
+	background: var(--line);
+}
+
+.menu-grupos::-webkit-scrollbar-track {
+	background: transparent;
 }
 
 .menu-grupo {
@@ -479,20 +502,58 @@ label {
 	stroke-linejoin: round;
 }
 
+/* La cuenta va arriba, bajo la marca: una fila que despliega la zona horaria y salir. */
 .menu-cuenta {
-	display: flex;
+	position: relative;
 	flex: none;
+}
+
+.menu-cuenta > summary {
+	padding: 6px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	list-style: none;
+	cursor: pointer;
+}
+
+.menu-cuenta > summary::-webkit-details-marker {
+	display: none;
+}
+
+.menu-cuenta > summary:hover,
+.menu-cuenta[open] > summary {
+	background: var(--surface-2);
+}
+
+.menu-cuenta-flecha {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	margin-left: auto;
+	fill: none;
+	stroke: var(--ink-3);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	transition: transform 0.12s ease;
+}
+
+.menu-cuenta[open] .menu-cuenta-flecha {
+	transform: rotate(180deg);
+}
+
+.menu-cuenta-panel {
+	position: absolute;
+	inset: calc(100% + 4px) 0 auto;
+	z-index: 20;
+	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 10px;
 	padding: 10px;
 	border: 1px solid var(--line);
 	border-radius: var(--r-sm);
 	background: var(--sunk);
-}
-
-.menu-cuenta-titulo {
-	font-size: 11.5px;
-	color: var(--ink-3);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
 .menu-persona {

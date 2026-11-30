@@ -286,6 +286,9 @@ func (a *Auxiliar) montar(ctx context.Context, c *carpeta, p Pedido, m Montaje) 
 		if err := subcarpetas(c, m); err != nil {
 			return Estado{Codigo: CodigoError, Detalle: "preparing its folders: " + err.Error()}
 		}
+		if err := entregarRegistros(c, m); err != nil {
+			return Estado{Codigo: CodigoError, Detalle: "preparing its folders: " + err.Error()}
+		}
 		return Estado{}
 	}
 	nuevo := false
@@ -330,6 +333,11 @@ func (a *Auxiliar) montar(ctx context.Context, c *carpeta, p Pedido, m Montaje) 
 			quitar()
 			return Estado{Codigo: CodigoError, Detalle: "could not move its current files into the disk: " + err.Error()}
 		}
+	}
+	if err := entregarRegistros(c, m); err != nil {
+		a.desmontar(ctx, dir)
+		quitar()
+		return Estado{Codigo: CodigoError, Detalle: "preparing its folders: " + err.Error()}
 	}
 	return Estado{Nuevo: nuevo}
 }
@@ -471,14 +479,6 @@ func subcarpetas(c *carpeta, m Montaje) error {
 	if err := mkdirPlana(c.raiz, reg, 0o755); err != nil {
 		return err
 	}
-	if err := c.raiz.Chmod(reg, 0o777|os.ModeSticky); err != nil {
-		return err
-	}
-	// El sensor ya no es root: su carpeta de registros es suya, para poder borrar
-	// los registros rotados que ya ha leído (docs/diseno/aislamiento-trampas.md).
-	if os.Geteuid() == 0 {
-		_ = c.raiz.Lchown(reg, UIDSensor, UIDSensor)
-	}
 	for i := 0; i < m.Escribibles; i++ {
 		if err := mkdirPlana(c.raiz, filepath.Join(m.ID, fmt.Sprintf("escribible-%d", i)), 0o755); err != nil {
 			return err
@@ -488,6 +488,26 @@ func subcarpetas(c *carpeta, m Montaje) error {
 		if err := mkdirPlana(c.raiz, filepath.Join(m.ID, x), 0o755); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// entregarRegistros: la carpeta de registros del disco, como la deja el sensor sin disco
+// (de todos y con el bit pegajoso: el honeypot corre con su usuario) y del sensor, que ya no
+// es root, para que pueda borrar los registros rotados que ya ha leído
+// (docs/diseno/aislamiento-trampas.md). Solo después de migrar: mientras cp copia como root,
+// la carpeta es de root y nadie más puede poner en ella un enlace que cp siga (C19,
+// auditoría 2026-11-27).
+func entregarRegistros(c *carpeta, m Montaje) error {
+	reg := filepath.Join(m.ID, "registros")
+	if err := carpetaPlana(c.raiz, reg); err != nil {
+		return err
+	}
+	if err := c.raiz.Chmod(reg, 0o777|os.ModeSticky); err != nil {
+		return err
+	}
+	if os.Geteuid() == 0 {
+		_ = c.raiz.Lchown(reg, UIDSensor, UIDSensor)
 	}
 	return nil
 }

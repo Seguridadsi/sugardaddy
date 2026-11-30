@@ -5,10 +5,11 @@ that look real (an SSH server, a printer, a database) but are decoys. Nobody at
 your company has a reason to touch them: whoever does is an intruder, and you know
 it the moment it happens. These are **high-confidence alerts**.
 
-The **Community** edition is free. You install it yourself, on your own network, and **everything
-stays in-house**: events, IPs and what the attacker tries never leave your node.
-The console, the sensor, the updater and the SSH decoy (Cowrie) are open source
-and require no registration. With one click in your console, at no cost and with no email,
+The **Community** edition is free. You install it yourself, on your own network, and **your data
+stays in-house**: events, passwords and what the attacker tries never leave your node.
+The console, the sensor, the updater, the SSH decoy (Cowrie) and a fake AI API
+(Ollama, OpenAI and Anthropic) are open source and require no registration. The
+console also **tells you when the attacker is an AI agent**. With one click in your console, at no cost and with no email,
 you enable more decoys (closed-source) and automatic updates.
 
 ![The Sugardaddy console showing events from an SSH decoy](docs/img/console-events.png)
@@ -55,7 +56,8 @@ Linux machine or VM with regular Docker.
 - **Console:** the web UI where you manage your decoys and see what is happening.
 - **Sensor:** where the decoys run, isolated and with no internet access.
 - **Updater:** keeps the node up to date with signed versions.
-- **Decoy without registration:** SSH (Cowrie), with its code in this repository.
+- **Decoys without registration:** SSH (Cowrie) and a fake AI API (`api-ia`), with
+  their code in this repository.
 - **Decoys with free registration:** SMB, RDP, Redis, web login, DNS/NTP, network
   printer and tarpits for SSH and web. These are closed-source images: their manifest
   is here, not their code.
@@ -63,7 +65,7 @@ Linux machine or VM with regular Docker.
 ## What is included and what is not
 
 **Community without registration (open source):** the console, the sensor, the updater,
-the SSH decoy and viewing events in your console's web UI.
+the SSH and AI API decoys, AI attack agent detection and viewing events in your console's web UI.
 
 **Community with registration (free):** additionally, the registration decoys and
 automatic updates. You enable them under **Settings → Free registration**: accept the terms and
@@ -77,13 +79,49 @@ central panel to manage several nodes; and the ready-to-import virtual machine. 
 shows them all, tagged; they turn on with
 Cloud, with no reinstalling. [Talk to SeguridadSI](https://www.seguridadsi.com).
 
+## Detects AI attack agents
+
+Attackers now send AI agents that scan, decide and exploit on their own. Every event in the
+console says who is likely on the other side: a person, a script, a scanner or an **AI
+agent**, with the reason. It looks at the strings that attack frameworks send by default
+(ARTEX, PentAGI, HexStrike, CyberStrike, Strix and others), a TLS or SSH handshake that
+contradicts what the client claims to be, the paths only an agent asks for (`llms.txt`,
+`/.well-known/mcp.json`…), the pace of an SSH session (a person types; a model sends whole
+lines with pauses to read and decide) and the addresses of known attack-framework panels.
+It is a hint, never proof, and the console says so.
+
+The fake AI API is the decoy agents look for: an Ollama or OpenAI-compatible server on your
+network with no model behind it. It records the prompts sent to it, the AI keys tried
+against it and the attempts to pull or push models.
+
 ## Your data, inside your company
 
 Each decoy runs in its own compartment **with no internet access**. What the
-intruder does is stored **on your node** and goes no further. Without registration, Sugardaddy Community
-sends nothing to SeguridadSI. If you activate the free decoys, SeguridadSI receives the node's name
-and version (and your email, only if you add it), and the node occasionally asks to renew its license;
-never events, IPs or anything that happens on your decoys.
+intruder does is stored **on your node** and goes no further. If you activate the free decoys,
+SeguridadSI receives the node's name and version (and your email, only if you add it), and the node
+occasionally asks to renew its license. A registered node also shares the IP addresses of **AI
+attack agents** its decoys recognise, for SeguridadSI's open threat lists: only the address, the
+agent name from a closed list, the decoy type and the time. Never events, passwords or commands.
+Turn it off in **Settings → Free registration**.
+
+**Anonymous usage statistics (on by default).** Once a day the node sends SeguridadSI a summary with
+a random identifier it creates for this installation (not derived from anything of your company and
+not linked to your registration), its version and edition, and the day on which it reached each setup
+step: installed, first decoy, free registration, a second sensor and a first integration. For example:
+
+```json
+{
+	"instalacion": "3f2b8c1e-6a4d-4e9b-9c7a-2d1e5f6a7b8c",
+	"version": "0.33.7",
+	"edicion": "community",
+	"pasos": { "instalado": "2026-11-20", "trampa": "2026-11-20", "registro": "2026-11-21" }
+}
+```
+
+Nothing else: no names, domains, addresses, events or attack counts, and SeguridadSI's panel does not
+store the address it comes from. Without internet access nothing happens. Turn them off in the console
+(**Settings → Usage statistics**, which also shows the exact summary) or at install time with
+`ESTADISTICAS_USO=no` in the node's `.env`.
 
 ## Security notes
 

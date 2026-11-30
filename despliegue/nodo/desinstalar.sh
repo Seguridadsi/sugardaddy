@@ -97,6 +97,7 @@ FICHEROS=(
 	/etc/cron.d/sugardaddy-copias
 	/etc/apt/apt.conf.d/95sugardaddy-proxy
 	/etc/systemd/system/docker.service.d/sugardaddy-proxy.conf
+	/etc/systemd/system/docker.service.d/sugardaddy-proxy.env
 	/usr/local/share/ca-certificates/sugardaddy-proxy.crt
 	/etc/pki/ca-trust/source/anchors/sugardaddy-proxy.crt
 )
@@ -139,10 +140,13 @@ lista() { # title, items...
 
 echo "Sugardaddy node in $DIR. This will remove:"
 echo
+# shellcheck disable=SC2046 # one word per name, on purpose
 lista "Containers (console, sensor, updater, database, decoys, probes):" \
 	$(for c in ${CONTENEDORES[@]+"${CONTENEDORES[@]}"}; do docker inspect -f '{{.Name}}' "$c" 2>/dev/null | tr -d /; done)
+# shellcheck disable=SC2046 # one word per name, on purpose
 lista "Networks:" $(for r in ${REDES[@]+"${REDES[@]}"}; do docker network inspect -f '{{.Name}}' "$r" 2>/dev/null; done)
 lista "Volumes (all the node's data):" ${VOLUMENES[@]+"${VOLUMENES[@]}"}
+# shellcheck disable=SC2046 # one word per name, on purpose
 lista "Images:" $(for i in ${IMAGENES[@]+"${IMAGENES[@]}"}; do docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}{{if not .RepoTags}}{{index .RepoDigests 0}}{{end}}' "$i" 2>/dev/null; done)
 lista "Mounted decoy disks:" ${MONTAJES[@]+"${MONTAJES[@]}"}
 lista "Firewall chains (backend and chain):" ${REGLAS[@]+"${REGLAS[@]}"}

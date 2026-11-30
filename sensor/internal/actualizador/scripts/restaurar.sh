@@ -74,7 +74,8 @@ if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 		echo "age is needed to open the backup: install it (apt install age, dnf install age) or put the node's versiones.env in this folder."
 		exit 1
 	fi
-	echo "Backup authenticated: it is complete and nobody changed it."
+	echo "Backup decrypted: it is complete and was not changed after it was encrypted."
+	echo "age does not prove who encrypted it (anyone with the public key can make one): restore only a backup taken from storage you control."
 elif [[ "$CABECERA" == Salted__* ]]; then
 	[[ -f clave-copias ]] || { echo "clave-copias is missing: without it this backup (old format) cannot be decrypted"; exit 1; }
 	echo "WARNING: backup in the old format (AES-CBC without authentication): its integrity cannot be checked. New backups use age."

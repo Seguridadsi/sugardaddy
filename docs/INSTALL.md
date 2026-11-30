@@ -43,9 +43,10 @@ git clone https://github.com/Seguridadsi/sugardaddy.git
 cd sugardaddy
 ```
 
-The node's images (console, sensor and updater) are **built from
-source** with a single command in step 4: you don't depend on any registry. The
-images for the basic decoys are public and the node downloads them when it uses them.
+The node's images (console, sensor and updater) are the ones of the **signed version** in
+your clone, downloaded from ghcr.io by digest after checking the signature. If you prefer
+not to depend on any registry, you can **build them from source** (see the end of this
+guide). The images for the basic decoys are public and the node downloads them when it uses them.
 
 ## 3. Choose how to sign in to the console
 
@@ -102,8 +103,10 @@ It opens a **setup assistant** that:
    use to reach the console**; and, optionally, which IP addresses can open the
    console;
 3. shows a **summary** and waits for your confirmation: nothing is changed before that;
-4. **builds the node's images** (console, sensor and updater) from source, which takes
-   a while the first time, and installs the node.
+4. **installs the node** with the images of the signed version in your clone
+   (`ultima-community.json`), downloaded from ghcr.io by digest after checking its signature,
+   the same check the updater makes. If the signature does not check out, or your clone is not
+   at a signed version, it builds the images from source instead, which takes a while.
 
 The address is the key: you will sign in through it. The simplest is to use **the
 machine's IP** (that way you connect by IP, without touching DNS or the `hosts` file).
@@ -116,11 +119,11 @@ If port 443 is already in use on the machine, the assistant asks for another por
 
 ### Without the assistant
 
-For an unattended installation, build the images and pass the four values as
-arguments. This is what the assistant does for you:
+For an unattended installation, take the signed images (or, if that fails, build them)
+and pass the four values as arguments. This is what the assistant does for you:
 
 ```bash
-sudo despliegue/nodo/construir-imagenes-local.sh
+sudo despliegue/nodo/imagenes-firmadas.sh || sudo despliegue/nodo/construir-imagenes-local.sh
 sudo despliegue/nodo/instalar.sh /opt/sugardaddy nodo-01 "Your Company" 203.0.113.10
 ```
 
@@ -208,7 +211,8 @@ To update by hand, from your clone of the repository:
 
 ```bash
 git pull
-sudo despliegue/nodo/construir-imagenes-local.sh
+sudo rm -f despliegue/nodo/imagenes.env
+sudo despliegue/nodo/imagenes-firmadas.sh || sudo despliegue/nodo/construir-imagenes-local.sh
 sudo despliegue/nodo/instalar.sh /opt/sugardaddy <id> "<your company>" <address>
 ```
 
@@ -286,7 +290,8 @@ Everything can be **built from the repository's source**, without depending on a
 registry or any SeguridadSI infrastructure. The builds are not bit-for-bit reproducible (see
 Risk-05 in the [threat model](https://github.com/Seguridadsi/sugardaddy/blob/main/THREATMODEL.md)): to check what we publish, use the signed
 provenance below. The node's three images
-are built by `despliegue/nodo/construir-imagenes-local.sh` (that is step 4). The SSH
+are built by `despliegue/nodo/construir-imagenes-local.sh` (the assistant only does it when
+the signed images cannot be used). The SSH
 decoy is also built from its source (`modulos/trampas/cowrie/imagen/`). The
 registration decoys are closed-source images: they are downloaded from ghcr.io.
 
