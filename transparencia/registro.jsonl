@@ -34,3 +34,4 @@
 {"n":33,"tipo":"licencia","huella":"4def951475a848b11df5a8384c87ffd968e1fd6d73ce0696bb594c2935cca1c1","clave":"b2c569556db2104c","cuando":"2026-11-30T09:52:54.424Z"}
 {"n":34,"tipo":"version","huella":"c93527a203feca74f550fa838ecdb8a782ad5130c2c787b4eca2229aae334fb3","clave":"b2c569556db2104c","etiqueta":"0.33.8 cloud","cuando":"2026-11-30T16:57:46.426Z"}
 {"n":35,"tipo":"version","huella":"9bb53d05dd1773ff9fa7ba6bb3bc48f103e7a362edcddb1d284dc2e3da0cf6b3","clave":"b2c569556db2104c","etiqueta":"0.33.8 cloud","cuando":"2026-11-30T16:57:47.433Z"}
+{"n":36,"tipo":"version","huella":"3a0e016c7c1d60033069d4b90967677210fbb6a9fb72a59828129652df099bbb","clave":"b2c569556db2104c","etiqueta":"0.33.8 community","cuando":"2026-11-30T19:12:39.514Z"}
