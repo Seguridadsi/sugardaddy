@@ -168,7 +168,13 @@ export function leerPlantilla(yaml: string): Resultado<Plantilla> {
  */
 export function nombreLibre(nombre: string, ocupado: (nombre: string) => boolean): string {
 	if (!ocupado(nombre)) return nombre;
-	const numerado = /^(\S*?)(\d+)$/.exec(nombre);
+	/* Las cifras del final y lo de delante, sin espacios (a mano: lineal siempre). */
+	let corte = nombre.length;
+	while (corte > 0 && nombre[corte - 1] >= '0' && nombre[corte - 1] <= '9') corte--;
+	const numerado =
+		corte < nombre.length && !/\s/.test(nombre.slice(0, corte))
+			? ([nombre, nombre.slice(0, corte), nombre.slice(corte)] as const)
+			: null;
 	const candidato = numerado
 		? (n: number) =>
 				`${numerado[1]}${String(Number(numerado[2]) + n - 1).padStart(numerado[2].length, '0')}`

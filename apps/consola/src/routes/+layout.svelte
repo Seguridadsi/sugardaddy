@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { nombreRol, puede } from '$lib/permisos';
 	import { onMount } from 'svelte';
+	import { vigilarSesion } from '$lib/sesion-caducada';
 	import SelectorZona from '$lib/components/SelectorZona.svelte';
 	import { anotarZonaDelNavegador, diaHora, fechaHora, fechaLarga } from '$lib/fechas-pantalla';
 
@@ -16,6 +17,12 @@
 	onMount(() => {
 		if (anotarZonaDelNavegador() && data.usuario) void invalidateAll();
 	});
+	/*
+	 * Con sesión de verdad: si caduca, a la entrada sin esperar a que se recargue.
+	 * $effect y no onMount: tras entrar, el layout ya estaba montado sin usuario.
+	 */
+	const conSesion = $derived(!!data.usuario && !data.modoDesarrollo);
+	$effect(() => (conSesion ? vigilarSesion() : undefined));
 
 	const esAdmin = $derived(puede(data.usuario?.roles ?? [], 'ajustes'));
 

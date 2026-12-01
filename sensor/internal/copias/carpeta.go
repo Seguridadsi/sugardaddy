@@ -16,7 +16,7 @@ import (
 type Carpeta struct{ Raiz string }
 
 func (c Carpeta) ruta(nombre string) (string, error) {
-	if !NombreCopia.MatchString(nombre) {
+	if !NombreSubible(nombre) {
 		return "", errors.New("not a backup name")
 	}
 	return filepath.Join(c.Raiz, nombre), nil

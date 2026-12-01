@@ -40,7 +40,9 @@ export function dominiosPropios(texto: unknown): { dominios: string[]; malos: st
 	for (const crudo of texto.split(/[\s,;]+/)) {
 		if (!crudo) continue;
 		let d = crudo.trim().toLowerCase();
-		d = d.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '');
+		d = d.replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+		const fin = d.search(/[/?#]/);
+		if (fin >= 0) d = d.slice(0, fin);
 		d = d.replace(/:\d+$/, '').replace(/\.$/, '');
 		if (d.startsWith('*.')) d = d.slice(2);
 		if (!NOMBRE.test(d)) {

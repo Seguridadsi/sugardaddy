@@ -114,35 +114,45 @@ Once a day the node sends SeguridadSI a random identifier created for this insta
 
 ## 5. Backups
 
-Make regular backups. From the node's folder:
+The installer schedules a backup every night (`copia.sh`, systemd timer or cron)
+and keeps the last 14. You can also make one by hand, from the node's folder:
 
 ```bash
 cd /opt/sugardaddy
-./copia.sh
+sudo ./copia.sh
 ```
 
-It saves the database, the secrets (`.env`), the versions and the HTTPS CA
-to `copias/sugardaddy-<date>.tar.enc`, **encrypted** with `clave-copias`.
+It saves the database, the secrets (`.env`), the versions and the HTTPS CA to
+`copias/sugardaddy-<date>.tar.age`, **encrypted** with age to the public key in
+`clave-copias.pub`, and **signed** by the node next to it
+(`copias/sugardaddy-<date>.tar.age.firma`).
 
-> **Keep `clave-copias` OUTSIDE the machine.** Without it, the backup cannot be
-> restored. If you lose the machine and the key, you lose the node.
+> **Keep the private backup key (`clave-copias.age`) OUTSIDE the machine.**
+> Without it, the backup cannot be restored. If you lose the machine and the
+> key, you lose the node.
 
-Automate it with cron (one backup every night, keeping the last 14):
-
-```cron
-15 3 * * * cd /opt/sugardaddy && ./copia.sh
-```
+> **Keep the recovery kit with it.** age does not prove who encrypted a backup:
+> anyone with your public backup key could make one. `restaurar.sh` only trusts
+> a backup signed by your node, and checks it with the key in the recovery kit:
+> download it in **Settings → Backups → Recovery kit** and append it to your
+> private key (`cat sugardaddy-recovery-kit.txt >> clave-copias.age`) or keep it
+> next to it. If the node created `clave-copias.age`, the line is already there.
 
 ### Restore
 
-On a new machine, with the backup and its `clave-copias`:
+On a new machine, with the backup, its `.firma` and the private key with the
+recovery kit:
 
 ```bash
 cd /opt/sugardaddy
-./restaurar.sh copias/sugardaddy-<date>.tar.enc
+sudo ./restaurar.sh -i /path/to/clave-copias.age copias/sugardaddy-<date>.tar.age
+# or with the kit as a separate file: add -k /path/to/sugardaddy-recovery-kit.txt
 ```
 
-It leaves the node as it was: decoys, events and secrets.
+It checks the signature first and refuses a backup without a valid one. A
+backup from before signatures, or one you must restore after losing the kit,
+restores with `--unsigned` after typing `RESTORE UNSIGNED`. It leaves the node as
+it was: decoys, events and secrets.
 
 ## 6. Move to Cloud or upgrade
 

@@ -42,6 +42,12 @@
 		azure: 'Azure Blob container',
 		smb: 'Shared folder (SMB)'
 	};
+	const FIRMA: Record<string, string> = {
+		buena: 'valid, made by this node',
+		falta: 'none (a backup from before signatures: restoring it needs --unsigned)',
+		mala: 'NOT valid: restaurar.sh will reject this backup',
+		'sin-publica': 'not checked (this node has no public signing key)'
+	};
 	const RESULTADO: Record<string, string> = {
 		ok: 'Passed',
 		'sin-clave': 'Passed, without decryption',
@@ -161,6 +167,55 @@
 			</table>
 		</section>
 	{/if}
+	<section class="panel bloque">
+		<h2>Recovery kit</h2>
+		<p class="ayuda">
+			The node signs every backup with its own key. Before it opens a backup, restaurar.sh checks
+			that signature with the key in this kit, so a backup that someone else made with your public
+			backup key is rejected. Keep the kit with your private backup key, outside this machine.
+		</p>
+		{#if data.firma}
+			<p>
+				Signing key <code class="mono hash">{data.firma.huella}</code>, since {fechaHora(
+					data.firma.desde
+				)}.
+			</p>
+			{#if data.kitPendiente}
+				<p class="aviso">
+					{data.kitGuardado
+						? 'The signing key changed after you saved the kit: download it again.'
+						: 'Download the recovery kit and keep it with your private backup key (clave-copias.age).'}
+				</p>
+			{:else if data.kitGuardado}
+				<p class="bien">
+					Saved by {data.kitGuardado.quien}, {fechaHora(data.kitGuardado.cuando)}.
+				</p>
+			{/if}
+			<div class="acciones">
+				<a class="boton principal" href="/settings/backups/kit" download
+					>Download the recovery kit</a
+				>
+				{#if data.kitPendiente}
+					<form method="POST" action="?/kit" use:enhance>
+						<input type="hidden" name="huella" value={data.firma.huella} />
+						<button class="boton">I have saved it</button>
+					</form>
+				{/if}
+			</div>
+			<p class="ayuda">
+				Append it to your private key (<code class="mono"
+					>cat sugardaddy-recovery-kit.txt &gt;&gt; clave-copias.age</code
+				>) or give it to restaurar.sh with <code class="mono">-k</code>. A backup without a valid
+				signature (one made before backups were signed, or after losing the kit) only restores with
+				<code class="mono">--unsigned</code>, after a written confirmation.
+			</p>
+		{:else}
+			<p class="ayuda">
+				The node updater has not reported a signing key yet: the node creates it with its next
+				nightly backup after updating.
+			</p>
+		{/if}
+	</section>
 {:else if pestana === 'destination'}
 	<section class="panel bloque">
 		<h2>Destination</h2>
@@ -464,6 +519,13 @@
 					— <code class="mono">{e.prueba.nombre}</code>{/if}.
 			</p>
 			<p>{e.prueba.detalle}</p>
+			{#if e.prueba.firma}
+				<p
+					class={e.prueba.firma === 'mala' ? 'mal' : e.prueba.firma === 'buena' ? 'bien' : 'aviso'}
+				>
+					Signature: {FIRMA[e.prueba.firma]}.
+				</p>
+			{/if}
 		{:else}
 			<p class="ayuda">No test yet.</p>
 		{/if}

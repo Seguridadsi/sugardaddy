@@ -35,3 +35,12 @@ export const esDePago = (moduloId: string) => !MODULOS_GRATIS.has(moduloId);
 
 /* Se activa gratis con el registro en Community. */
 export const esDeRegistro = (moduloId: string) => MODULOS_REGISTRO.has(moduloId);
+
+/*
+ * Las fuentes de IOC (docs/diseno/respuesta-ioc-externo.md, fase 5): que el cliente
+ * mande indicadores desde su SIEM, su SOC o un agente y actúen los conectores de
+ * Respuesta. No es una trampa, pero va en la licencia como un módulo de pago más:
+ * Kino lo autoriza por cliente en el panel. Un cliente solo del plan «Respuesta»
+ * lleva este módulo y ninguna trampa; Cloud lo lleva con el catálogo entero.
+ */
+export const MODULO_FUENTES_IOC = 'fuentes-ioc';

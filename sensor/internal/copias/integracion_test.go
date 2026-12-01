@@ -89,7 +89,7 @@ func TestIntegracionS3(t *testing.T) {
 				t.Fatal(err)
 			}
 			if f := filepath.Join(dir, "bajada"); os.WriteFile(f, b.Bytes(), 0o600) == nil {
-				if c := Comprobar(ctx, f, nombres[2], suma, "", ""); c.Resultado != PruebaSinClave || c.Huella != "coincide" {
+				if c := Comprobar(ctx, f, nombres[2], suma, nil, "", "", ""); c.Resultado != PruebaSinClave || c.Huella != "coincide" {
 					t.Fatalf("%+v", c)
 				}
 			}
@@ -153,7 +153,7 @@ func TestIntegracionSMB(t *testing.T) {
 			t.Fatal(err)
 		}
 		out.Close()
-		if c := Comprobar(ctx, f, n, suma, "", ""); c.Huella != "coincide" || c.Resultado != PruebaSinClave {
+		if c := Comprobar(ctx, f, n, suma, nil, "", "", ""); c.Huella != "coincide" || c.Resultado != PruebaSinClave {
 			t.Fatalf("%+v", c)
 		}
 		if err := s.Borrar(ctx, n); err != nil {

@@ -7,6 +7,12 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.9 — 2026-12-01
+
+- You can download the SBOM of each installed image, checked against its signature.
+- Signed backups: each backup is signed and restoring checks the signature first. A recovery kit holds the signing key.
+- Releases now check that the database and web server images are in place before they are signed, so an update cannot fail for that reason.
+
 ## 0.33.8 — 2026-11-30
 
 - New menu layout: your account, time zone and Sign out are now at the top left, and the menu no longer shows a scroll bar.

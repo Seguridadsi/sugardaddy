@@ -82,6 +82,26 @@
 			</p>
 		</section>
 
+		{#if data.hechos.gvisor}
+			<section class="panel bloque">
+				<h2>gVisor</h2>
+				<p class:mal={data.hechos.gvisor.actualizacion === 'fallo'}>
+					{data.hechos.gvisor.version}
+					{#if data.hechos.gvisor.actualizacion === 'al-dia'}· up to date with this release{/if}
+				</p>
+				<p class="ayuda">
+					gVisor is the sandbox the traps run in.
+					{#if data.hechos.appliance}
+						On the appliance the node updates it by itself to the version in its signed release,
+						checking the package against its signed checksum and trying it before the swap.
+					{:else}
+						On this machine it is managed by you.
+					{/if}
+					{#if data.hechos.gvisor.detalle}{data.hechos.gvisor.detalle}{/if}
+				</p>
+			</section>
+		{/if}
+
 		<section class="panel bloque">
 			<h2>SSH</h2>
 			<p class:mal={data.hechos.ssh.activo}>

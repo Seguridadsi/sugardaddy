@@ -18,6 +18,8 @@ import (
 // carpeta de registros (subcarpetas, con lo de dentro) o la carpeta de registros
 // entera de una trampa retirada. Lo de dentro es del usuario del honeypot, y el
 // sensor, que ya no es root, no puede borrarlo (F16); sd-motor sí, pero solo eso.
+// También la carpeta de configuración de una trampa retirada (config/<id>), que es de
+// root desde que el camino de los montajes no es del sensor (camino.go, V31).
 const RutaBorrarRegistros = "/sd/v1/borrar-registros"
 
 // PeticionBorrarRegistros es lo que manda el sensor.
@@ -27,8 +29,8 @@ type PeticionBorrarRegistros struct {
 
 // CarpetaDeRegistros: la ruta es la carpeta de registros de una trampa (la de la
 // máquina, registros/<id>) o algo justo dentro de ella o de la de su disco
-// (registros/<id>/<nombre>, discos/<id>/registros/<nombre>). Nada más arriba ni más
-// abajo, y sin «..».
+// (registros/<id>/<nombre>, discos/<id>/registros/<nombre>), o su carpeta de
+// configuración entera (config/<id>). Nada más arriba ni más abajo, y sin «..».
 func (r Reglas) CarpetaDeRegistros(ruta string) (string, error) {
 	if !filepath.IsAbs(ruta) || filepath.Clean(ruta) != ruta {
 		return "", rechazar("invalid path")
@@ -40,7 +42,7 @@ func (r Reglas) CarpetaDeRegistros(ruta string) (string, error) {
 	p := strings.Split(rel, string(filepath.Separator))
 	nombre := func(s string) bool { return s != "" && s != "." && s != ".." }
 	switch {
-	case len(p) == 2 && p[0] == "registros" && idValido.MatchString(p[1]):
+	case len(p) == 2 && (p[0] == "registros" || p[0] == "config") && idValido.MatchString(p[1]):
 	case len(p) == 3 && p[0] == "registros" && idValido.MatchString(p[1]) && nombre(p[2]):
 	case len(p) == 4 && p[0] == discos.Carpeta && idValido.MatchString(p[1]) && p[2] == "registros" && nombre(p[3]):
 	default:

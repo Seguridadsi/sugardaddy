@@ -88,6 +88,9 @@ type InformeCopias struct {
 	Avisos     []string             `json:"avisos,omitempty"`
 	Prueba     *copias.Comprobacion `json:"prueba,omitempty"`
 	Hechos     map[string]string    `json:"hechos,omitempty"` // pedido → id atendido
+	// Firma: la pública con la que el nodo firma sus copias («ssh-ed25519 AAAA…»), para
+	// el kit de recuperación de la consola. Vacía si aún no la tiene.
+	Firma string `json:"firma,omitempty"`
 }
 
 // SubidaInformada: una copia que acaba de subir.
@@ -237,7 +240,7 @@ func (c *CopiasFuera) Vuelta(ctx context.Context) error {
 		return err
 	}
 	locales := Locales(c.dir())
-	inf := InformeCopias{Huella: cfg.Huella, Hechos: map[string]string{}}
+	inf := InformeCopias{Huella: cfg.Huella, Hechos: map[string]string{}, Firma: c.publicaFirma()}
 	if len(locales) > 0 {
 		inf.Local = &locales[0]
 	}
@@ -276,6 +279,17 @@ func (c *CopiasFuera) Vuelta(ctx context.Context) error {
 	hizo := false
 	for _, l := range Pendientes(locales, est.Subidas, cfg.Conservar) {
 		ruta := filepath.Join(c.dir(), l.Nombre)
+		// Su firma, antes que la copia: una copia nunca está en el destino sin su
+		// firma, que es lo que restaurar.sh pide para fiarse de ella.
+		if f := ruta + copias.SufijoFirma; esFichero(f) {
+			suma, n, err := copias.HuellaFichero(f)
+			if err != nil {
+				return fallar("reading "+l.Nombre+copias.SufijoFirma, err)
+			}
+			if err := d.Subir(ctx, l.Nombre+copias.SufijoFirma, f, suma, n); err != nil {
+				return fallar("uploading "+l.Nombre+copias.SufijoFirma, err)
+			}
+		}
 		suma, n, err := copias.HuellaFichero(ruta)
 		if err != nil {
 			return fallar("reading "+l.Nombre, err)
@@ -317,6 +331,8 @@ func (c *CopiasFuera) Vuelta(ctx context.Context) error {
 			switch {
 			case err == nil:
 				delete(est.Subidas, r.Nombre)
+				// Y su firma, si la tiene (si no, el destino dice que no está y ya).
+				_ = d.Borrar(ctx, r.Nombre+copias.SufijoFirma)
 			case errors.Is(err, copias.ErrBloqueada):
 				inf.Bloqueadas++
 				quedan = append(quedan, r)
@@ -373,7 +389,13 @@ func (c *CopiasFuera) probar(ctx context.Context, d copias.Destino, remotas []co
 	if b, err := os.ReadFile(identidad); err != nil || !bytes.Contains(b, []byte("AGE-SECRET-KEY-")) {
 		identidad = ""
 	}
-	p := copias.Comprobar(ctx, ruta, ultima.Nombre, est.Subidas[ultima.Nombre].Sha256, identidad, c.Age)
+	// Su firma: si no se puede bajar, es que no la tiene (una copia de antes de firmar).
+	var firma []byte
+	var bf bytes.Buffer
+	if err := d.Bajar(ctx, ultima.Nombre+copias.SufijoFirma, &bf); err == nil && bf.Len() > 0 && bf.Len() < 64*1024 {
+		firma = bf.Bytes()
+	}
+	p := copias.Comprobar(ctx, ruta, ultima.Nombre, est.Subidas[ultima.Nombre].Sha256, firma, c.publicaFirma(), identidad, c.Age)
 	if p.Resultado == copias.PruebaOK || p.Resultado == copias.PruebaSinClave {
 		if n := destinatariosPub(filepath.Join(c.Local, "clave-copias.pub")); n > 0 && n != p.Destinatarios {
 			p.Detalle += fmt.Sprintf(" Note: it is encrypted to %d public key(s) and clave-copias.pub now has %d.", p.Destinatarios, n)
@@ -383,6 +405,20 @@ func (c *CopiasFuera) probar(ctx context.Context, d copias.Destino, remotas []co
 		c.Log("restore test", "copia", ultima.Nombre, "resultado", p.Resultado)
 	}
 	return p
+}
+
+// publicaFirma: la pública de firma del nodo (clave-firma-copias.pub), sin comentario.
+func (c *CopiasFuera) publicaFirma() string {
+	b, err := os.ReadFile(filepath.Join(c.Local, copias.ClaveFirmaPub))
+	if err != nil || len(b) > 4096 {
+		return ""
+	}
+	return copias.PublicaDeTexto(string(b))
+}
+
+func esFichero(ruta string) bool {
+	fi, err := os.Lstat(ruta)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 func destinatariosPub(ruta string) int {

@@ -38,6 +38,21 @@ export async function revocarTokensApiDeOid(quien: string, oid: string, motivo: 
 			{ id: t.id, nombre: t.nombre, motivo }
 		);
 	/*
+	 * Las fuentes de IOC que dio de alta: como una cuenta de
+	 * servicio, dependen de quien las creó y caen con su cuenta.
+	 */
+	const fuentes = await db
+		.update(s.fuentesIoc)
+		.set({ estado: 'revocada', revocado: new Date(), revocadoPor: quien })
+		.where(and(isNull(s.fuentesIoc.revocado), eq(s.fuentesIoc.creadorOid, oid)))
+		.returning({ id: s.fuentesIoc.id, nombre: s.fuentesIoc.nombre });
+	for (const f of fuentes)
+		await auditar(quien, 'API service account for IOC source revoked', {
+			id: f.id,
+			nombre: f.nombre,
+			motivo
+		});
+	/*
 	 * Y lo que esos tokens tenían pendiente de aprobar (MCP guiado) se rechaza,
 	 * cada petición con su línea. Es la consulta de rechazarPeticionesDe
 	 * (lib/server/api/tokens.ts), repetida aquí: importarla haría un ciclo

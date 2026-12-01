@@ -3,11 +3,14 @@ package despliegue
 import (
 	"encoding/json"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/cortafuegos"
+	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 	"github.com/kinomakino/sugardaddy/sensor/internal/intermediario"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
@@ -47,6 +50,17 @@ func TestSdMotorAceptaLoQueCreaElSensor(t *testing.T) {
 		_ = json.Unmarshal(b, &ida)
 		if _, err := reglas.Validar(intermediario.Peticion{Config: ida, Manifiesto: &m}); err != nil {
 			t.Errorf("%s: sd-motor rechaza lo que crea el sensor: %v", nombre, err)
+		}
+	}
+	// Lo que hay en la máquina cuando el sensor pide crear la trampa: la licencia que ha
+	// escrito él y, con disco, las carpetas que deja sd-discos en el disco montado. sd-motor
+	// no monta lo que no existe (V31).
+	if err := escribirFichero(datos+"/licencia.json", "{}"); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"registros", "escribible-0", discos.CarpetaImagen("/var/lib/extra")} {
+		if err := os.MkdirAll(filepath.Join(discos.Dir(datos, "cache-1"), d), 0o755); err != nil {
+			t.Fatal(err)
 		}
 	}
 	for _, conDisco := range []bool{false, true} {

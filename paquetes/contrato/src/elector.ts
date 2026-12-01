@@ -330,7 +330,7 @@ function resolverMarca(
 	const plantilla = valorMarca(m);
 	if (plantilla === undefined) return undefined;
 	let suelto = false;
-	const valor = plantilla.replace(/\$\{([^}]*)\}/g, (_, nombre: string) => {
+	const valor = plantilla.replace(/\$\{([^${}]*)\}/g, (_, nombre: string) => {
 		const simple = (v: unknown) =>
 			typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
 				? String(v)

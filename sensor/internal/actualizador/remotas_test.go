@@ -176,3 +176,75 @@ func TestCopiasFueraVuelta(t *testing.T) {
 		t.Fatalf("%+v", inf)
 	}
 }
+
+// Las firmas (V32) viajan con sus copias: suben antes que ellas, se borran con ellas,
+// la prueba las comprueba con la pública del nodo y la consola recibe esa pública.
+func TestCopiasFueraFirmas(t *testing.T) {
+	nodo := t.TempDir()
+	dirCopias := filepath.Join(nodo, "copias")
+	os.MkdirAll(dirCopias, 0o700)
+	priv, pub, _ := copias.GenerarClaveFirma("nodo")
+	os.WriteFile(filepath.Join(nodo, copias.ClaveFirmaPub), []byte(pub+"\n"), 0o644)
+	poner := func(n string, firmar bool) {
+		ruta := filepath.Join(dirCopias, n)
+		os.WriteFile(ruta, []byte("age-encryption.org/v1\n"+n), 0o600)
+		if firmar {
+			f, err := copias.FirmarCopia(priv, ruta, "nodo", "0.34.0", time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.WriteFile(ruta+copias.SufijoFirma, f, 0o644)
+		}
+	}
+	poner("sugardaddy-20261101-031500.tar.age", false) // de antes de firmar
+	remoto := t.TempDir()
+	d := &destinoFallon{Carpeta: copias.Carpeta{Raiz: remoto}}
+	con := &consolaCopias{cfg: map[string]any{
+		"activo": true, "huella": "h1", "conservar": 1,
+		"destino": map[string]any{"tipo": "s3", "s3": map[string]any{"claveSecreta": "x"}},
+	}}
+	srv := httptest.NewServer(con)
+	defer srv.Close()
+	c := &CopiasFuera{Consola: srv.URL, Token: "tok", HTTP: srv.Client(), Local: nodo,
+		Destino: func(copias.Config) (copias.Destino, error) { return d, nil }}
+	ctx := context.Background()
+	if err := c.Vuelta(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if inf := con.ultimo(t); inf.Firma != strings.Join(strings.Fields(pub)[:2], " ") {
+		t.Fatalf("la consola no recibe la pública de firma: %q", inf.Firma)
+	}
+	poner("sugardaddy-20261102-031500.tar.age", true)
+	con.cfg["pruebaToca"] = true
+	if err := c.Vuelta(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(remoto, "sugardaddy-20261102-031500.tar.age.firma")); err != nil {
+		t.Fatal("la firma no subió")
+	}
+	if _, err := os.Stat(filepath.Join(remoto, "sugardaddy-20261101-031500.tar.age")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("conservar 1: la vieja tenía que borrarse")
+	}
+	inf := con.ultimo(t)
+	if inf.Prueba == nil || inf.Prueba.Firma != "buena" || inf.Prueba.Huella != "coincide" {
+		t.Fatalf("%+v", inf.Prueba)
+	}
+	// La firma del destino cambiada: la prueba falla por la firma.
+	os.WriteFile(filepath.Join(remoto, "sugardaddy-20261102-031500.tar.age.firma"), []byte("sugardaddy-backup-signature v1\nfile x\n-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n"), 0o644)
+	con.cfg["pedidos"] = map[string]any{"prueba": "p2"}
+	c.Vuelta(ctx)
+	if inf := con.ultimo(t); inf.Prueba == nil || inf.Prueba.Resultado != copias.PruebaFallo || inf.Prueba.Firma != "mala" {
+		t.Fatalf("%+v", inf.Prueba)
+	}
+	// La siguiente sustituye a la de ayer: se va también su firma.
+	delete(con.cfg, "pedidos")
+	delete(con.cfg, "pruebaToca")
+	poner("sugardaddy-20261103-031500.tar.age", true)
+	c.Vuelta(ctx)
+	if _, err := os.Stat(filepath.Join(remoto, "sugardaddy-20261102-031500.tar.age.firma")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("la firma de la copia borrada se quedó en el destino")
+	}
+	if _, err := os.Stat(filepath.Join(remoto, "sugardaddy-20261103-031500.tar.age.firma")); err != nil {
+		t.Fatal("la firma nueva no subió")
+	}
+}

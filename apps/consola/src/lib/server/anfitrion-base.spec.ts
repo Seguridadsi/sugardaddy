@@ -40,9 +40,16 @@ describe('anfitrion: validaciones', async () => {
 					]
 				},
 				auditd: { estado: 'puesta' },
-				docker: { actualizacion: 'lanzada' }
+				docker: { actualizacion: 'lanzada' },
+				gvisor: { version: '20261026', actualizacion: 'al-dia', detalle: 'x'.repeat(400) }
 			}
 		});
+		expect(h?.gvisor).toMatchObject({ version: '20261026', actualizacion: 'al-dia' });
+		expect(h?.gvisor?.detalle).toHaveLength(300);
+		expect(
+			a.leerHechos({ docker: { desfasada: false }, maquina: { gvisor: { version: '<b>' } } })!
+				.gvisor
+		).toBeNull();
 		expect(h?.ssh.usuarios[0].huellas).toEqual([
 			'SHA256:DOMK9YseJeuM3ok+0V5N+kf3txhuUes79foP4UYu+YA'
 		]);

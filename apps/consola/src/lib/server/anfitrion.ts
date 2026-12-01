@@ -79,6 +79,8 @@ export type HechosAnfitrion = {
 		actualizacion: string | null;
 		detalle: string | null;
 	};
+	/* gVisor (runsc), el runtime de las trampas. Sin él, un actualizador de antes o una máquina que no lo tiene. */
+	gvisor?: { version: string; actualizacion: string | null; detalle: string | null } | null;
 	detalle: string | null;
 	recibido: string;
 };
@@ -409,6 +411,14 @@ export function leerHechos(b: unknown): Omit<HechosAnfitrion, 'recibido'> | null
 			actualizacion: texto(m?.docker?.actualizacion, 20),
 			detalle: texto(m?.docker?.detalle, 300)
 		},
+		gvisor:
+			typeof m?.gvisor?.version === 'string' && /^\d{8}(\.\d{1,3})?$/.test(m.gvisor.version)
+				? {
+						version: m.gvisor.version,
+						actualizacion: texto(m.gvisor.actualizacion, 20),
+						detalle: texto(m.gvisor.detalle, 300)
+					}
+				: null,
 		detalle: texto(x.detalle, 300)
 	};
 }

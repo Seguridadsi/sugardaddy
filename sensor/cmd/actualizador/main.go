@@ -88,6 +88,8 @@ func main() {
 			os.Exit(caGenerar(os.Args[2:]))
 		case "copias-smb":
 			os.Exit(copias.Auxiliar(context.Background(), os.Args[2:], os.Getenv("COPIAS_CARPETA"), copias.RaicesAuxiliar, os.Stdout))
+		case "firma-copias":
+			os.Exit(copias.AuxiliarFirma(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 		case "salud":
 			os.Exit(comprobarSalud(os.Args[2:]))
 		}

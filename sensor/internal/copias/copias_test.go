@@ -380,11 +380,11 @@ func TestEstructura(t *testing.T) {
 func TestComprobarSinClave(t *testing.T) {
 	f := "testdata/sugardaddy-20261101-031500.tar.age"
 	suma, _, _ := HuellaFichero(f)
-	c := Comprobar(context.Background(), f, "x", suma, "", "")
+	c := Comprobar(context.Background(), f, "x", suma, nil, "", "", "")
 	if c.Resultado != PruebaSinClave || c.Huella != "coincide" || c.Descifrada || !strings.Contains(c.Detalle, "cannot be verified") {
 		t.Fatalf("%+v", c)
 	}
-	if c := Comprobar(context.Background(), f, "x", strings.Repeat("0", 64), "", ""); c.Resultado != PruebaFallo || c.Huella != "distinta" {
+	if c := Comprobar(context.Background(), f, "x", strings.Repeat("0", 64), nil, "", "", ""); c.Resultado != PruebaFallo || c.Huella != "distinta" {
 		t.Fatalf("%+v", c)
 	}
 	// Cortada dentro de la cabecera o del nonce: la forma de age ya no cuadra.
@@ -392,13 +392,13 @@ func TestComprobarSinClave(t *testing.T) {
 	g := filepath.Join(t.TempDir(), "cortada")
 	fin := bytes.Index(b, []byte("\n---"))
 	os.WriteFile(g, b[:fin+60+20], 0o600)
-	if c := Comprobar(context.Background(), g, "x", "", "", ""); c.Resultado != PruebaFallo || c.Huella != "sin-apuntar" {
+	if c := Comprobar(context.Background(), g, "x", "", nil, "", "", ""); c.Resultado != PruebaFallo || c.Huella != "sin-apuntar" {
 		t.Fatalf("%+v", c)
 	}
 	// Cortada dentro del último trozo: sin la clave no se nota por la forma (sí por la
 	// huella apuntada al subirla, y con la clave, por el MAC). Por eso es «sin-clave».
 	os.WriteFile(g, b[:len(b)-5], 0o600)
-	if c := Comprobar(context.Background(), g, "x", suma, "", ""); c.Resultado != PruebaFallo || c.Huella != "distinta" {
+	if c := Comprobar(context.Background(), g, "x", suma, nil, "", "", ""); c.Resultado != PruebaFallo || c.Huella != "distinta" {
 		t.Fatalf("%+v", c)
 	}
 }
@@ -410,10 +410,10 @@ func TestComprobarConClave(t *testing.T) {
 		t.Skip("age no está en esta máquina")
 	}
 	ctx := context.Background()
-	if c := Comprobar(ctx, "testdata/sugardaddy-20261101-031500.tar.age", "x", "", "testdata/clave-prueba.age", age); c.Resultado != PruebaOK || !c.Descifrada || !c.CA {
+	if c := Comprobar(ctx, "testdata/sugardaddy-20261101-031500.tar.age", "x", "", nil, "", "testdata/clave-prueba.age", age); c.Resultado != PruebaOK || !c.Descifrada || !c.CA {
 		t.Fatalf("%+v", c)
 	}
-	if c := Comprobar(ctx, "testdata/incompleta.tar.age", "x", "", "testdata/clave-prueba.age", age); c.Resultado != PruebaFallo || !strings.Contains(c.Detalle, "versiones.env") {
+	if c := Comprobar(ctx, "testdata/incompleta.tar.age", "x", "", nil, "", "testdata/clave-prueba.age", age); c.Resultado != PruebaFallo || !strings.Contains(c.Detalle, "versiones.env") {
 		t.Fatalf("%+v", c)
 	}
 	// Un byte cambiado en medio: age lo nota (el MAC del trozo).
@@ -421,7 +421,7 @@ func TestComprobarConClave(t *testing.T) {
 	b[len(b)-100] ^= 1
 	g := filepath.Join(t.TempDir(), "tocada")
 	os.WriteFile(g, b, 0o600)
-	if c := Comprobar(ctx, g, "x", "", "testdata/clave-prueba.age", age); c.Resultado != PruebaFallo || !strings.Contains(c.Detalle, "cannot be decrypted") {
+	if c := Comprobar(ctx, g, "x", "", nil, "", "testdata/clave-prueba.age", age); c.Resultado != PruebaFallo || !strings.Contains(c.Detalle, "cannot be decrypted") {
 		t.Fatalf("%+v", c)
 	}
 }

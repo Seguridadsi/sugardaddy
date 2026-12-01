@@ -80,6 +80,18 @@ async function echarDe(tx, id, motivo) {
 		await tx`insert into auditoria (quien, accion, detalle)
 			values ('node machine', ${t.tipo === 'servicio' ? 'API service account revoked' : 'API token revoked'},
 				${JSON.stringify({ id: t.id, nombre: t.nombre, motivo })}::text::jsonb)`;
+	/* Sus fuentes de IOC (0088), como en auth/revocar-tokens.ts. Una base anterior no tiene la tabla. */
+	const [{ hay }] = await tx`select to_regclass('fuentes_ioc') is not null as hay`;
+	if (hay) {
+		const fuentes = await tx`update fuentes_ioc
+			set estado = 'revocada', revocado = now(), revocado_por = 'node machine'
+			where revocado is null and creador_oid = ${oid}
+			returning id, nombre`;
+		for (const f of fuentes)
+			await tx`insert into auditoria (quien, accion, detalle)
+				values ('node machine', 'API service account for IOC source revoked',
+					${JSON.stringify({ id: f.id, nombre: f.nombre, motivo })}::text::jsonb)`;
+	}
 	if (revocados.length) {
 		const rechazadas = await tx`update peticiones_api
 			set estado = 'rechazada', decidida = now(), decidida_por = 'node machine'

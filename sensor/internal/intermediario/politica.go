@@ -19,9 +19,7 @@ package intermediario
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -101,6 +99,9 @@ type Reglas struct {
 	// (-enlace y -rango de sd-motor), no el sensor. nil: sin IP propia, no se crea la
 	// macvlan ni se fija la IP de una trampa (C16, ZS-5).
 	RedPropia *RedPropiaMotor
+	// Propietario: el usuario del sensor (-propietario). Lo que crea el sensor para
+	// montarse en una trampa pasa de él a root, con su grupo (camino.go). 0: no se cambia.
+	Propietario int
 }
 
 // RedPropiaMotor: la interfaz física del segmento y el rango reservado de IP propias.
@@ -587,7 +588,8 @@ func (r Reglas) bind(id, origen, destino string, ro bool) error {
 	switch {
 	case origen == filepath.Join(datos, "registros", id), origen == discos.Registros(datos, id):
 		// Sus registros: los escribe ella.
-	case dentro(origen, filepath.Join(datos, "config", id)):
+	case filepath.Dir(origen) == filepath.Join(datos, "config", id):
+		// Sus ficheros de configuración, config/<id>/<n>, de solo lectura.
 		if !ro {
 			return rechazar("decoy configuration files are mounted read-only")
 		}
@@ -598,7 +600,7 @@ func (r Reglas) bind(id, origen, destino string, ro bool) error {
 	default:
 		return rechazar("bind source %q is outside the decoy folder", recortar(origen, 80))
 	}
-	return sinEnlaceFuera(origen, datos)
+	return r.montable(origen)
 }
 
 func (r Reglas) volumen(id, sensor, nombre string, opciones any) error {
@@ -637,63 +639,12 @@ func (r Reglas) volumen(id, sensor, nombre string, opciones any) error {
 	if filepath.Clean(dev) != dev || !dentro(dev, dir) {
 		return rechazar("the volume folder is outside the decoy disk")
 	}
-	return sinEnlaceFuera(dev, filepath.Clean(r.Datos))
+	return r.montable(dev)
 }
 
 // dentro: ruta es dir o algo debajo de él (ya limpias).
 func dentro(ruta, dir string) bool {
 	return ruta == dir || strings.HasPrefix(ruta, dir+string(filepath.Separator))
-}
-
-// sinEnlaceFuera: si la ruta existe donde sd-motor la ve, ninguna de sus partes
-// desde la carpeta del sensor es un enlace simbólico (lo que escribe una trampa o
-// el sensor en sus carpetas no puede llevar un bind a otra parte). Se mira parte a
-// parte con os.Root y Lstat, sin seguir nada: antes se resolvía la ruta entera
-// (EvalSymlinks) y se dejaban pasar enlaces que acababan dentro. Si no la ve, no
-// decide: los destinos ya están acotados por nombre.
-//
-// Docker vuelve a resolver la ruta al arrancar el contenedor, no al crearlo, así
-// que esto se repite al arrancarlo (revalidarMontajes). Entre esa comprobación y el
-// mount(2) del motor sigue habiendo una ventana: las carpetas del camino son del
-// sensor y él puede cambiarlas. Cerrarla del todo pide que no sean suyas
-// (pendiente de decidir el reparto de dueños de la carpeta del sensor).
-//
-// Por qué no se cierra desde aquí (revisado el 2026-11-25): la API de Docker solo
-// acepta rutas, y es dockerd (runc) quien las resuelve en el anfitrión, sin
-// RESOLVE_NO_SYMLINKS para el origen de un bind. Abrir la carpeta con openat2 u
-// os.Root solo protege lo que lee sd-motor. Pasar un descriptor
-// (/proc/<pid>/fd/N) tampoco vale: las trampas van con unless-stopped y dockerd
-// las vuelve a arrancar solo (tras un fallo, un reinicio de Docker o de la
-// máquina), resolviendo otra vez la ruta, sin pasar por sd-motor y con el
-// descriptor ya cerrado. Lo único que la cierra es que el sensor no pueda cambiar
-// ninguna parte del camino: `datos` y `datos/registros` de root (con bit pegajoso
-// si el sensor tiene que crear dentro), `registros/<id>` creado por root para la
-// trampa, `licencia.json` escrito por sd-motor y el borrado de lo rotado también
-// por sd-motor; y en los nodos que ya están, el cambio de dueños al actualizar.
-var sinEnlaceFuera = func(ruta, datos string) error {
-	rel, err := filepath.Rel(datos, ruta)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return rechazar("%q is outside the sensor folder", recortar(ruta, 80))
-	}
-	if rel == "." {
-		return nil
-	}
-	raiz, err := os.OpenRoot(datos)
-	if err != nil {
-		return nil
-	}
-	defer raiz.Close()
-	partes := strings.Split(rel, string(filepath.Separator))
-	for i := range partes {
-		fi, err := raiz.Lstat(filepath.Join(partes[:i+1]...))
-		if err != nil {
-			return nil
-		}
-		if fi.Mode()&fs.ModeSymlink != 0 {
-			return rechazar("%q leads outside the sensor folder (it goes through a symbolic link)", recortar(ruta, 80))
-		}
-	}
-	return nil
 }
 
 // Órdenes de la imagen del sensor que pueden correr como sonda, y en qué red.

@@ -71,3 +71,37 @@ func TestPlanConSensorInvalidoNoTocaNada(t *testing.T) {
 		}
 	}
 }
+
+// Con sd-motor, «registros» es de root y la carpeta de una trampa nueva la crea él al
+// crear su contenedor (V31): que el sensor no pueda crearla no es un error. Si ya existe
+// (de sd-motor), el sensor no la toca.
+func TestPrepararRegistrosLaCreaSdMotor(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("como root se puede escribir en cualquier carpeta")
+	}
+	datos := t.TempDir()
+	reg := filepath.Join(datos, "registros")
+	if err := os.Mkdir(reg, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(reg, 0o755) })
+	o := Opciones{Datos: datos}
+	if err := prepararRegistros(o, "t1"); err != nil {
+		t.Fatalf("sin permiso en registros no es un error: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(reg, "t1")); err == nil {
+		t.Fatal("no podía crearla")
+	}
+	if err := os.Chmod(reg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(reg, "t2"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepararRegistros(o, "t2"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(filepath.Join(reg, "t2")); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("la que ya existe no se toca: %v", fi.Mode())
+	}
+}

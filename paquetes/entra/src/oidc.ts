@@ -32,7 +32,11 @@ export type Descubrimiento = {
 	id_token_signing_alg_values_supported?: string[];
 };
 
-const sinBarra = (u: string) => u.replace(/\/+$/, '');
+const sinBarra = (u: string) => {
+	let n = u.length;
+	while (n > 0 && u[n - 1] === '/') n--;
+	return u.slice(0, n);
+};
 
 /* Solo https (o http a localhost, para probar): el secreto y el código viajan por ahí. */
 export function urlSegura(u: string): boolean {

@@ -5,6 +5,21 @@
 #   ./restaurar.sh copias/sugardaddy-20261115-031500.tar.age
 #   ./restaurar.sh -i /media/usb/clave-copias.age copias/sugardaddy-….tar.age
 #   ./restaurar.sh --comprobar copias/sugardaddy-….tar.age    solo comprueba; no toca nada
+#   ./restaurar.sh -k /media/usb/kit-recuperacion.txt -i … copias/…   con el kit de recuperación
+#   ./restaurar.sh --unsigned copias/…   una copia sin firma buena (pide confirmarlo por escrito)
+#
+# Firma (auditoría 2026-11-27, V32). Lo primero, antes de descifrar o usar nada, se
+# comprueba la firma del nodo (copia.sh la deja al lado: <copia>.firma) con la pública
+# de firma del cliente: la línea «# sugardaddy-signing-key: ssh-ed25519 …» del kit de
+# recuperación que se da con -k o, si no, de la clave privada de -i (copia.sh la añade
+# a clave-copias.age) o, si no, clave-firma-copias.pub de esta carpeta (restaurar en el
+# mismo nodo). age no prueba quién cifró: sin la firma, quien conozca la pública de las
+# copias y pueda escribir en el almacén fabrica una copia con su .env y su base, y
+# restaurarla le da el nodo. Sin firma, con una firma mala o sin la pública, no se
+# restaura; --unsigned (copias de antes de firmar, o se perdió el kit) lo hace igualmente
+# tras avisar y pedir que se escriba RESTORE UNSIGNED. La firma se comprueba con la
+# imagen del actualizador (versiones.env) o, en una máquina nueva sin ella, con
+# ssh-keygen -Y verify de la máquina (OpenSSH 8.1 o posterior).
 #
 # --comprobar sin la clave privada (lo normal en el nodo: la guarda el cliente
 # fuera) solo puede mirar la forma de la cabecera de age: el MAC de la cabecera
@@ -24,12 +39,14 @@
 # siguen leyendo, avisando de que su integridad no se puede comprobar.
 set -euo pipefail
 cd "$(dirname "$0")"
-USO="Usage: restaurar.sh [--comprobar] [-i private-key] <backup>"
-COMPROBAR="" IDENTIDAD=""
+USO="Usage: restaurar.sh [--comprobar] [-i private-key] [-k recovery-kit] [--unsigned] <backup>"
+COMPROBAR="" IDENTIDAD="" KIT="" SIN_FIRMA=""
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--comprobar) COMPROBAR=1 ;;
 	-i) IDENTIDAD="${2:?$USO}" && shift ;;
+	-k | --signing-key) KIT="${2:?$USO}" && shift ;;
+	--unsigned | --sin-firma) SIN_FIRMA=1 ;;
 	-*) echo "$USO"; exit 1 ;;
 	*) break ;;
 	esac
@@ -44,6 +61,97 @@ COPIA="${1:?$USO}"
 TMP="$(mktemp -d "$PWD/.restaurar.XXXXXX")"
 chmod 700 "$TMP"
 trap 'rm -rf "$TMP"' EXIT
+IMAGEN="$(grep '^ACTUALIZADOR_IMAGEN=' versiones.env 2>/dev/null | cut -d= -f2- || true)"
+
+# ---------- La firma, antes que nada ----------
+MARCA_KIT='# sugardaddy-signing-key: '
+# La pública de firma de un fichero: la línea del kit (o de clave-copias.age) o un .pub.
+publica_de() {
+	{ sed -n -e "s/^$MARCA_KIT//p" -e '/^ssh-ed25519 /p' "$1" 2>/dev/null || true; } |
+		grep -E '^ssh-ed25519 [A-Za-z0-9+/]{68}( |$)' | head -1 | cut -d' ' -f1-2 || true
+}
+suma_sha256() {
+	if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1
+	elif command -v shasum >/dev/null; then shasum -a 256 "$1" | cut -d' ' -f1
+	else openssl dgst -sha256 -r "$1" | cut -d' ' -f1
+	fi
+}
+# comprobar_firma <pública> <firma>: dice por qué no vale, si no vale.
+comprobar_firma() {
+	local pub="$1" firma="$2" manifiesto="$TMP/firmado" sig="$TMP/firma.sig"
+	sed -n '/^-----BEGIN SSH SIGNATURE-----$/q;p' "$firma" > "$manifiesto"
+	sed -n '/^-----BEGIN SSH SIGNATURE-----$/,$p' "$firma" > "$sig"
+	if [[ "$(head -1 "$manifiesto")" != "sugardaddy-backup-signature v1" || ! -s "$sig" ]]; then
+		echo "$(basename "$FIRMA") is not a Sugardaddy backup signature"
+		return 1
+	fi
+	if [[ -n "$IMAGEN" ]]; then
+		local dice
+		dice="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+			--user "$(id -u):$(id -g)" -v "$firma:/firma:ro" --entrypoint /app "$IMAGEN" \
+			firma-copias comprobar "$pub" /firma 2> "$TMP/firma.log")" || true
+		[[ "$dice" == ok ]] || { echo "$(tail -1 "$TMP/firma.log")"; return 1; }
+	elif command -v ssh-keygen >/dev/null; then
+		printf 'sugardaddy %s\n' "$pub" > "$TMP/firmantes"
+		ssh-keygen -Y verify -f "$TMP/firmantes" -I sugardaddy -n sugardaddy-backup -s "$sig" < "$manifiesto" > "$TMP/ssh.log" 2>&1 ||
+			{ echo "the signature does not match the key you gave, or the backup or its signature was changed ($(tail -1 "$TMP/ssh.log"))"; return 1; }
+	else
+		echo "ssh-keygen (OpenSSH 8.1 or later) is needed to check the signature: install it (apt install openssh-client) or put the node's versiones.env in this folder"
+		return 1
+	fi
+	campo() { sed -n "s/^$1 //p" "$manifiesto" | head -1; }
+	if [[ "$(wc -c < "$COPIA" | tr -d ' ')" != "$(campo bytes)" || "$(suma_sha256 "$COPIA")" != "$(campo sha256)" ]]; then
+		echo "the backup is not the one that was signed (its size or SHA-256 differs): it was changed"
+		return 1
+	fi
+	FIRMADO_NODO="$(campo node)" FIRMADO_FECHA="$(campo date)" FIRMADO_VERSION="$(campo version)" FIRMADO_FICHERO="$(campo file)"
+}
+
+FIRMA="$COPIA.firma"
+PUB="" DE=""
+if [[ -n "$KIT" ]]; then
+	[[ -f "$KIT" ]] || { echo "$KIT does not exist"; exit 1; }
+	PUB="$(publica_de "$KIT")" DE="$KIT"
+	[[ -n "$PUB" ]] || { echo "$KIT has no signing key (a line \"${MARCA_KIT}ssh-ed25519 …\" or \"ssh-ed25519 …\"). Nothing was touched."; exit 1; }
+else
+	for f in "${IDENTIDAD:-clave-copias.age}" clave-firma-copias.pub; do
+		[[ -f "$f" ]] || continue
+		PUB="$(publica_de "$f")" DE="$f"
+		[[ -n "$PUB" ]] && break
+	done
+fi
+FIRMADA="" MOTIVO=""
+if [[ ! -f "$FIRMA" ]]; then
+	MOTIVO="it has no signature ($(basename "$FIRMA") is not next to it): it was made before backups were signed, or not by your node"
+elif [[ -z "$PUB" ]]; then
+	MOTIVO="there is no public signing key to check it with: give your recovery kit with -k (or, with -i, a private key file that has the line \"${MARCA_KIT}…\")"
+else
+	cp "$FIRMA" "$TMP/firma"
+	if comprobar_firma "$PUB" "$TMP/firma" > "$TMP/motivo"; then
+		FIRMADA=1
+	else
+		MOTIVO="$(cat "$TMP/motivo")"
+	fi
+fi
+if [[ -n "$FIRMADA" ]]; then
+	echo "Signature verified with the key from $DE: backup of node ${FIRMADO_NODO:-?}, made $FIRMADO_FECHA (version ${FIRMADO_VERSION:-?})."
+	if [[ "$FIRMADO_FICHERO" != "$(basename "$COPIA")" ]]; then
+		echo "WARNING: it was signed as $FIRMADO_FICHERO, not $(basename "$COPIA"): check that the date above is the backup you mean to restore."
+	fi
+elif [[ -z "$SIN_FIRMA" ]]; then
+	echo "REJECTED: the backup signature cannot be verified: $MOTIVO."
+	echo "Nothing was opened or touched. Anyone who can write to your backup storage and knows the public backup key can make a backup that decrypts; only a valid signature proves your node made it."
+	echo "If you are sure where this backup comes from (a backup from before signatures, or you lost the recovery kit), run this again with --unsigned."
+	exit 1
+else
+	echo "WARNING: this backup is NOT authenticated: $MOTIVO."
+	echo "Anyone who can write to your backup storage and knows the public backup key can make a backup like this one, with their own secrets and users; restoring it gives them control of this node."
+	if [[ -z "$COMPROBAR" ]]; then
+		read -r -p "Type RESTORE UNSIGNED to restore it anyway: " ok || ok=""
+		[[ "$ok" == "RESTORE UNSIGNED" ]] || { echo "Cancelled. Nothing was touched."; exit 1; }
+	fi
+fi
+
 CABECERA="$(head -c 21 "$COPIA" | tr -d '\0')"
 if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 	[[ -n "$IDENTIDAD" ]] || IDENTIDAD=clave-copias.age
@@ -60,11 +168,10 @@ if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 	fi
 	[[ -f "$IDENTIDAD" ]] || { echo "$IDENTIDAD is missing: give the private backup key (AGE-SECRET-KEY-…) with -i"; exit 1; }
 	IDENTIDAD="$(cd "$(dirname "$IDENTIDAD")" && pwd)/$(basename "$IDENTIDAD")"
-	IMAGEN_AGE="$(grep '^ACTUALIZADOR_IMAGEN=' versiones.env 2>/dev/null | cut -d= -f2- || true)"
 	# Entera a un fichero antes de abrirla: age solo da por buena la copia al final.
-	if [[ -n "$IMAGEN_AGE" ]]; then
+	if [[ -n "$IMAGEN" ]]; then
 		docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-			--user "$(id -u):$(id -g)" -v "$IDENTIDAD:/clave:ro" --entrypoint age "$IMAGEN_AGE" \
+			--user "$(id -u):$(id -g)" -v "$IDENTIDAD:/clave:ro" --entrypoint age "$IMAGEN" \
 			-d -i /clave < "$COPIA" > "$TMP/copia.tar" \
 			|| { echo "The backup cannot be opened: wrong key, or the backup was changed or is incomplete. Nothing was touched."; exit 1; }
 	elif command -v age >/dev/null; then
@@ -74,8 +181,11 @@ if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 		echo "age is needed to open the backup: install it (apt install age, dnf install age) or put the node's versiones.env in this folder."
 		exit 1
 	fi
-	echo "Backup decrypted: it is complete and was not changed after it was encrypted."
-	echo "age does not prove who encrypted it (anyone with the public key can make one): restore only a backup taken from storage you control."
+	if [[ -n "$FIRMADA" ]]; then
+		echo "Backup authenticated: signed by your node, complete, and nobody changed it."
+	else
+		echo "Backup decrypted and complete, but NOT authenticated (no valid signature): restore it only if you are sure where it comes from."
+	fi
 elif [[ "$CABECERA" == Salted__* ]]; then
 	[[ -f clave-copias ]] || { echo "clave-copias is missing: without it this backup (old format) cannot be decrypted"; exit 1; }
 	echo "WARNING: backup in the old format (AES-CBC without authentication): its integrity cannot be checked. New backups use age."
@@ -102,8 +212,16 @@ if [[ ! -f .env ]]; then
 	[[ -f "$TMP/c/ca-raiz.crt" ]] && cp "$TMP/c/ca-raiz.crt" .
 	[[ -d "$TMP/c/ca-nodo" && ! -e ca-nodo ]] && cp -a "$TMP/c/ca-nodo" .
 fi
-# Sigue cifrando para la misma clave pública.
+# Sigue cifrando para la misma clave pública y firmando con la misma clave (el kit
+# de recuperación del cliente sigue valiendo).
 [[ -f "$TMP/c/clave-copias.pub" && ! -e clave-copias.pub ]] && cp "$TMP/c/clave-copias.pub" .
+if [[ -s "$TMP/c/clave-firma-copias" && ! -e clave-firma-copias ]]; then
+	(umask 077 && cp "$TMP/c/clave-firma-copias" clave-firma-copias)
+	[[ -f "$TMP/c/clave-firma-copias.pub" ]] && cp "$TMP/c/clave-firma-copias.pub" . && chmod 644 clave-firma-copias.pub
+fi
+if [[ -z "$FIRMADA" && -f "$TMP/c/clave-firma-copias.pub" ]]; then
+	echo "The backup carries the node signing key $(cut -d' ' -f1-2 "$TMP/c/clave-firma-copias.pub"). Once restored, download the recovery kit again (console: Settings → Backups)."
+fi
 # Un nodo que ya pasó a su CA propia no vuelve a recibir la de Caddy, que se
 # destruyó al cambiar (docs/diseno/ca-nodo.md): una copia anterior, sacada de
 # la máquina antes del cambio, aún la llevaría.

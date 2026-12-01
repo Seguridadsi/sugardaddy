@@ -1,0 +1,1 @@
+ALTER TABLE "fuentes_ioc" ADD COLUMN "tipo" text DEFAULT 'api' NOT NULL;

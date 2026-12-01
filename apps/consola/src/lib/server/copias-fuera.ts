@@ -10,6 +10,11 @@
  * (ajuste «copias-estado»), la auditoría de cada cosa y los avisos de salud
  * (salud.copias-*), que salen al SIEM como los demás. La consola nunca habla con
  * el destino: solo se lo da, descifrado, al actualizador por su puerta local.
+ *
+ * Y el kit de recuperación (V32): el nodo firma cada copia y restaurar.sh comprueba
+ * la firma con la pública del cliente antes de abrir nada. El actualizador cuenta
+ * esa pública; aquí se descarga en un kit y, hasta que alguien dice que lo ha
+ * guardado (o cuando la clave cambia), se avisa (salud.copias-kit).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -66,6 +71,8 @@ export type Comprobacion = {
 	bytes?: number;
 	huella?: 'coincide' | 'distinta' | 'sin-apuntar';
 	descifrada?: boolean;
+	/* La firma de la copia probada: buena, falta (de antes de firmar), mala o sin-publica. */
+	firma?: 'buena' | 'falta' | 'mala' | 'sin-publica';
 	cuando: string;
 	pedida: boolean;
 };
@@ -84,7 +91,13 @@ export type EstadoCopias = {
 	avisos: string[];
 	prueba: Comprobacion | null;
 	conexion: { ok: boolean; detalle: string; cuando: string } | null;
+	/* La pública con la que el nodo firma sus copias, como la cuenta el actualizador. */
+	firma: FirmaCopias | null;
+	/* El kit de recuperación que alguien dijo haber guardado (su huella). */
+	kitGuardado: { huella: string; cuando: string; quien: string } | null;
 };
+
+export type FirmaCopias = { pub: string; huella: string; desde: string };
 
 const ESTADO_INICIAL: EstadoCopias = {
 	informe: null,
@@ -97,7 +110,9 @@ const ESTADO_INICIAL: EstadoCopias = {
 	bloqueadas: 0,
 	avisos: [],
 	prueba: null,
-	conexion: null
+	conexion: null,
+	firma: null,
+	kitGuardado: null
 };
 
 /* La prueba de restauración: cada 30 días; tras un fallo, al día siguiente. */
@@ -449,6 +464,69 @@ const texto = (v: unknown, n = 500) => (typeof v === 'string' ? v.slice(0, n) : 
 const numero = (v: unknown) =>
 	typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
 const NOMBRE = /^sugardaddy-\d{8}-\d{6}\.tar\.age$/;
+
+/* ---------- La firma de las copias y el kit de recuperación ---------- */
+
+/* Una pública de OpenSSH Ed25519 sin comentario: «ssh-ed25519 <51 bytes en base64>». */
+const PUB_FIRMA = /^ssh-ed25519 ([A-Za-z0-9+/]{68})$/;
+
+/* La huella como la enseña ssh-keygen -l («SHA256:…»); null si no es una pública Ed25519. */
+export function huellaFirma(pub: string): string | null {
+	const m = PUB_FIRMA.exec(pub);
+	if (!m) return null;
+	const b = Buffer.from(m[1], 'base64');
+	if (
+		b.length !== 51 ||
+		b.readUInt32BE(0) !== 11 ||
+		b.subarray(4, 15).toString() !== 'ssh-ed25519' ||
+		b.readUInt32BE(15) !== 32
+	)
+		return null;
+	return 'SHA256:' + createHash('sha256').update(b).digest('base64').replace(/=+$/, '');
+}
+
+/* El fichero del kit: la línea que lee restaurar.sh (-k, o añadida a clave-copias.age). */
+export function textoKit(f: FirmaCopias, nodo: string, ahora = new Date()): string {
+	return [
+		'# Sugardaddy recovery kit: the key that proves your backups were made by your node.',
+		`# Node: ${nodo || 'this node'}. Downloaded ${ahora.toISOString()}.`,
+		`# Signing key fingerprint: ${f.huella}`,
+		'#',
+		'# restaurar.sh checks the signature of every backup with this key before it opens it,',
+		'# and rejects a backup that someone else made with your public backup key.',
+		'# Keep this file with your private backup key (clave-copias.age), OUTSIDE the node.',
+		'# Either append it to clave-copias.age (age ignores lines that start with #):',
+		'#   cat sugardaddy-recovery-kit.txt >> clave-copias.age',
+		'# or give it to restaurar.sh:',
+		'#   ./restaurar.sh -k sugardaddy-recovery-kit.txt -i clave-copias.age copias/<backup>',
+		`# sugardaddy-signing-key: ${f.pub}`,
+		''
+	].join('\n');
+}
+
+/* El kit para descargarlo, apuntado en la auditoría; null si el nodo aún no firma. */
+export async function kitParaDescargar(quien: string, nodo: string): Promise<string | null> {
+	const e = await leerEstado();
+	if (!e.firma) return null;
+	await auditar(quien, 'backup recovery kit downloaded', { huella: e.firma.huella });
+	return textoKit(e.firma, nodo);
+}
+
+/* Alguien dice que ha guardado el kit de la clave de ahora. */
+export async function kitGuardado(quien: string, huella: string): Promise<boolean> {
+	const e = await leerEstado();
+	if (!e.firma || e.firma.huella !== huella) return false;
+	await escribir(AJUSTE_ESTADO, {
+		...e,
+		kitGuardado: { huella, cuando: new Date().toISOString(), quien }
+	});
+	await auditar(quien, 'backup recovery kit saved', { huella });
+	return true;
+}
+
+/* Si hay que (volver a) descargar el kit: hay clave de firma y el kit guardado no es de ella. */
+export const kitPendiente = (e: EstadoCopias) =>
+	!!e.firma && e.kitGuardado?.huella !== e.firma.huella;
 const SHA = /^[0-9a-f]{64}$/;
 
 /* Lo que manda el actualizador (POST): se guarda, se audita y se limpian los pedidos hechos. */
@@ -470,6 +548,16 @@ export async function guardarInforme(
 		local && NOMBRE.test(texto(local.nombre))
 			? { nombre: texto(local.nombre), bytes: numero(local.bytes), cuando: texto(local.cuando, 40) }
 			: null;
+	/* La clave de firma es del nodo, no del destino. Un actualizador de antes no la cuenta. */
+	const pub = texto(b.firma, 200);
+	const huellaPub = huellaFirma(pub);
+	if (huellaPub && e.firma?.huella !== huellaPub) {
+		n.firma = { pub, huella: huellaPub, desde: cuando };
+		await auditar('updater', 'backup signing key reported', {
+			huella: huellaPub,
+			antes: e.firma?.huella ?? null
+		});
+	}
 	if (delDeAhora) {
 		if (n.huella !== huella) {
 			/* Destino nuevo: lo de antes era de otro sitio. */
@@ -536,6 +624,7 @@ export async function guardarInforme(
 				bytes: numero(p.bytes),
 				huella: (['coincide', 'distinta', 'sin-apuntar'] as const).find((h) => h === p.huella),
 				descifrada: p.descifrada === true,
+				firma: (['buena', 'falta', 'mala', 'sin-publica'] as const).find((f) => f === p.firma),
 				cuando,
 				pedida: !!hechos.prueba
 			};
@@ -544,6 +633,7 @@ export async function guardarInforme(
 				copia: n.prueba.nombre,
 				huella: n.prueba.huella ?? null,
 				descifrada: n.prueba.descifrada,
+				firma: n.prueba.firma ?? null,
 				detalle: n.prueba.detalle
 			});
 		}
@@ -573,7 +663,11 @@ function secretosDe(d: Destino): string[] {
 
 export type ProblemaCopias = {
 	clave: string;
-	codigo: 'salud.copias-sin-subir' | 'salud.copias-sin-hacer' | 'salud.copias-prueba';
+	codigo:
+		| 'salud.copias-sin-subir'
+		| 'salud.copias-sin-hacer'
+		| 'salud.copias-prueba'
+		| 'salud.copias-kit';
 	severidad: Severidad;
 	titulo: string;
 	texto: string;
@@ -594,6 +688,15 @@ export function problemasCopias(
 ): ProblemaCopias[] {
 	const out: ProblemaCopias[] = [];
 	const limite = HORAS_SIN_COPIA * 3600_000;
+	/* Con o sin destino: sin el kit, una copia buena no se puede restaurar sin --unsigned. */
+	if (kitPendiente(e))
+		out.push({
+			clave: 'copias:kit',
+			codigo: 'salud.copias-kit',
+			severidad: 'media',
+			titulo: 'Download the backup recovery kit again',
+			texto: `The node now signs its backups (key ${e.firma!.huella}) and restaurar.sh checks that signature before it opens a backup. A recovery kit downloaded before does not have this key: download it again in Settings → Backups and keep it with your private backup key.`
+		});
 	/* El actualizador lleva un rato sin contar nada (uno de antes, o parado): no se sabe. */
 	const reciente = !!e.informe && ahora - Date.parse(e.informe) < limite;
 	if (reciente) {
@@ -655,6 +758,11 @@ export function resueltoCopias(codigo: string): { titulo: string; texto: string 
 		return {
 			titulo: 'The node is making its backups again',
 			texto: 'A new backup was made on this machine.'
+		};
+	if (codigo === 'salud.copias-kit')
+		return {
+			titulo: 'The backup recovery kit is up to date',
+			texto: 'Someone confirmed they saved the recovery kit with the current signing key.'
 		};
 	if (codigo === 'salud.copias-prueba')
 		return {

@@ -22,6 +22,12 @@ import {
 import { direccionReleValida } from './index.ts';
 import { motivoClavesPanel, type ClavesPanel } from './panel.ts';
 
+/* Quita las repeticiones de un carácter al final, sin expresión regular (lineal siempre). */
+function sinFinal(t: string, c: string): string {
+	let n = t.length;
+	while (n > 0 && t[n - 1] === c) n--;
+	return t.slice(0, n);
+}
 export type OrdenFirmada = { orden: string; firma: string; firmas?: Firma[] };
 
 /* La dirección del relé para toda la flota. null: no hay relé, los nodos olvidan el que tengan. */
@@ -112,7 +118,7 @@ export function motivoOrdenPanelAqui(
 	const actual = nombrePanel(panelActual);
 	if (!actual || !o.antes.includes(actual))
 		return 'the Central address order is not for the Central this node uses';
-	if (panelActual.replace(/\/+$/, '') === o.direccion) return 'the node already uses that address';
+	if (sinFinal(panelActual, '/') === o.direccion) return 'the node already uses that address';
 	return null;
 }
 

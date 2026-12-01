@@ -48,7 +48,7 @@ function errores(validador: (typeof comprobar)[keyof typeof comprobar]): string[
 
 /* ${nombre} dentro de un texto: un hueco que se rellena con un parámetro del formulario. */
 function huecos(texto: string): string[] {
-	return [...texto.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]);
+	return [...texto.matchAll(/\$\{([^${}]*)\}/g)].map((m) => m[1]);
 }
 
 /*

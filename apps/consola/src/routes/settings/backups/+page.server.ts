@@ -14,6 +14,8 @@ import {
 	dondeVa,
 	guardarDestino,
 	huellaDestino,
+	kitGuardado,
+	kitPendiente,
 	leerDestino,
 	leerEstado,
 	pedir,
@@ -77,6 +79,10 @@ export const load = async ({ locals }) => {
 			conexion: deAhora ? e.conexion : null
 		},
 		proximaPrueba: proxima,
+		/* La clave con que el nodo firma las copias y si el kit guardado ya la lleva. */
+		firma: e.firma ? { pub: e.firma.pub, huella: e.firma.huella, desde: e.firma.desde } : null,
+		kitGuardado: e.kitGuardado,
+		kitPendiente: kitPendiente(e),
 		problemas: problemasCopias(d, e).map((p) => ({ titulo: p.titulo, texto: p.texto }))
 	};
 };
@@ -137,6 +143,16 @@ export const actions = {
 			mensaje:
 				'Asked the node updater to check the destination: the result appears here within a minute.'
 		};
+	},
+	kit: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const huella = String((await request.formData()).get('huella') ?? '');
+		if (!(await kitGuardado(u.correo, huella)))
+			return fail(409, {
+				error:
+					'The signing key changed since you loaded this page. Download the recovery kit again.'
+			});
+		return { mensaje: 'Noted: the recovery kit with the current signing key is saved.' };
 	},
 	probar: async ({ locals }) => {
 		const u = exigir(locals, 'ajustes');

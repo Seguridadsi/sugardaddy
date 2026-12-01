@@ -7,7 +7,10 @@ package copias
 // Lo que se puede comprobar depende de si la clave privada está en la máquina:
 //
 //   - Siempre: que lo bajado es byte a byte lo que se subió (su SHA-256 contra el
-//     apuntado al subirla) y que tiene la forma de un fichero de age: la cabecera
+//     apuntado al subirla), que su firma (<copia>.firma, del destino) es del nodo y es
+//     de esa copia, como lo exige restaurar.sh (V32: una firma mala hace fallar la
+//     prueba; sin firma, una copia de antes de firmar, se dice), y que tiene la forma de
+//     un fichero de age: la cabecera
 //     («age-encryption.org/v1», al menos un destinatario X25519, la línea «---»
 //     con el MAC) y un cuerpo de trozos STREAM de tamaños posibles.
 //   - Solo con la clave privada (clave-copias.age en la carpeta del nodo): que se
@@ -58,8 +61,12 @@ type Comprobacion struct {
 	// Huella: «coincide», «distinta» o «sin-apuntar» (subida antes de llevar la cuenta).
 	Huella        string `json:"huella"`
 	Destinatarios int    `json:"destinatarios"`
-	Descifrada    bool   `json:"descifrada"`
-	CA            bool   `json:"ca,omitempty"` // lleva la CA del nodo
+	// Firma: «buena», «falta» (sin .firma: una copia de antes de firmar), «mala» o
+	// «sin-publica» (el nodo no tiene clave-firma-copias.pub).
+	Firma        string `json:"firma,omitempty"`
+	FirmadaElDia string `json:"firmadaElDia,omitempty"`
+	Descifrada   bool   `json:"descifrada"`
+	CA           bool   `json:"ca,omitempty"` // lleva la CA del nodo
 }
 
 const (
@@ -177,9 +184,11 @@ func HuellaFichero(ruta string) (string, int64, error) {
 }
 
 // Comprobar hace la prueba de un fichero ya bajado. esperada: la huella apuntada
-// al subirla ("" si no hay). identidad: la clave privada de age, si está en la
-// máquina ("" si no). age: el programa (en la imagen del actualizador, «age»).
-func Comprobar(ctx context.Context, ruta, nombre, esperada, identidad, age string) Comprobacion {
+// al subirla ("" si no hay). firma: su .firma, bajada del destino (nil si no hay).
+// publica: la pública de firma del nodo ("" si no hay). identidad: la clave privada
+// de age, si está en la máquina ("" si no). age: el programa (en la imagen del
+// actualizador, «age»).
+func Comprobar(ctx context.Context, ruta, nombre, esperada string, firma []byte, publica, identidad, age string) Comprobacion {
 	c := Comprobacion{Nombre: nombre, Huella: "sin-apuntar"}
 	fallo := func(m string) Comprobacion {
 		c.Resultado, c.Detalle = PruebaFallo, m
@@ -197,6 +206,24 @@ func Comprobar(ctx context.Context, ruta, nombre, esperada, identidad, age strin
 		}
 		c.Huella = "coincide"
 	}
+	// La firma, como la mira restaurar.sh: sin una buena, no se restaura sin --unsigned.
+	notaFirma := ""
+	switch {
+	case firma == nil:
+		c.Firma = "falta"
+		notaFirma = " It has no signature (it was made before backups were signed): restoring it needs restaurar.sh --unsigned."
+	case publica == "":
+		c.Firma = "sin-publica"
+		notaFirma = " Its signature cannot be checked here: this node has no clave-firma-copias.pub."
+	default:
+		df, err := ComprobarFirma(firma, ruta, []string{publica})
+		if err != nil {
+			c.Firma = "mala"
+			return fallo("the backup signature is not valid (" + err.Error() + "): restaurar.sh will reject this backup")
+		}
+		c.Firma, c.FirmadaElDia = "buena", df.Fecha
+		notaFirma = " Signed by this node on " + df.Fecha + "."
+	}
 	d, err := Estructura(ruta)
 	if err != nil {
 		return fallo(err.Error())
@@ -205,7 +232,7 @@ func Comprobar(ctx context.Context, ruta, nombre, esperada, identidad, age strin
 	if identidad == "" {
 		c.Resultado = PruebaSinClave
 		c.Detalle = "Complete and well formed" + map[bool]string{true: ", identical to what this node uploaded", false: ""}[c.Huella == "coincide"] +
-			". The private backup key is not on this machine (as recommended), so decryption cannot be verified here: run restaurar.sh --comprobar -i <private key> where you keep it."
+			". The private backup key is not on this machine (as recommended), so decryption cannot be verified here: run restaurar.sh --comprobar -i <private key> where you keep it." + notaFirma
 		return c
 	}
 	contenido, ca, err := descifrar(ctx, ruta, identidad, age)
@@ -219,7 +246,7 @@ func Comprobar(ctx context.Context, ruta, nombre, esperada, identidad, age strin
 		}
 	}
 	c.Resultado = PruebaOK
-	c.Detalle = "Downloaded, decrypted and complete: database, .env and versiones.env are there" + map[bool]string{true: ", and the node CA", false: ""}[ca] + "."
+	c.Detalle = "Downloaded, decrypted and complete: database, .env and versiones.env are there" + map[bool]string{true: ", and the node CA", false: ""}[ca] + "." + notaFirma
 	return c
 }
 

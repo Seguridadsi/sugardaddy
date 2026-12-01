@@ -10,14 +10,14 @@ import (
 func TestCarpetaDeRegistros(t *testing.T) {
 	r := reglasPrueba()
 	for _, bien := range []string{datosPrueba + "/registros/cache-1", datosPrueba + "/registros/cache-1/sub",
-		datosPrueba + "/discos/cache-1/registros/sub"} {
+		datosPrueba + "/discos/cache-1/registros/sub", datosPrueba + "/config/cache-1"} {
 		if _, err := r.CarpetaDeRegistros(bien); err != nil {
 			t.Errorf("%s: %v", bien, err)
 		}
 	}
 	for _, mal := range []string{"/etc", datosPrueba, datosPrueba + "/registros", datosPrueba + "/estado.json",
 		datosPrueba + "/registros/cache-1/a/b", datosPrueba + "/registros/../config", datosPrueba + "/discos/cache-1",
-		datosPrueba + "/discos/cache-1/escribible-0/x", datosPrueba + "/discos/cache-1/registros", datosPrueba + "/config/cache-1",
+		datosPrueba + "/discos/cache-1/escribible-0/x", datosPrueba + "/discos/cache-1/registros", datosPrueba + "/config/cache-1/0", datosPrueba + "/config",
 		datosPrueba + "/registros/x y/a", "relativa/registros/a", datosPrueba + "/registros/../../etc"} {
 		if _, err := r.CarpetaDeRegistros(mal); err == nil {
 			t.Errorf("%s: tenía que rechazarse", mal)

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // restaurar.sh de verdad, con un docker falso que apunta lo que se le pide (auditoría
@@ -14,7 +15,7 @@ import (
 // tras volcar la base se cierran las sesiones y se revocan los tokens de la copia. Si
 // eso falla, la consola no se vuelve a arrancar.
 func TestRestaurarCierraSesionesYNoUsaTmp(t *testing.T) {
-	for _, h := range []string{"bash", "openssl", "tar"} {
+	for _, h := range []string{"bash", "openssl", "tar", "ssh-keygen"} {
 		if _, err := exec.LookPath(h); err != nil {
 			t.Skip(h + " no está en esta máquina")
 		}
@@ -45,11 +46,20 @@ func TestRestaurarCierraSesionesYNoUsaTmp(t *testing.T) {
 		if out, err := exec.Command("tar", "-C", contenido, "-cf", tarf, "consola.dump", ".env", "versiones.env").CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
-		copia := filepath.Join(nodo, "copia.tar.enc")
+		// Del formato de antes (se abre sin age), con el nombre y la firma de copia.sh, y
+		// la pública de firma en la carpeta del nodo: se restaura en el mismo nodo.
+		copia := filepath.Join(nodo, "sugardaddy-20261130-031500.tar.age")
 		if out, err := exec.Command("openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-salt",
 			"-pass", "file:"+filepath.Join(nodo, "clave-copias"), "-in", tarf, "-out", copia).CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
+		priv, pub, _ := GenerarClaveFirma("prueba")
+		firma, err := FirmarCopia(priv, copia, "nodo", "0.34.0", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(copia+SufijoFirma, firma, 0o644)
+		os.WriteFile(filepath.Join(nodo, ClaveFirmaPub), []byte(pub+"\n"), 0o644)
 		registro = filepath.Join(base, "docker.log")
 		falla := "0"
 		if psqlFalla {
@@ -67,7 +77,7 @@ exit 0
 		return nodo, tmp, registro
 	}
 	correr := func(nodo, tmp string) (string, error) {
-		cmd := exec.Command("bash", filepath.Join(nodo, "restaurar.sh"), "copia.tar.enc")
+		cmd := exec.Command("bash", filepath.Join(nodo, "restaurar.sh"), "sugardaddy-20261130-031500.tar.age")
 		cmd.Dir = nodo
 		cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "PATH="+filepath.Join(filepath.Dir(nodo), "bin")+":"+os.Getenv("PATH"))
 		cmd.Stdin = strings.NewReader("y\n")

@@ -338,7 +338,7 @@ func (s *Servidor) esNuestro(ctx context.Context, id string, w http.ResponseWrit
 // revalidarMontajes: Docker resuelve el origen de los binds (y la carpeta de los
 // volúmenes de disco) al arrancar el contenedor, no al crearlo, y entre una cosa y
 // otra el sensor puede cambiar una carpeta suya por un enlace. Al arrancar se miran
-// otra vez, con la misma regla que al crear (sinEnlaceFuera).
+// otra vez, con la misma regla que al crear (montable, camino.go).
 func (s *Servidor) revalidarMontajes(ctx context.Context, id string) error {
 	var c struct {
 		Config struct {
@@ -378,7 +378,7 @@ func (s *Servidor) revalidarMontajes(ctx context.Context, id string) error {
 		if ruta == "" {
 			continue
 		}
-		if err := sinEnlaceFuera(ruta, datos); err != nil {
+		if err := s.Reglas.montable(ruta); err != nil {
 			return err
 		}
 	}
@@ -421,7 +421,7 @@ func (s *Servidor) volumenGuardado(ctx context.Context, nombre, trampa string, d
 		trampa == "" || filepath.Clean(dev) != dev || !dentro(dev, discos.Dir(datos, trampa)) {
 		return rechazar("volume %q is not a folder of its decoy's disk", recortar(nombre, 80))
 	}
-	return sinEnlaceFuera(dev, datos)
+	return s.Reglas.montable(dev)
 }
 
 // errRespondido: ya se ha contestado; ServeHTTP no añade nada.

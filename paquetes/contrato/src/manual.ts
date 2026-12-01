@@ -97,7 +97,14 @@ export interface PasosGenerados {
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 const NONCE = /^[a-z0-9]{8}$/;
-const HUECO = /\$\{([^}]*)\}/g;
+/* Quita las repeticiones de un carácter al final, sin expresión regular (lineal siempre). */
+function sinFinal(t: string, c: string): string {
+	let n = t.length;
+	while (n > 0 && t[n - 1] === c) n--;
+	return t.slice(0, n);
+}
+/* Sin $ ni { en el nombre: así la búsqueda es lineal aunque el texto traiga muchos «${» sin cerrar. */
+const HUECO = /\$\{([^${}]*)\}/g;
 /* Una clave que el código puede nombrar: $sd.<clave>, SD_<CLAVE>. */
 const IDENTIFICADOR = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -979,7 +986,7 @@ function documentoMd(p: PasosGenerados, nonce: string | undefined): string {
 		if (d.prueba.marca) l.push(md(d.prueba.marca), '');
 	}
 	l.push(md(d.sinPrueba), '', '## How it is removed', '', ...lista(p.retirada));
-	return `${l.join('\n').replace(/\n+$/, '')}\n`;
+	return `${sinFinal(l.join('\n'), '\n')}\n`;
 }
 
 function documentoTxt(p: PasosGenerados, nonce: string | undefined): string {
@@ -1019,7 +1026,7 @@ function documentoTxt(p: PasosGenerados, nonce: string | undefined): string {
 		if (d.prueba.marca) l.push(plano(d.prueba.marca), '');
 	}
 	l.push(plano(d.sinPrueba), '', 'HOW IT IS REMOVED', '', ...lista(p.retirada));
-	return `${l.join('\n').replace(/\n+$/, '')}\n`;
+	return `${sinFinal(l.join('\n'), '\n')}\n`;
 }
 
 /* Cómo se llama lo que se descarga: la parte es un valor guardado; el fichero lo lee el cliente. */

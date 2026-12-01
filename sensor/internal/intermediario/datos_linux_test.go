@@ -3,8 +3,13 @@
 package intermediario
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -54,8 +59,16 @@ func TestPrepararDatosNoSigueEnlaces(t *testing.T) {
 			t.Errorf("%s pasó al sensor", p)
 		}
 	}
+	// La carpeta del sensor es de root desde V31 (con su grupo), y el enlace «registros»
+	// se quita: en su lugar, una carpeta de root.
+	if dueno(t, datos) != 0 {
+		t.Error("la carpeta del sensor no pasó a root")
+	}
+	if fi, err := os.Lstat(filepath.Join(datos, "registros")); err != nil || !fi.IsDir() || dueno(t, filepath.Join(datos, "registros")) != 0 {
+		t.Errorf("«registros» tenía que quedar como carpeta de root: %v", err)
+	}
 	// Lo que sí es suyo.
-	for _, p := range []string{datos, filepath.Join(datos, "estado"), filepath.Join(datos, "estado", "sub"),
+	for _, p := range []string{filepath.Join(datos, "estado"), filepath.Join(datos, "estado", "sub"),
 		filepath.Join(datos, "discos", "trampa1", "registros")} {
 		if dueno(t, p) != uid {
 			t.Errorf("%s no pasó al sensor", p)
@@ -69,5 +82,223 @@ func TestPrepararDatosNoSigueEnlaces(t *testing.T) {
 	}
 	if dueno(t, filepath.Join(datos, "registros", "t1")) != uid {
 		t.Error("registros/t1 no pasó al sensor")
+	}
+}
+
+// Un nodo instalado antes de V31: la carpeta del sensor y lo que monta en las trampas,
+// del sensor (65532), y registros/<id> con 1777.
+func nodoViejo(t *testing.T, uid int) (datos string, inodos map[string]uint64) {
+	t.Helper()
+	datos = filepath.Join(t.TempDir(), "sensor")
+	// Root sin CAP_FOWNER no borra en una carpeta pegajosa de otro: antes de que TempDir
+	// limpie, todo a root (como hace sd-motor en borrarDentro).
+	t.Cleanup(func() {
+		_ = filepath.WalkDir(datos, func(p string, _ fs.DirEntry, err error) error {
+			if err == nil {
+				_ = os.Lchown(p, 0, 0)
+			}
+			return nil
+		})
+	})
+	inodos = map[string]uint64{}
+	carpeta := func(p string, u int, modo os.FileMode) {
+		t.Helper()
+		if err := os.Mkdir(filepath.Join(datos, p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(datos, p), modo); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(filepath.Join(datos, p), u, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fichero := func(p string, u int, modo os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(datos, p), []byte("contenido de "+p), modo); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(filepath.Join(datos, p), u, u); err != nil {
+			t.Fatal(err)
+		}
+		fi, _ := os.Lstat(filepath.Join(datos, p))
+		inodos[p] = fi.Sys().(*syscall.Stat_t).Ino
+	}
+	carpeta("", uid, 0o700)
+	carpeta("registros", uid, 0o755)
+	carpeta("registros/t1", uid, modoRegistros)
+	fichero("registros/t1/trampa.log", 1000, 0o644)
+	carpeta("config", uid, 0o755)
+	carpeta("config/t1", uid, 0o755)
+	fichero("config/t1/0", uid, 0o644)
+	fichero("licencia.json", uid, 0o644)
+	fichero("estado.json", uid, 0o600)
+	return datos, inodos
+}
+
+type esperado struct {
+	uid, gid int
+	modo     os.FileMode
+}
+
+func comprobarReparto(t *testing.T, datos string, uid int, inodos map[string]uint64) {
+	t.Helper()
+	for p, e := range map[string]esperado{
+		"":                        {0, uid, modoCompartida | os.ModeDir},
+		"registros":               {0, 0, 0o755 | os.ModeDir},
+		"registros/t1":            {uid, uid, modoRegistros | os.ModeDir},
+		"registros/t1/trampa.log": {1000, 1000, 0o644},
+		"config":                  {0, uid, modoCompartida | os.ModeDir},
+		"config/t1":               {0, uid, modoCompartida | os.ModeDir},
+		"config/t1/0":             {0, uid, modoFicheroMontado},
+		"licencia.json":           {0, uid, modoFicheroMontado},
+		"estado.json":             {uid, uid, 0o600},
+	} {
+		fi, err := os.Lstat(filepath.Join(datos, p))
+		if err != nil {
+			t.Errorf("%s: %v", p, err)
+			continue
+		}
+		st := fi.Sys().(*syscall.Stat_t)
+		if int(st.Uid) != e.uid || int(st.Gid) != e.gid || fi.Mode() != e.modo {
+			t.Errorf("%s: %d:%d %v; se esperaba %d:%d %v", p, st.Uid, st.Gid, fi.Mode(), e.uid, e.gid, e.modo)
+		}
+	}
+	// El contenido y los inodos, intactos: las trampas en marcha siguen con sus montajes.
+	for p, ino := range inodos {
+		b, err := os.ReadFile(filepath.Join(datos, p))
+		fi, _ := os.Lstat(filepath.Join(datos, p))
+		if err != nil || string(b) != "contenido de "+p || fi.Sys().(*syscall.Stat_t).Ino != ino {
+			t.Errorf("%s cambió: %q %v", p, b, err)
+		}
+	}
+}
+
+// TestPrepararDatosMigraNodoViejo (V31): al arrancar la versión nueva, sd-motor deja el
+// camino de los montajes de root sin perder nada; dos veces, lo mismo.
+func TestPrepararDatosMigraNodoViejo(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("hace falta root (herramientas/probar-montajes-root.sh lo corre en Docker)")
+	}
+	const uid = 65532
+	datos, inodos := nodoViejo(t, uid)
+	for range 2 {
+		if err := PrepararDatos(datos, uid); err != nil {
+			t.Fatal(err)
+		}
+		comprobarReparto(t, datos, uid, inodos)
+	}
+	r := Reglas{Datos: datos, Propietario: uid}
+	for _, p := range []string{"registros/t1", "config/t1/0", "licencia.json"} {
+		if err := caminoFijo(datos, p); err != nil {
+			t.Errorf("%s tras migrar: %v", p, err)
+		}
+		if err := r.montable(filepath.Join(datos, p)); err != nil {
+			t.Errorf("%s tras migrar: %v", p, err)
+		}
+	}
+}
+
+// comoSensor corre una orden de shell con el usuario del sensor, sin capacidades. Cada
+// línea que empieza por «!» tiene que fallar; las demás, salir bien. Devuelve lo que no
+// fue como se esperaba.
+func comoSensor(t *testing.T, dir string, uid int, ordenes ...string) []string {
+	t.Helper()
+	var mal []string
+	for _, o := range ordenes {
+		debeFallar := strings.HasPrefix(o, "!")
+		c := exec.Command("/bin/sh", "-c", strings.TrimPrefix(o, "!"))
+		c.Dir = dir
+		c.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(uid)}}
+		out, err := c.CombinedOutput()
+		var ee *exec.ExitError
+		if err != nil && !errors.As(err, &ee) {
+			t.Skipf("no se puede correr como el sensor (hace falta CAP_SETUID y CAP_SETGID): %v", err)
+		}
+		if debeFallar != (err != nil) {
+			mal = append(mal, fmt.Sprintf("%s → %v %s", o, err, out))
+		}
+	}
+	return mal
+}
+
+// TestSensorNoCambiaElCamino (V31, ZS-3): con el reparto nuevo, el sensor (65532, sin
+// capacidades) no puede renombrar, borrar ni cambiar por un enlace ninguna parte del
+// camino de un montaje, ni antes ni después de que sd-motor lo apruebe; sí puede lo
+// suyo: escribir la configuración en el sitio, guardar su estado con un rename, borrar
+// los registros rotados y crear la configuración de una trampa nueva, que sd-motor adopta.
+func TestSensorNoCambiaElCamino(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("hace falta root (herramientas/probar-montajes-root.sh lo corre en Docker)")
+	}
+	const uid = 65532
+	datos, _ := nodoViejo(t, uid)
+	// El camino hasta datos tiene que poder recorrerlo el sensor, como en un nodo.
+	for d := filepath.Dir(datos); d != "/" && d != filepath.Clean(os.TempDir()); d = filepath.Dir(d) {
+		_ = os.Chmod(d, 0o755)
+	}
+	if err := PrepararDatos(datos, uid); err != nil {
+		t.Fatal(err)
+	}
+	r := Reglas{Datos: datos, Propietario: uid}
+	fuera := t.TempDir()
+	if mal := comoSensor(t, datos, uid,
+		// Lo que cerraba ZS-3: cambiar una carpeta del camino por un enlace.
+		"!mv registros/t1 registros/t1.x",
+		"!ln -s "+fuera+" registros/t9",
+		"!mv registros registros.x",
+		"!mv config config.x",
+		"!mv config/t1 config/t1.x",
+		"!rm -f config/t1/0",
+		"!mv config/t1/0 config/t1/0.x",
+		"!rm -f licencia.json",
+		"!mv licencia.json licencia.x",
+		"!chmod 777 registros",
+		"!chmod 1777 config/t1",
+		// Lo suyo.
+		"echo nuevo > config/t1/0",
+		"echo nueva > licencia.json",
+		"echo e > estado.json.tmp && mv estado.json.tmp estado.json",
+		"rm registros/t1/trampa.log",
+		"mkdir -p config/t2 && echo c > config/t2/0",
+	); len(mal) > 0 {
+		t.Fatalf("no fue como se esperaba:\n%s", strings.Join(mal, "\n"))
+	}
+	// La configuración nueva es del sensor hasta que sd-motor la aprueba: entonces la
+	// adopta, y desde ese momento el sensor tampoco la cambia por un enlace.
+	if err := caminoFijo(datos, "config/t2/0"); err == nil {
+		t.Fatal("config/t2 del sensor tenía que rechazarse antes de adoptarla")
+	}
+	if err := r.montable(filepath.Join(datos, "config/t2/0")); err != nil {
+		t.Fatal(err)
+	}
+	if mal := comoSensor(t, datos, uid,
+		"!mv config/t2 config/t2.x",
+		"!rm -f config/t2/0",
+		"!ln -sf "+fuera+" config/t2/0",
+		"echo otra > config/t2/0",
+	); len(mal) > 0 {
+		t.Fatalf("tras adoptar:\n%s", strings.Join(mal, "\n"))
+	}
+	// La carpeta de registros de una trampa nueva la crea sd-motor, del sensor y 1777.
+	if err := r.montable(filepath.Join(datos, "registros/t5")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(filepath.Join(datos, "registros/t5")); err != nil || dueno(t, filepath.Join(datos, "registros/t5")) != uid ||
+		fi.Mode() != modoRegistros|os.ModeDir {
+		t.Fatalf("registros/t5: %v %v", fi.Mode(), err)
+	}
+	// Un componente que vuelve a ser del sensor (un nodo a medio migrar) se rechaza.
+	if err := os.Lchown(filepath.Join(datos, "registros"), uid, uid); err != nil {
+		t.Fatal(err)
+	}
+	if err := caminoFijo(datos, "registros/t1"); err == nil {
+		t.Fatal("«registros» del sensor tenía que rechazarse")
+	}
+	if err := os.Lchown(datos, uid, uid); err != nil {
+		t.Fatal(err)
+	}
+	if err := caminoFijo(datos, "licencia.json"); err == nil {
+		t.Fatal("la carpeta del sensor suya tenía que rechazarse")
 	}
 }

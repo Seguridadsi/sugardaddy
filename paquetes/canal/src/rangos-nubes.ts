@@ -72,6 +72,27 @@ export const RESOLVEDORES_PUBLICOS: readonly string[] = [
 	'2620:119:53::53'
 ];
 
+/*
+ * Las nubes o CDN con las que solapa una red (o una IP), aunque sea en una sola
+ * dirección de en medio: mirar solo sus extremos dejaría pasar un /24 con un /31 de
+ * Microsoft 365 dentro. `ids`: solo estos proveedores.
+ */
+export function nubesQueSolapan(
+	entrada: string,
+	ids?: ReadonlySet<string>
+): { id: string; nombre: string }[] {
+	const r = rango(entrada);
+	if (!r) return [];
+	const vistos = new Map<string, { id: string; nombre: string }>();
+	for (const t of indice(r.familia).tramos) {
+		if (t.desde > r.hasta) break;
+		if (t.hasta < r.desde) continue;
+		const p = RANGOS_NUBES[t.proveedor];
+		if (!ids || ids.has(p.id)) vistos.set(p.id, { id: p.id, nombre: p.nombre });
+	}
+	return [...vistos.values()];
+}
+
 /* De qué nube o CDN es esta IP, o null. */
 export function nubeDeIp(ip: string): { id: string; nombre: string } | null {
 	const r = rango(ip);

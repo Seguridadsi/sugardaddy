@@ -145,8 +145,11 @@ services:
       REGISTRO_PARTNER_USUARIO: ${REGISTRO_PARTNER_USUARIO:-}
       REGISTRO_PARTNER_TOKEN: ${REGISTRO_PARTNER_TOKEN:-}
       PANEL_HTTP_PERMITIDO: ${PANEL_HTTP_PERMITIDO:-}
-      # El registro de las imágenes: la consola prueba que llega a él (salida.ts).
+      # El registro de las imágenes: la consola prueba que llega a él (salida.ts) y lee de
+      # él, con la credencial de solo lectura del nodo, los SBOM de lo instalado (sbom.ts).
       REGISTRO: ${REGISTRO:-}
+      REGISTRO_USUARIO: ${REGISTRO_USUARIO:-}
+      REGISTRO_TOKEN: ${REGISTRO_TOKEN:-}
       # Alta automática en el panel la primera vez (la deja el instalador).
       PANEL_URL: ${PANEL_URL:-}
       PANEL_ALTA_CODIGO: ${PANEL_ALTA_CODIGO:-}
@@ -250,8 +253,9 @@ services:
     <<: *endurecido
     image: ${SENSOR_IMAGEN:?falta en versiones.env}
     user: '0:0'
-    # Root sin más poder que el socket: CHOWN para dejar la carpeta del sensor a
-    # su usuario (los nodos de antes la tienen de root) y DAC_OVERRIDE para liberar
+    # Root sin más poder que el socket: CHOWN para repartir la carpeta del sensor
+    # (lo suyo, del sensor; el camino de los montajes de las trampas, de root:
+    # intermediario/camino.go) y DAC_OVERRIDE para liberar
     # lo ya leído de los registros de las trampas, que son del usuario de cada
     # honeypot (el sensor se lo pide; solo registros de trampa).
     cap_add: [CHOWN, DAC_OVERRIDE]
@@ -279,10 +283,14 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - motor:/run/sd-motor
+      # Con la misma propagación que el sensor: sd-motor tiene que ver los discos de las
+      # trampas que monta sd-discos para comprobar el camino de sus montajes como lo
+      # resuelve Docker (intermediario/camino.go, V31).
       - type: bind
         source: ${DATOS}/sensor
         target: ${DATOS}/sensor
         bind:
+          propagation: ${SENSOR_PROPAGACION:-rprivate}
           create_host_path: true
       - ${NODO_DIR}/firmado:/firmado:ro
       - estado-motor:/estado

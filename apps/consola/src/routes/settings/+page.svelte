@@ -590,6 +590,25 @@
 	{/if}
 </section>
 
+{#if data.sbom.length}
+	<section class="panel bloque" id="sbom" hidden={oculto('updates')}>
+		<h2>Software bill of materials (SBOM)</h2>
+		<p class="ayuda">
+			What is inside each image installed on this node, in CycloneDX. Each file is read from the
+			registry and checked against the publisher's signature before it is handed to you.
+		</p>
+		<ul class="lista">
+			{#each data.sbom as i (i.id)}
+				<li>
+					<b>{i.nombre}</b>
+					<small class="mono">{i.version ?? ''} · sha256:{i.huella}…</small>
+					<a href="/settings/sbom/{i.id}" download>Download SBOM</a>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
 <section class="panel bloque" id="politica-actualizacion" hidden={oculto('updates')}>
 	<h2>Update policy</h2>
 	<p class="ayuda">

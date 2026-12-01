@@ -145,6 +145,36 @@ describe.skipIf(!hayBase)('copias fuera de la máquina (base)', () => {
 		expect((await c.leerEstado()).ultimaSubida?.nombre).toBe(NOMBRE);
 	});
 
+	it('la clave de firma de las copias: se guarda, se audita y el kit deja de avisar al guardarlo', async () => {
+		const PUB = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDIxToURSCywAKj0Ep8W21E+9i0Mt+TnvEsMhT1L51Uv';
+		await c.guardarInforme({ huella: 'otra', firma: 'no es una clave' });
+		expect((await c.leerEstado()).firma).toBeNull();
+		await c.guardarInforme({ huella: 'otra', firma: PUB });
+		const e = await c.leerEstado();
+		expect(e.firma).toMatchObject({ pub: PUB, huella: c.huellaFirma(PUB) });
+		expect((await c.problemasCopiasDeAhora()).map((p) => p.codigo)).toContain('salud.copias-kit');
+		/* Un informe sin firma (un actualizador de antes) no la borra. */
+		await c.guardarInforme({ huella: 'otra' });
+		expect((await c.leerEstado()).firma?.pub).toBe(PUB);
+		const kit = await c.kitParaDescargar('admin@prueba', 'nodo-prueba');
+		expect(kit).toContain('# sugardaddy-signing-key: ' + PUB);
+		expect(await c.kitGuardado('admin@prueba', 'SHA256:otra')).toBe(false);
+		expect(await c.kitGuardado('admin@prueba', e.firma!.huella)).toBe(true);
+		expect((await c.problemasCopiasDeAhora()).map((p) => p.codigo)).not.toContain(
+			'salud.copias-kit'
+		);
+		const acciones = await db
+			.select()
+			.from(s.auditoria)
+			.where(like(s.auditoria.accion, 'backup %kit%'))
+			.orderBy(desc(s.auditoria.id))
+			.limit(2);
+		expect(acciones.map((a) => a.accion)).toEqual([
+			'backup recovery kit saved',
+			'backup recovery kit downloaded'
+		]);
+	});
+
 	it('quitar el destino deja de dar la credencial', async () => {
 		await c.quitarDestino('admin@prueba');
 		expect((await c.paraElActualizador()).activo).toBe(false);

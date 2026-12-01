@@ -10,6 +10,7 @@ import {
 	trampasDeFabrica
 } from '$lib/server/identidad';
 import { exigir } from '$lib/server/auth/permisos';
+import { imagenesInstaladas, sbomDisponible } from '$lib/server/sbom';
 import { puede } from '$lib/permisos';
 import { sesionActual } from '$lib/server/auth/sesion';
 import { listar as usuariosLocales, loginLocalHabilitado } from '$lib/server/auth/local';
@@ -185,6 +186,15 @@ export const load = async ({ locals, url }) => {
 		estimacion: estimacion(esp, cons.dias),
 		canal: await estadoCanal(),
 		version: (await cabecera()).cliente.version,
+		/* Lo instalado con SBOM descargable (sbom.ts): vacío sin credencial del registro. */
+		sbom: sbomDisponible()
+			? (await imagenesInstaladas()).map((i) => ({
+					id: i.id,
+					nombre: i.nombre,
+					version: i.version,
+					huella: i.ref.digest.slice(7, 19)
+				}))
+			: [],
 		actualizacion: { estado: a.estado, version: a.version, detalle: a.detalle },
 		/* La política de cambios y por qué espera la pendiente (docs/diseno/politica-cambios.md). */
 		politica: await politicaActualizacion(),

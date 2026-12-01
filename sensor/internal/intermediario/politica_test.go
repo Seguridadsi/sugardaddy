@@ -10,7 +10,9 @@ import (
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 )
 
-const datosPrueba = "/opt/sd/datos/sensor"
+// datosPrueba: la carpeta del sensor de las pruebas, de verdad (TestMain, camino_test.go):
+// sd-motor no monta lo que no existe ni lo que el sensor puede cambiar (V31).
+var datosPrueba = "/opt/sd/datos/sensor"
 
 func manifiestoPrueba() *plan.Manifiesto {
 	var m plan.Manifiesto
@@ -24,7 +26,7 @@ func manifiestoPrueba() *plan.Manifiesto {
 // configPrueba: lo que manda el sensor para una trampa (forma de despliegue.config).
 func configPrueba() map[string]any {
 	var m map[string]any
-	_ = json.Unmarshal([]byte(`{
+	_ = json.Unmarshal([]byte(strings.ReplaceAll(`{
 		"Image": "r/redis@sha256:aaaa",
 		"Env": ["A=1"],
 		"ExposedPorts": {"6379/tcp": {}},
@@ -46,7 +48,7 @@ func configPrueba() map[string]any {
 			"Tmpfs": {"/tmp": "rw,noexec,nosuid,size=16m"},
 			"LogConfig": {"Type": "json-file", "Config": {"max-size": "10m"}}
 		}
-	}`), &m)
+	}`, "/opt/sd/datos/sensor", datosPrueba)), &m)
 	return m
 }
 

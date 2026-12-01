@@ -177,9 +177,13 @@ func main() {
 	// También si ya existía (nodos instalados antes): lo capturado y los
 	// registros de las trampas no son para otros usuarios de la máquina, que
 	// podrían leerlos o escribir eventos falsos en ellos. Docker monta como
-	// root, así que las trampas no lo notan.
-	if err := os.Chmod(*datos, 0o700); err != nil {
-		slog.Warn("could not restrict the data folder", "err", err)
+	// root, así que las trampas no lo notan. Con sd-motor la carpeta es de root
+	// (root con el grupo del sensor, 1770: intermediario/camino.go) y ya está
+	// cerrada a los demás; el sensor no la cambia.
+	if fi, err := os.Stat(*datos); err == nil && esMia(fi) {
+		if err := os.Chmod(*datos, 0o700); err != nil {
+			slog.Warn("could not restrict the data folder", "err", err)
+		}
 	}
 
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -1233,12 +1237,9 @@ func (s *sensor) podar(ahora time.Time) {
 			if ahora.Sub(ultimaEscritura(dir)) < guardarRetiradas {
 				continue
 			}
-			// Lo que el honeypot creó en sus registros es de su usuario (F16).
-			borrar := os.RemoveAll
-			if sub == "registros" {
-				borrar = borrarDeRegistros
-			}
-			if err := borrar(dir); err == nil {
+			// Lo que el honeypot creó en sus registros es de su usuario (F16), y
+			// config/<id> es de root desde que se monta (V31): lo borra sd-motor.
+			if err := borrarDeRegistros(dir); err == nil {
 				slog.Info("folder of a removed decoy deleted", "carpeta", dir)
 				s.olvidarPosiciones(e.Name())
 			}
@@ -1668,4 +1669,10 @@ func marcaCatalogo(firmado string) string {
 // proxyPresente dice si el sensor sale por un proxy: HTTPS_PROXY (o https_proxy) puesto.
 func proxyPresente(getenv func(string) string) bool {
 	return getenv("HTTPS_PROXY") != "" || getenv("https_proxy") != ""
+}
+
+// esMia: la carpeta es del usuario que corre el sensor.
+func esMia(fi os.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return !ok || int(st.Uid) == os.Geteuid()
 }

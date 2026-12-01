@@ -313,7 +313,7 @@ func Auxiliar(ctx context.Context, args []string, carpeta string, raices Raices,
 		}
 		return responder(RespuestaSMB{Remotas: r})
 	case "subir":
-		if !NombreCopia.MatchString(nombre) {
+		if !NombreSubible(nombre) {
 			return responder(RespuestaSMB{Error: "not a backup name"})
 		}
 		if err := c.Subir(ctx, nombre, filepath.Join(raices.Copias, nombre), "", 0); err != nil {
@@ -326,7 +326,7 @@ func Auxiliar(ctx context.Context, args []string, carpeta string, raices Raices,
 		}
 		return responder(RespuestaSMB{})
 	case "bajar":
-		if !NombreCopia.MatchString(nombre) {
+		if !NombreSubible(nombre) {
 			return responder(RespuestaSMB{Error: "not a backup name"})
 		}
 		f, err := os.OpenFile(filepath.Join(raices.Prueba, nombre), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)

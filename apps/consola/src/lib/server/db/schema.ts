@@ -2196,3 +2196,187 @@ export const codigosMovil = pgTable(
 		index('codigos_movil_token').on(t.tokenId)
 	]
 );
+
+/*
+ * Fuentes de IOC (docs/diseno/respuesta-ioc-externo.md): quien manda indicadores
+ * desde fuera (el SIEM o el SOC del cliente, un agente por MCP) para que actúen
+ * los conectores de Respuesta. Cada fuente tiene su credencial propia (token
+ * «sdioc_», que no vale para el resto de la API) y su clave para firmar cada
+ * envío, cifrada con la clave del nodo. Empieza siempre en «rodaje»: todo lo que
+ * manda se simula y no se ejecuta nada hasta que se autorice (fase 2).
+ *
+ * alcance: {clase de IOC: {módulo de respuesta: nivel}}. El nivel
+ * («automatico» | «aprobacion») se usa al pasar a «activa»; en rodaje solo dice
+ * qué se habría hecho.
+ */
+export type NivelFuente = 'automatico' | 'aprobacion';
+export type AlcanceFuente = Record<string, Record<string, NivelFuente>>;
+export const ESTADOS_FUENTE = ['rodaje', 'activa', 'congelada', 'revocada'] as const;
+
+export const fuentesIoc = pgTable(
+	'fuentes_ioc',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		nombre: text('nombre').notNull(),
+		estado: text('estado', { enum: ESTADOS_FUENTE }).notNull().default('rodaje'),
+		/* sha256 del token: el token se enseña una vez y no se guarda. */
+		hash: text('hash').notNull(),
+		prefijo: text('prefijo').notNull(),
+		/* La clave HMAC de las firmas, cifrada (secretos.ts, contexto «fuente-ioc:<id>»). */
+		claveFirma: text('clave_firma').notNull(),
+		/* Las IP o redes desde las que vale. Obligatorias: una fuente no se usa desde cualquier sitio. */
+		redes: jsonb('redes').$type<string[]>().notNull(),
+		alcance: jsonb('alcance').$type<AlcanceFuente>().notNull().default({}),
+		/* Cuánto dura, como mucho, lo que ejecuta (días) y cuántos IOC acepta por hora. */
+		caducidadMaxDias: integer('caducidad_max_dias').notNull().default(7),
+		topeHora: integer('tope_hora').notNull().default(50),
+		creadorOid: text('creador_oid').notNull(),
+		creadorNombre: text('creador_nombre').notNull(),
+		creadorCorreo: text('creador_correo').notNull(),
+		creado: creado(),
+		/* La credencial caduca siempre (30 o 90 días), como una cuenta de servicio. */
+		caduca: timestamp('caduca', { withTimezone: true }).notNull(),
+		ultimoUso: timestamp('ultimo_uso', { withTimezone: true }),
+		ultimaIp: text('ultima_ip'),
+		revocado: timestamp('revocado', { withTimezone: true }),
+		revocadoPor: text('revocado_por'),
+		/*
+		 * Por dónde manda (0090): «api» firma cada envío (POST /api/v1/iocs); «mcp» es un
+		 * agente por MCP (/api/mcp/iocs), que no puede firmar, y por eso todo lo suyo
+		 * espera a una persona, siempre (decisión de Kino, 2026-11-30).
+		 */
+		tipo: text('tipo', { enum: ['api', 'mcp'] })
+			.notNull()
+			.default('api'),
+		/* Fase 2 (0089): cuándo la autorizaron dos personas, y por qué se congeló. */
+		autorizada: timestamp('autorizada', { withTimezone: true }),
+		congelada: timestamp('congelada', { withTimezone: true }),
+		motivoCongelada: text('motivo_congelada')
+	},
+	(t) => [uniqueIndex('fuentes_ioc_hash').on(t.hash)]
+);
+
+/* Los nonce de los envíos de las últimas 24 horas: un envío capturado no se repite. */
+export const fuentesIocNonces = pgTable(
+	'fuentes_ioc_nonces',
+	{
+		fuente: uuid('fuente')
+			.notNull()
+			.references(() => fuentesIoc.id, { onDelete: 'cascade' }),
+		nonce: text('nonce').notNull(),
+		cuando: timestamp('cuando', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		primaryKey({ columns: [t.fuente, t.nonce] }),
+		index('fuentes_ioc_nonces_cuando').on(t.cuando)
+	]
+);
+
+/*
+ * Cada IOC que manda una fuente, aceptado o no, y qué pasó con él. «motivo» y
+ * «referencia» los escribe la fuente: se enseñan como texto y nunca se
+ * interpretan. «simulacion»: lo que habría hecho cada conector (rodaje).
+ */
+export type PasoFuente = {
+	modulo: string;
+	nombre: string;
+	nivel: NivelFuente;
+	resultado: 'actuaria' | 'pediria-aprobacion' | 'inactivo' | 'bloqueada' | 'fuera-de-catalogo';
+	detalle?: string;
+};
+
+export const iocsRecibidos = pgTable(
+	'iocs_recibidos',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		fuente: uuid('fuente')
+			.notNull()
+			.references(() => fuentesIoc.id, { onDelete: 'cascade' }),
+		clase: text('clase').notNull(),
+		valor: text('valor').notNull(),
+		estado: text('estado', { enum: ['aceptado', 'rechazado'] }).notNull(),
+		/* El código del rechazo (el que se devuelve) y la explicación para la consola. */
+		codigo: text('codigo'),
+		explicacion: text('explicacion'),
+		motivo: text('motivo'),
+		referencia: text('referencia'),
+		/* En qué estado estaba la fuente al recibirlo. */
+		fase: text('fase', { enum: ESTADOS_FUENTE }).notNull(),
+		simulacion: jsonb('simulacion').$type<PasoFuente[]>(),
+		ip: text('ip'),
+		recibido: timestamp('recibido', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('iocs_recibidos_fuente').on(t.fuente, t.recibido)]
+);
+
+/*
+ * Autorizar que una fuente automatice (fase 2): lo pide una persona y lo confirma
+ * OTRA, las dos con el segundo factor reciente. «propuesta» es el alcance con sus
+ * niveles tal como quedará. Caduca a las 24 horas sin confirmar.
+ */
+export const autorizacionesFuente = pgTable(
+	'autorizaciones_fuente',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		fuente: uuid('fuente')
+			.notNull()
+			.references(() => fuentesIoc.id, { onDelete: 'cascade' }),
+		propuesta: jsonb('propuesta').$type<AlcanceFuente>().notNull(),
+		estado: text('estado', { enum: ['pendiente', 'confirmada', 'rechazada', 'caducada'] })
+			.notNull()
+			.default('pendiente'),
+		pedidaOid: text('pedida_oid').notNull(),
+		pedidaPor: text('pedida_por').notNull(),
+		pedida: timestamp('pedida', { withTimezone: true }).notNull().defaultNow(),
+		decididaOid: text('decidida_oid'),
+		decididaPor: text('decidida_por'),
+		decidida: timestamp('decidida', { withTimezone: true })
+	},
+	(t) => [
+		index('autorizaciones_fuente_fuente').on(t.fuente, t.estado),
+		/* Una sola pendiente por fuente. */
+		uniqueIndex('autorizaciones_fuente_pendiente')
+			.on(t.fuente)
+			.where(sql`${t.estado} = 'pendiente'`)
+	]
+);
+
+/*
+ * Lo que hizo (o quedó esperando) cada conector con un IOC de una fuente activa.
+ * Aparte de `ejecuciones`, que va atada a un evento de trampa y a una regla.
+ */
+export const ESTADOS_EJECUCION_FUENTE = [
+	'ejecutada',
+	'fallida',
+	'bloqueada',
+	'pendiente-aprobacion',
+	'rechazada',
+	'retirada'
+] as const;
+
+export const ejecucionesFuente = pgTable(
+	'ejecuciones_fuente',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		fuente: uuid('fuente')
+			.notNull()
+			.references(() => fuentesIoc.id, { onDelete: 'cascade' }),
+		recibido: uuid('recibido').references(() => iocsRecibidos.id, { onDelete: 'set null' }),
+		modulo: text('modulo').notNull(),
+		clase: text('clase').notNull(),
+		objetivo: text('objetivo').notNull(),
+		nivel: text('nivel', { enum: ['automatico', 'aprobacion'] }).notNull(),
+		estado: text('estado', { enum: ESTADOS_EJECUCION_FUENTE }).notNull(),
+		/* Lo que devolvió el conector o qué lo paró. Nunca secretos (tapar). */
+		motivo: text('motivo'),
+		/* Hasta cuándo dura lo que se puso (la caducidad de la fuente). */
+		caduca: timestamp('caduca', { withTimezone: true }),
+		decididaPor: text('decidida_por'),
+		decidida: timestamp('decidida', { withTimezone: true }),
+		cuando: timestamp('cuando', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		index('ejecuciones_fuente_fuente').on(t.fuente, t.cuando),
+		index('ejecuciones_fuente_objetivo').on(t.modulo, t.objetivo, t.estado)
+	]
+);

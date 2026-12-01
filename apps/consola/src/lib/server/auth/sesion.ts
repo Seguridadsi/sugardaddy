@@ -89,7 +89,11 @@ async function proveedorOidc() {
 	return !!f;
 }
 
-export async function leer(cookies: Cookies, ahora = Date.now()) {
+/*
+ * `renovar` a false: lee sin contarlo como actividad. Para la pregunta de la página
+ * «¿sigo dentro?» (sesion-caducada.ts), que si no alargaría la sesión para siempre.
+ */
+export async function leer(cookies: Cookies, ahora = Date.now(), renovar = true) {
 	const c = idDeCookie(cookies);
 	if (!c) {
 		if (traeSesion(cookies)) quitarCookies(cookies);
@@ -153,10 +157,11 @@ export async function leer(cookies: Cookies, ahora = Date.now()) {
 		}
 		roles = u.roles.filter((r): r is Rol => (ROLES as readonly string[]).includes(r));
 	}
-	await db
-		.update(s.sesiones)
-		.set({ ultimaActividad: new Date(ahora) })
-		.where(eq(s.sesiones.id, id));
+	if (renovar)
+		await db
+			.update(s.sesiones)
+			.set({ ultimaActividad: new Date(ahora) })
+			.where(eq(s.sesiones.id, id));
 	return {
 		nombre: fila.nombre,
 		correo: fila.correo,

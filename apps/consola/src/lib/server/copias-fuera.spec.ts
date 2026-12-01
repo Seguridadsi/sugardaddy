@@ -147,7 +147,9 @@ describe('la prueba de restauración', () => {
 		bloqueadas: 0,
 		avisos: [],
 		prueba: null,
-		conexion: null
+		conexion: null,
+		firma: null,
+		kitGuardado: null
 	};
 	it('toca la primera vez, cada 30 días, al día siguiente de un fallo o si se pide', () => {
 		expect(c.pruebaToca(d, base, ahora)).toBe(true);
@@ -198,7 +200,9 @@ describe('avisos de salud', () => {
 		bloqueadas: 0,
 		avisos: [],
 		prueba: null,
-		conexion: null
+		conexion: null,
+		firma: null,
+		kitGuardado: null
 	};
 	const codigos = (p: ReturnType<typeof c.problemasCopias>) => p.map((x) => x.codigo);
 	it('todo bien: nada', () => {
@@ -250,5 +254,54 @@ describe('avisos de salud', () => {
 		expect(
 			codigos(c.problemasCopias({ ...d, cambiado: '2026-11-15T00:00:00Z' }, otro, ahora))
 		).toEqual([]);
+	});
+});
+
+describe('kit de recuperación (firma de las copias, V32)', () => {
+	/* La pública de una clave Ed25519 de ssh-keygen y la huella que da ssh-keygen -l. */
+	const PUB = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDIxToURSCywAKj0Ep8W21E+9i0Mt+TnvEsMhT1L51Uv';
+	it('la huella es la de ssh-keygen y solo vale una pública Ed25519', () => {
+		expect(c.huellaFirma(PUB)).toMatch(/^SHA256:[A-Za-z0-9+/]{43}$/);
+		expect(c.huellaFirma(PUB + ' comentario')).toBeNull();
+		expect(c.huellaFirma('ssh-rsa AAAA')).toBeNull();
+		expect(c.huellaFirma('ssh-ed25519 ' + 'A'.repeat(68))).toBeNull();
+	});
+	it('el kit lleva la línea que lee restaurar.sh', () => {
+		const t = c.textoKit({ pub: PUB, huella: 'SHA256:x', desde: '' }, 'nodo-mad01');
+		expect(t).toContain('\n# sugardaddy-signing-key: ' + PUB + '\n');
+		expect(t.split('\n').every((l) => l === '' || l.startsWith('#'))).toBe(true);
+	});
+	it('avisa hasta que se guarda el kit de la clave de ahora', () => {
+		const base = {
+			informe: null,
+			huella: null,
+			local: null,
+			ultimaSubida: null,
+			ultimoError: null,
+			remotas: [],
+			remotasCuando: null,
+			bloqueadas: 0,
+			avisos: [],
+			prueba: null,
+			conexion: null,
+			kitGuardado: null
+		};
+		const firma = { pub: PUB, huella: c.huellaFirma(PUB)!, desde: '' };
+		expect(c.problemasCopias(null, { ...base, firma: null })).toEqual([]);
+		const p = c.problemasCopias(null, { ...base, firma });
+		expect(p.map((x) => x.codigo)).toEqual(['salud.copias-kit']);
+		expect(p[0].texto).toContain(firma.huella);
+		const guardado = { huella: firma.huella, cuando: '', quien: 'a@b' };
+		expect(c.problemasCopias(null, { ...base, firma, kitGuardado: guardado })).toEqual([]);
+		/* Otra clave (el nodo se rehízo sin restaurar la suya): otra vez. */
+		expect(
+			c
+				.problemasCopias(null, {
+					...base,
+					firma: { ...firma, huella: 'SHA256:otra' },
+					kitGuardado: guardado
+				})
+				.map((x) => x.codigo)
+		).toEqual(['salud.copias-kit']);
 	});
 });

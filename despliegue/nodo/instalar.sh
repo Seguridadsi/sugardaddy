@@ -872,6 +872,12 @@ if [[ -n "$CLAVE_ADMIN" || -n "$CODIGO_EMERGENCIA" || -n "$CLAVE_COPIAS_NUEVA" ]
 		echo "  Copy this file off the machine: without it the backups cannot be"
 		echo "  restored. Once copied, you can delete it here so this machine"
 		echo "  cannot read its own backups (it only needs clave-copias.pub)."
+		echo "  It also carries the key that checks the backup signatures."
+	elif [[ -s clave-firma-copias.pub ]]; then
+		[[ -n "$CLAVE_ADMIN" || -n "$CODIGO_EMERGENCIA" ]] && echo
+		echo "  Backup recovery kit:   console → Settings → Backups"
+		echo "  Download it and keep it with your private backup key: restaurar.sh"
+		echo "  checks every backup with it before opening it."
 	fi
 	echo "$barra"
 fi

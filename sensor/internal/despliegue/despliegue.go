@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -731,7 +732,11 @@ func Aplicar(ctx context.Context, d *docker.Cliente, o Opciones, p plan.Plan) ([
 			licenciaRuta = ""
 		}
 	} else {
-		_ = os.Remove(licenciaRuta)
+		// Si ya es de root (sd-motor la adopta al montarla), el sensor no la puede
+		// borrar: se vacía, y no se monta.
+		if err := os.Remove(licenciaRuta); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			_ = escribirFichero(licenciaRuta, "")
+		}
 		licenciaRuta = ""
 	}
 	caducada := licenciaRuta != "" && licenciaCaducada(p.Licencia, reloj())
@@ -1680,9 +1685,19 @@ const puertoSonda = "7777"
 // Solo la de una trampa sin disco: dentro de discos/<id>/ no crea nunca nada el
 // sensor. Si creara la carpeta de registros con el disco desmontado, Docker podría
 // arrancar la trampa sobre el disco de la máquina.
+//
+// Con sd-motor, «registros» es de root y la carpeta de una trampa nueva la crea él al
+// crear su contenedor (intermediario/camino.go, V31): aquí no se puede, y no pasa nada.
+// Sin sd-motor (un banco que habla directamente con Docker), la crea el sensor.
 func prepararRegistros(o Opciones, id string) error {
 	dir := registrosAnfitrion(o, id)
+	if _, err := os.Lstat(dir); err == nil {
+		return nil
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		if errors.Is(err, fs.ErrPermission) {
+			return nil
+		}
 		return err
 	}
 	// Con el bit pegajoso: nadie más que su dueño puede apartar o cambiar los
@@ -1804,14 +1819,21 @@ func escribirFichero(ruta, texto string) error {
 	if err == nil {
 		_, err = f.WriteString(texto)
 	}
-	if err == nil {
-		// El honeypot corre con su propio usuario: tiene que poder leerlo.
+	if err == nil && esMio(fi) {
+		// El honeypot corre con su propio usuario: tiene que poder leerlo. Uno que ya
+		// adoptó sd-motor es de root (0664, con el grupo del sensor) y se queda así.
 		err = f.Chmod(0o644)
 	}
 	if e := f.Close(); err == nil {
 		err = e
 	}
 	return err
+}
+
+// esMio: el fichero es del usuario que corre el sensor.
+func esMio(fi os.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return !ok || int(st.Uid) == os.Geteuid()
 }
 
 // PuertosPropios da los puertos que publican en el anfitrión las trampas de

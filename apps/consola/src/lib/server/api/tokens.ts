@@ -161,7 +161,7 @@ const alcanceDe = (d: {
 ];
 
 /* Lo que se exige a quien crea un token o una cuenta de servicio. Devuelve el error, si lo hay. */
-function noPuedeCrear(u: Creador, que: string): string | null {
+export function noPuedeCrear(u: Creador, que: string): string | null {
 	if (!puede(u.roles, 'ajustes')) return `Only administrators can create ${que}.`;
 	/*
 	 * Sin identidad estable no hay a quién atar el token: el usuario de desarrollo
@@ -478,8 +478,15 @@ export async function revocarTodo(quien: string, ahora = new Date()): Promise<nu
 		.update(s.codigosMovil)
 		.set({ caduca: ahora })
 		.where(and(isNull(s.codigosMovil.canjeado), gt(s.codigosMovil.caduca, ahora)));
+	/* Las fuentes de IOC también son acceso por API: se cortan con lo demás. */
+	const fuentes = await db
+		.update(s.fuentesIoc)
+		.set({ estado: 'revocada', revocado: ahora, revocadoPor: quien })
+		.where(isNull(s.fuentesIoc.revocado))
+		.returning({ id: s.fuentesIoc.id });
 	await auditar(quien, 'All API access revoked', {
 		tokens: filas.filter((f) => f.tipo === 'personal').length,
+		fuentesIoc: fuentes.length,
 		cuentasServicio: filas.filter((f) => f.tipo === 'servicio').length,
 		dispositivosMovil: moviles.length
 	});

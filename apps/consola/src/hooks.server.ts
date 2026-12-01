@@ -3,6 +3,7 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { rutaNueva } from '$lib/rutas-antiguas';
 import { esPublica } from '$lib/rutas-publicas';
+import { RUTA_SESION } from '$lib/sesion-caducada';
 import { configuradoEnEntorno } from '$lib/server/auth/entra';
 import { leer, traeSesion } from '$lib/server/auth/sesion';
 import { altaAutomatica, latir } from '$lib/server/canal';
@@ -224,7 +225,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	 */
 	/* Traía una sesión: si ya no vale, al volver a la entrada se le dice por qué está ahí. */
 	const traiaSesion = traeSesion(event.cookies);
-	const s = await leer(event.cookies);
+	const pregunta = event.url.pathname === RUTA_SESION;
+	const s = await leer(event.cookies, Date.now(), !pregunta);
 	if (s)
 		event.locals.usuario = {
 			nombre: s.nombre,
@@ -244,7 +246,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const publico = esPublica(event.url.pathname);
 	if (!publico && !event.locals.usuario) {
-		if (event.request.method !== 'GET')
+		if (event.request.method !== 'GET' || pregunta)
 			error(
 				401,
 				traiaSesion

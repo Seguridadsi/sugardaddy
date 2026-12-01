@@ -59,8 +59,13 @@ func Main(args []string) int {
 
 	if *migrar > 0 {
 		if err := PrepararDatos(*datos, *migrar); err != nil {
-			slog.Warn("sd-motor: could not hand the sensor folder to the sensor user", "err", err)
+			// Sin el reparto, las trampas no se montan (camino.go): sd-motor sigue, para que
+			// el sensor lo cuente en su estado, pero cada creación lo rechazará.
+			slog.Error("sd-motor: could not set the owners of the sensor folder; decoys will not be mounted", "err", err)
 		}
+	}
+	if os.Geteuid() != 0 {
+		slog.Warn("sd-motor is not running as root: the folders of decoy mounts belong to its user, and the sensor running as that same user could change them (test bench only)")
 	}
 	propia, err := RedPropiaDe(*enlace, *rango)
 	if err != nil {
@@ -70,7 +75,7 @@ func Main(args []string) int {
 	regla, llamadas := reglaCatalogo(*firmado, *estado)
 	s := &Servidor{Docker: *socket, UsarRunsc: *runsc && !*observar, AppArmor: *apparmor, Llamadas: llamadas, Observar: *observar,
 		Reglas: Reglas{Datos: filepath.Clean(*datos), ImagenSensor: *imagen, Catalogo: regla,
-			GruposVetados: gruposDeLaMaquina(*socket, *grupo), RedPropia: propia}}
+			GruposVetados: gruposDeLaMaquina(*socket, *grupo), RedPropia: propia, Propietario: *migrar}}
 	if *observar {
 		slog.Warn("sd-motor: OBSERVING system calls (test bench): decoys log what they use, without gVisor")
 		if err := leerListaJSON(*vistas, &s.Vistas); err != nil {
