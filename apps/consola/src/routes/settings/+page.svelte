@@ -187,25 +187,12 @@
 		<form method="POST" action="?/separacionCredenciales" use:enhance>
 			<input type="hidden" name="activa" value={data.banca.separacion ? 'no' : 'si'} />
 			<button class="boton"
-				>{!data.banca.separacion
-					? 'Separate the credential role'
-					: data.banca.apagarPedida
-						? 'Confirm: let administrators reveal credentials'
-						: 'Let administrators reveal credentials'}</button
+				>{data.banca.separacion
+					? 'Let administrators reveal credentials'
+					: 'Separate the credential role'}</button
 			>
 		</form>
 	</div>
-	{#if data.banca.separacion}
-		<p class="ayuda">
-			{#if data.banca.apagarPedida}
-				{data.banca.apagarPedida.por} asked to turn the separation off on {fechaHora(
-					data.banca.apagarPedida.cuando
-				)}. Another administrator has to confirm it within 24 hours.
-			{:else}
-				Turning it off takes two administrators: one asks and another confirms within 24 hours.
-			{/if}
-		</p>
-	{/if}
 </section>
 
 <section class="panel bloque" id="dominio" hidden={oculto('general')}>
@@ -788,21 +775,10 @@
 		no variants: enter the one that truly identifies you, such as the company name. Minimum {data.minimoPalabra}
 		letters. One per line.
 	</p>
-	<textarea
-		name="palabras"
-		rows="3"
-		class="mono"
-		spellcheck="false"
-		disabled={data.banca.separacion}>{form?.palabras ?? data.palabras.join('\n')}</textarea
+	<textarea name="palabras" rows="3" class="mono" spellcheck="false"
+		>{form?.palabras ?? data.palabras.join('\n')}</textarea
 	>
-	{#if data.banca.separacion}
-		<p class="ayuda">
-			With the credential role separation on, administrators cannot change these words: they search
-			the captured passwords.
-		</p>
-	{:else}
-		<button class="boton">Save</button>
-	{/if}
+	<button class="boton">Save</button>
 </form>
 
 <form

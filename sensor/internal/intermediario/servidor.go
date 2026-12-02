@@ -259,6 +259,7 @@ func (s *Servidor) crear(w http.ResponseWriter, r *http.Request) error {
 		}
 		perfil, seccomp := s.perfil(man.ID)
 		con := a.EndurecerCon(cfg, man.Red != nil, perfil)
+		sinDNS(cfg)
 		if con == AislamientoRunsc {
 			seccomp = "-"
 		}
@@ -270,6 +271,25 @@ func (s *Servidor) crear(w http.ResponseWriter, r *http.Request) error {
 	r.Header.Set("Content-Length", fmt.Sprint(len(b)))
 	s.proxy.ServeHTTP(w, r)
 	return nil
+}
+
+// DNSInerte es el servidor de nombres que sd-motor pone a toda trampa (ZS-9, V28): una
+// dirección de documentación (RFC 5737) que no existe en ninguna red. El DNS de Docker
+// (127.0.0.11) sigue resolviendo lo suyo, pero lo de fuera solo lo puede preguntar ahí:
+// desde el espacio de red de la trampa, que el cortafuegos de las trampas rechaza
+// (cortafuegos.CadenaTrampasSalida), y nunca desde la máquina, como haría con un
+// resolvedor local (127.0.0.53, dnsmasq) de su resolv.conf. Una trampa no tiene salida:
+// no necesita resolver nombres de fuera.
+const DNSInerte = "192.0.2.53"
+
+// sinDNS deja la trampa con DNSInerte como único servidor de nombres. Lo pone sd-motor,
+// después de Validar, como el runtime y los perfiles: el sensor no lo pide (Dns no está
+// en camposHost) y así no hay que publicar los dos a la vez.
+func sinDNS(cfg map[string]any) {
+	h := cfg["HostConfig"].(map[string]any)
+	h["Dns"] = []string{DNSInerte}
+	// «.»: sin dominio de búsqueda, ni el de la máquina (el del dominio de la empresa).
+	h["DnsSearch"] = []string{"."}
 }
 
 // usernsDeSonda: las sondas con la red de la máquina (puerta-enlace, puertos-anfitrion)

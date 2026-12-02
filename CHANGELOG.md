@@ -7,6 +7,11 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.13 — 2026-12-02
+
+- Home, Events, Sensors, Passwords, Settings and Compliance load much faster on nodes with millions of events: they no longer go through every event on each visit. The first visit after updating can still take a few seconds while the summaries are built.
+- Honeypots are more tightly closed in: a compromised honeypot can no longer open new connections to your network through the Docker bridge or use Docker's DNS to send data out. Replies on the published ports still work as before.
+
 ## 0.33.12 — 2026-12-02
 
 - Cowrie, with "Let the attacker act": the simulated system now holds a backup folder with made-up customer and payroll data. Reading it, packing it, sending it out (the destination is recorded, never contacted) and preparing a ransomware attack (mass encryption, renaming files to .locked, deleting backups, ransom note) each show up as their own event.

@@ -34,6 +34,7 @@ import { descifrar } from './secretos';
 import { ipsTor } from './tor';
 import { panelesDe, type PanelAtaque } from './paneles-ataque';
 import { conConexion } from './conexion-evento';
+import { calculoEnFondo } from './calculo-en-fondo';
 import { informeDe, type Informe } from './agentes-ataque/listas';
 import type { CriterioTriaje } from './triaje-auto';
 
@@ -682,10 +683,16 @@ export async function eventosPlanos(
 		.limit(limite);
 }
 
-export async function totalEventos() {
+async function contarEventos() {
 	const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.eventos);
 	return n;
 }
+/*
+ * El «de N» de Events: contar toda la tabla (millones de filas) en cada carga
+ * costaba más que la propia lista. Vale el recuento de hace 5 minutos.
+ */
+const total = calculoEnFondo('total-eventos', 5 * 60_000, contarEventos, 0);
+export const totalEventos = () => total.leerEsperando();
 
 export async function resumen() {
 	const ahora = Date.now();
@@ -797,7 +804,7 @@ export async function resumen() {
 
 	return {
 		ahora,
-		geo: await mapaDeOrigenes(),
+		geo: await mapaInicio.leerEsperando(),
 		pasos: {
 			sensor: sensores.some((x) => x.ultimoLatido !== null),
 			trampa: todas.length > 0,
@@ -1559,3 +1566,15 @@ export async function mapaDeOrigenes() {
 		organizaciones: orden(orgs).slice(0, 6)
 	};
 }
+
+/*
+ * El mapa de Inicio agrupa por IP los eventos de 30 días y busca la geo de cada una:
+ * con 128 000 eventos al día, varios segundos por carga. No tiene que estar al
+ * segundo: se recalcula en segundo plano cada 5 minutos como mucho.
+ */
+const mapaInicio = calculoEnFondo(
+	'mapa-origenes',
+	5 * 60_000,
+	mapaDeOrigenes,
+	null as unknown as Awaited<ReturnType<typeof mapaDeOrigenes>>
+);

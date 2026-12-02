@@ -11,7 +11,7 @@ import { datosCobertura, periodoDias, PERIODOS } from '$lib/server/cumplimiento-
  */
 export const load = async ({ url }) => {
 	const dias = periodoDias(url.searchParams.get('days'));
-	const d = await datosCobertura(dias);
+	const d = await datosCobertura(dias, new Date(), true);
 	return {
 		dias,
 		periodos: [...PERIODOS],

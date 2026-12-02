@@ -33,6 +33,23 @@ const direccionesDe = (v: unknown): string[] =>
 
 export async function sensores() {
 	const ahora = Date.now();
+	/*
+	 * La cuarentena de todos, en una sola pasada agrupada: antes eran dos recuentos
+	 * por sensor, y con mucha cuarentena (duplicados) Sensors e Inicio esperaban.
+	 */
+	const cuarentenas = db
+		.select({
+			sensor: s.cuarentena.sensor,
+			cuarentena: sql<number>`(count(*) filter (where not ${s.cuarentena.duplicado}))::int`.as(
+				'cuarentena'
+			),
+			duplicados: sql<number>`(count(*) filter (where ${s.cuarentena.duplicado}))::int`.as(
+				'duplicados'
+			)
+		})
+		.from(s.cuarentena)
+		.groupBy(s.cuarentena.sensor)
+		.as('cuarentenas');
 	const filas = await db
 		.select({
 			id: s.sensores.id,
@@ -58,11 +75,12 @@ export async function sensores() {
 			 */
 			trampas: sql<number>`(select count(*)::int from ${s.trampas} x where x.sensor = "sensores"."id")`,
 			/* Lo apartado que es una anomalía; los duplicados (el mismo evento leído otra vez) aparte. */
-			cuarentena: sql<number>`(select count(*)::int from ${s.cuarentena} q where q.sensor = "sensores"."id" and not q.duplicado)`,
-			duplicados: sql<number>`(select count(*)::int from ${s.cuarentena} q where q.sensor = "sensores"."id" and q.duplicado)`,
+			cuarentena: sql<number>`coalesce(${cuarentenas.cuarentena}, 0)`.mapWith(Number),
+			duplicados: sql<number>`coalesce(${cuarentenas.duplicados}, 0)`.mapWith(Number),
 			rupturas: sql<number>`(select count(*)::int from ${s.rupturas} r where r.sensor = "sensores"."id")`
 		})
 		.from(s.sensores)
+		.leftJoin(cuarentenas, eq(cuarentenas.sensor, s.sensores.id))
 		/* Los retirados (se quitaron, pero su historia se conserva), al final. */
 		.orderBy(sql`${s.sensores.retirado} is not null`, s.sensores.creado);
 	/* Del motor y los hechos que cuenta el sensor, solo lo que se enseña. */

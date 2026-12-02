@@ -11,9 +11,10 @@
  *   sudo docker compose --env-file .env --env-file versiones.env exec consola node scripts/clave.mjs separacion-apagar
  *
  * separacion-apagar apaga la separación de credenciales del perfil bancario
- * (lib/server/banca.ts). En la consola apagarla lo deciden dos administradores;
- * quien está solo, o se quedó sin el segundo, lo hace aquí: el acceso a la
- * máquina es la autorización, y queda en la auditoría como el resto.
+ * (lib/server/banca.ts) desde la máquina, sin entrar en la consola (por ejemplo,
+ * si nadie puede entrar como administrador): el acceso a la máquina es la
+ * autorización, y queda en la auditoría como el resto. En la consola basta un
+ * administrador (decisión de Kino del 2026-12-02).
  *
  * reset NO quita el segundo factor (passkeys, apps de autenticación): quien
  * tenga la contraseña nueva sigue necesitándolo. Si también se perdió, se quita
@@ -221,6 +222,7 @@ if (!process.env.DATABASE_URL) {
 				await tx`insert into ajustes (clave, valor)
 					values ('separacion-credenciales', ${JSON.stringify(valor)}::text::jsonb)
 					on conflict (clave) do update set valor = excluded.valor`;
+				/* Restos de la petición entre dos administradores, ya retirada (2026-12-02). */
 				await tx`delete from ajustes where clave = 'separacion-credenciales.apagar'`;
 				await tx`insert into auditoria (quien, accion, detalle)
 					values ('node machine', 'credential role separation turned off from the machine', ${JSON.stringify({ estaba: v?.activa === true })}::text::jsonb)`;

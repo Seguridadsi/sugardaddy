@@ -11,7 +11,6 @@ import {
 } from '$lib/server/identidad';
 import { exigir } from '$lib/server/auth/permisos';
 import { imagenesInstaladas, sbomDisponible } from '$lib/server/sbom';
-import { puede } from '$lib/permisos';
 import { sesionActual } from '$lib/server/auth/sesion';
 import { listar as usuariosLocales, loginLocalHabilitado } from '$lib/server/auth/local';
 import { estadoExigencia, fijarExigido, resumenPorUsuario } from '$lib/server/auth/segundo-factor';
@@ -92,13 +91,7 @@ import {
 	renovar as renovarSoporte,
 	soporte
 } from '$lib/server/soporte';
-import {
-	aplicarPerfilBanca,
-	apagarSeparacion,
-	estadoBanca,
-	fijarSeparacion,
-	separacionCredenciales
-} from '$lib/server/banca';
+import { aplicarPerfilBanca, estadoBanca, fijarSeparacion } from '$lib/server/banca';
 import {
 	estadoCodigoEmergencia,
 	llaves,
@@ -118,7 +111,7 @@ import {
 	validarDias,
 	validarDiasCredenciales
 } from '$lib/server/conservacion';
-import { estadoEspacio, estimacion } from '$lib/server/espacio';
+import { estadoEspacioReciente, estimacion } from '$lib/server/espacio';
 import { fechasLicencia } from '$lib/server/candado';
 import {
 	aprobacionActualizacion,
@@ -143,7 +136,7 @@ export const load = async ({ locals, url }) => {
 	const empresa = await identidad();
 	const a = await actualizacion();
 	const cons = await conservacion();
-	const esp = await estadoEspacio();
+	const esp = await estadoEspacioReciente();
 	return {
 		ahora: Date.now(),
 		loginLocal: loginLocalHabilitado(),
@@ -577,18 +570,6 @@ export const actions = {
 	palabras: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
 		const texto = String((await request.formData()).get('palabras') ?? '');
-		/*
-		 * Cambiar las palabras revisa los eventos anteriores con las contraseñas
-		 * descifradas: con la separación encendida servía a un administrador para
-		 * confirmar una contraseña adivinada sin ver-credenciales (hallazgo 1 de la
-		 * auditoría de código del 2026-11-27).
-		 */
-		if ((await separacionCredenciales()) && !puede(u.roles, 'ver-credenciales'))
-			return fail(403, {
-				error:
-					'With the credential role separation on, alert words cannot be changed by an administrator: they search the captured passwords.',
-				palabras: texto
-			});
 		const r = await guardarPalabras(u.correo, texto);
 		if (!r.ok) return fail(400, { error: r.error, palabras: texto });
 		return {
@@ -843,19 +824,11 @@ export const actions = {
 	separacionCredenciales: async ({ locals, request }) => {
 		const u = exigir(locals, 'ajustes');
 		const activa = (await request.formData()).get('activa') === 'si';
-		if (activa) {
-			await fijarSeparacion(u.correo, true);
-			return { mensaje: 'Administrators can no longer reveal captured credentials.' };
-		}
-		/* Apagarla lo deciden dos personas (banca.ts, apagarSeparacion). */
-		const r = await apagarSeparacion(u.correo);
+		await fijarSeparacion(u.correo, activa);
 		return {
-			mensaje:
-				r === 'pedida'
-					? 'Requested: another administrator has to confirm it within 24 hours.'
-					: r === 'esperando-a-otra'
-						? 'You already requested it: another administrator has to confirm it. With no other administrator, turn it off from the server: node scripts/clave.mjs separacion-apagar.'
-						: 'Administrators who also have the credential viewer role can reveal credentials again.'
+			mensaje: activa
+				? 'Administrators can no longer reveal captured credentials.'
+				: 'Administrators who also have the credential viewer role can reveal credentials again.'
 		};
 	},
 	posturaSoporte: async ({ locals, request }) => {

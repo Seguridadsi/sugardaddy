@@ -207,7 +207,8 @@ func TestTablaDePrivilegios(t *testing.T) {
 		"apparmor": map[string]any{"nombre": actualizador.NombrePerfilAppArmor, "sha256": hex.EncodeToString(func() []byte { s := sha256.Sum256(actualizador.PerfilAppArmor); return s[:] }())},
 		"sdDiscos": servicio,
 		"sen5": map[string]any{"puentes": []string{PuenteTrampas, PuenteConSalida},
-			"input": "-A INPUT " + strings.Join(cortafuegos.SaltoTrampas(), " "), "cadena": cortafuegos.RestoreTrampas()},
+			"input": "-A INPUT " + strings.Join(cortafuegos.SaltoTrampas(), " "), "cadena": cortafuegos.RestoreTrampas(),
+			"salida": "-A DOCKER-USER " + strings.Join(cortafuegos.SaltoTrampasSalida(), " "), "cadenaSalida": cortafuegos.RestoreTrampasSalida(false)},
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

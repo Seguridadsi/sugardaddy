@@ -8,11 +8,15 @@
  * eventos al día, 10–30 s por carga, y unas pocas cargas a la vez llenaban el pool
  * de la base y paraban toda la consola.
  *
- * La primera vez (y tras reiniciar) devuelve `inicial` mientras calcula.
+ * La primera vez (y tras reiniciar) devuelve `inicial` mientras calcula; con
+ * leerEsperando, espera a ese primer cálculo (Inicio no sale vacío tras reiniciar)
+ * y desde ahí ya no espera nunca.
  */
 export type CalculoEnFondo<T> = {
 	/* El último resultado; si ha caducado, lanza uno nuevo sin esperarlo. */
 	leer: () => T;
+	/* Como leer, pero si aún no hay ningún resultado, espera al primero. */
+	leerEsperando: () => Promise<T>;
 	/* Espera al cálculo en curso o lanza uno (para las pruebas y para quien sí puede esperar). */
 	actualizar: () => Promise<T>;
 };
@@ -27,10 +31,12 @@ export function calculoEnFondo<T>(
 	let valor = inicial;
 	let hasta = 0;
 	let enCurso: Promise<T> | null = null;
+	let calculado = false;
 	const actualizar = () => {
 		enCurso ??= calcular()
 			.then((v) => {
 				valor = v;
+				calculado = true;
 				hasta = reloj() + vidaMs;
 				return v;
 			})
@@ -45,11 +51,13 @@ export function calculoEnFondo<T>(
 			});
 		return enCurso;
 	};
+	const leer = () => {
+		if (reloj() >= hasta) void actualizar();
+		return valor;
+	};
 	return {
-		leer: () => {
-			if (reloj() >= hasta) void actualizar();
-			return valor;
-		},
+		leer,
+		leerEsperando: async () => (calculado ? leer() : actualizar()),
 		actualizar
 	};
 }

@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import {
 	buscarContrasena,
-	contrasenas,
+	contrasenasRecientes,
 	palabras,
 	revelarPorHuella
 } from '$lib/server/credenciales';
@@ -9,7 +9,7 @@ import { nombresTrampas } from '$lib/server/consultas';
 import { exigir } from '$lib/server/auth/permisos';
 import { puede } from '$lib/permisos';
 
-type Fila = Awaited<ReturnType<typeof contrasenas>>[number];
+type Fila = Awaited<ReturnType<typeof contrasenasRecientes>>[number];
 const paraPagina = (filas: Fila[]) =>
 	filas.map((f) => ({
 		...f,
@@ -25,7 +25,7 @@ const paraPagina = (filas: Fila[]) =>
  */
 export const load = async ({ locals }) => ({
 	ahora: Date.now(),
-	filas: paraPagina(await contrasenas()),
+	filas: paraPagina(await contrasenasRecientes()),
 	palabras: await palabras(),
 	nombres: await nombresTrampas(),
 	revelar: !!locals.usuario && puede(locals.usuario.roles, 'ver-credenciales')

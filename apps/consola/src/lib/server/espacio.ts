@@ -7,6 +7,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { db } from './db';
+import { calculoEnFondo } from './calculo-en-fondo';
 
 export type EstadoEspacio = {
 	/* Tamaño de toda la base de la consola (bytes). */
@@ -54,6 +55,18 @@ export async function estadoEspacio(): Promise<EstadoEspacio> {
  * plazo puesto (no crece más). bytesPorEvento sale del tamaño real / nº de
  * eventos; si aún no hay eventos, no se puede estimar.
  */
+/*
+ * Para Ajustes: contar todos los eventos (count(*) sobre millones de filas) costaba
+ * segundos en cada carga. Para estimar el plazo de conservación vale de hace 10 minutos.
+ */
+const espacio = calculoEnFondo(
+	'espacio',
+	10 * 60_000,
+	estadoEspacio,
+	null as unknown as EstadoEspacio
+);
+export const estadoEspacioReciente = () => espacio.leerEsperando();
+
 export function estimacion(e: EstadoEspacio, plazoDias: number) {
 	const bytesPorEvento = e.eventos > 0 ? e.eventosBytes / e.eventos : 0;
 	const ritmoDia = e.eventosMes / 30;

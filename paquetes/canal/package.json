@@ -4,7 +4,8 @@
 	"version": "0.0.1",
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./reto-correo": "./src/reto-correo.ts"
 	},
 	"scripts": {
 		"test": "vitest --run"

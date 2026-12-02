@@ -35,6 +35,7 @@ import {
 } from './local';
 import type { Identidad } from './entra';
 import { queToca } from './segundo-factor';
+import { retoDelPanel } from '../reto-panel';
 
 export const MINUTOS_CODIGO = 15;
 const INTENTOS = 5;
@@ -81,10 +82,12 @@ async function mandar(correo: string, codigo: string): Promise<boolean> {
 	if (porCanal !== null) return porCanal;
 	if (!urlPanelValida(PANEL)) return false;
 	try {
+		/* La prueba de trabajo del panel antes de mandar el correo (reto-panel.ts). */
+		const reto = await retoDelPanel(PANEL, 'recuperacion');
 		const r = await fetch(`${PANEL}/api/recuperacion`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ correo, codigo }),
+			body: JSON.stringify({ correo, codigo, ...reto }),
 			signal: AbortSignal.timeout(15_000)
 		});
 		return r.status === 202;

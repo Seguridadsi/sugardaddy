@@ -140,6 +140,21 @@ func TestServidor(t *testing.T) {
 	if len(opts) != 2 || !strings.HasPrefix(opts[1], "seccomp=") {
 		t.Fatalf("sd-motor tiene que poner su seccomp: %v", opts)
 	}
+	// ZS-9: un DNS que no existe y sin dominio de búsqueda, lo pida o no el sensor.
+	if dns := lista(falso.creada["HostConfig"].(map[string]any)["Dns"]); len(dns) != 1 || dns[0] != DNSInerte {
+		t.Fatalf("sd-motor tiene que poner su DNS inerte: %v", dns)
+	}
+	if b := lista(falso.creada["HostConfig"].(map[string]any)["DnsSearch"]); len(b) != 1 || b[0] != "." {
+		t.Fatalf("sin dominio de búsqueda: %v", b)
+	}
+	// El sensor no puede elegir otro DNS (uno que sí resuelva).
+	otroDNS := configPrueba()
+	hc(otroDNS)["Dns"] = []string{"10.0.0.53"}
+	if b, _ := json.Marshal(otroDNS); true {
+		if cod, _ := pedir(t, c, "POST", "/v1.47/containers/create?name=sd-local-cache-1", string(b), cab); cod != 403 {
+			t.Fatalf("Dns del sensor: %d", cod)
+		}
+	}
 	// Privileged no llega nunca a Docker.
 	priv := configPrueba()
 	hc(priv)["Privileged"] = true

@@ -66,4 +66,20 @@ describe('cálculo en segundo plano', () => {
 		expect(error).toHaveBeenCalled();
 		error.mockRestore();
 	});
+
+	it('leerEsperando espera solo al primer cálculo; después da lo último sin esperar', async () => {
+		let n = 0;
+		let ahora = 0;
+		const c = aMano<number>();
+		const calcular = vi.fn(() => (++n === 1 ? Promise.resolve(5) : c.p));
+		const x = calculoEnFondo('prueba', 1000, calcular, 0, () => ahora);
+		expect(await x.leerEsperando()).toBe(5);
+		ahora = 2000;
+		/* Caducado: lanza otro, pero no lo espera. */
+		expect(await x.leerEsperando()).toBe(5);
+		expect(calcular).toHaveBeenCalledTimes(2);
+		c.resolver(9);
+		await x.actualizar();
+		expect(await x.leerEsperando()).toBe(9);
+	});
 });

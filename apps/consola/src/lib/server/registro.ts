@@ -42,6 +42,7 @@ import { auditar, autoActualizar, cabecera, guardarAutoActualizar } from './cons
 import { db, schema as s } from './db';
 import { esCommunity } from './edicion';
 import { cifrar, descifrar, estadoClave } from './secretos';
+import { retoDelPanel } from './reto-panel';
 
 const CONTEXTO = 'registro-community';
 const PANEL = (env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebsites.net').replace(
@@ -164,10 +165,20 @@ export async function pedirRegistro(
 	if (!urlPanelValida(PANEL)) return 'no-disponible';
 	const { nombre, nodo, version } = (await cabecera()).cliente;
 	try {
+		/* Manda un correo: antes, la prueba de trabajo del panel (reto-panel.ts). */
+		const reto = await retoDelPanel(PANEL, 'alta');
 		const res = await fetch(`${PANEL}/api/registro`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ correo, nombre, nodo, version, origen: 'consola', entrega: 'codigo' }),
+			body: JSON.stringify({
+				correo,
+				nombre,
+				nodo,
+				version,
+				origen: 'consola',
+				entrega: 'codigo',
+				...reto
+			}),
 			signal: AbortSignal.timeout(10_000)
 		});
 		if (res.ok) {

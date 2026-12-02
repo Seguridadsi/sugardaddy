@@ -22,7 +22,6 @@
 		return partes.join(' + ');
 	}
 
-	const CREDENCIALES = 'credenciales';
 	const bloqueado = (hasta: string | null) => !!hasta && Date.parse(hasta) > Date.now();
 </script>
 
@@ -106,10 +105,6 @@
 				<span class="etiquetas">
 					{#each u.roles as r (r)}<span class="chip">{r}</span>{/each}
 					{#if u.debeCambiar}<span class="chip aviso">must change password on sign-in</span>{/if}
-					{#if u.credencialesPedidas}<span class="chip aviso"
-							>{CREDENCIALES} requested by {u.credencialesPedidas.por}: another administrator
-							confirms it by saving the role</span
-						>{/if}
 					{#if bloqueado(u.bloqueadoHasta)}<span class="chip malo"
 							>locked after failed attempts</span
 						>{/if}

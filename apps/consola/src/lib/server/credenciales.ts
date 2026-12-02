@@ -13,6 +13,7 @@
  * tildes, nada más. Con alerta, el evento sube a crítico; la línea firmada
  * del sensor no se toca.
  */
+import { calculoEnFondo } from './calculo-en-fondo';
 import { and, desc, eq, gt, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Evento, Severidad } from '@sugardaddy/contrato';
 import { db, schema as s } from './db';
@@ -456,6 +457,19 @@ export async function contrasenas(huella: string | null = null) {
 		.orderBy(desc(sql`max(${s.eventos.alerta}) is not null`), desc(sql`count(*)`))
 		.limit(500);
 }
+
+/*
+ * La lista de Contraseñas agrupa todos los eventos con contraseña (millones en un
+ * nodo con tráfico): de 7 a 26 s por carga. Se recalcula en segundo plano cada 5
+ * minutos como mucho; buscar o revelar una van aparte y siempre a la base.
+ */
+const lista = calculoEnFondo(
+	'contrasenas',
+	5 * 60_000,
+	() => contrasenas(),
+	[] as Awaited<ReturnType<typeof contrasenas>>
+);
+export const contrasenasRecientes = () => lista.leerEsperando();
 
 /* Las acciones de la auditoría: salen como auditoria.credenciales (salidas/auditoria.ts). */
 export const ACCION_REVELAR = 'captured credentials revealed';

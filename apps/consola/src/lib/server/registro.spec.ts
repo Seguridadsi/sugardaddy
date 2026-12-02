@@ -5,6 +5,7 @@
  * completo contra Postgres está en herramientas/e2e/registro.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cumpleReto } from '@sugardaddy/canal/reto-correo';
 import {
 	MODULOS_GRATIS,
 	MODULOS_REGISTRO,
@@ -467,7 +468,11 @@ describe('el código del correo, sin enlace', () => {
 
 	it('pide el código corto y lo deja pendiente para ese correo', async () => {
 		const f = await pedir();
-		const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+		/* La primera llamada es la del reto (un panel sin él contesta otra cosa y se sigue). */
+		expect(String((f.mock.calls[0] as unknown as [string])[0])).toMatch(
+			/\/api\/registro\/reto\?para=alta$/
+		);
+		const [url, init] = f.mock.calls[1] as unknown as [string, RequestInit];
 		expect(url).toMatch(/\/api\/registro$/);
 		expect(JSON.parse(init.body as string)).toMatchObject({
 			correo: 'ana@ejemplo.es',
@@ -477,6 +482,27 @@ describe('el código del correo, sin enlace', () => {
 		expect((await estadoRegistro(AHORA)).pendiente).toBe('ana@ejemplo.es');
 		/* Pasado un día, el código del correo ya no vale y no se ofrece. */
 		expect((await estadoRegistro(AHORA + 25 * 3600_000)).pendiente).toBeNull();
+	});
+
+	it('resuelve el reto del panel y lo manda con la petición (C50/V17)', async () => {
+		const reto = `r1.${Buffer.from(
+			JSON.stringify({ p: 'alta', i: 'AAAAAAAAAAAAAAAAAAAAAA', c: 9e12, b: 8 })
+		).toString('base64url')}.firma`;
+		const f = vi.fn(async (url: string) =>
+			String(url).includes('/reto?')
+				? new Response(JSON.stringify({ reto, bits: 8 }), { status: 200 })
+				: new Response(JSON.stringify({ resultado: 'enviado' }), { status: 202 })
+		);
+		vi.stubGlobal('fetch', f);
+		expect(await pedirRegistro('ana@ejemplo.es', AHORA)).toBe('enviado');
+		const cuerpo = JSON.parse(
+			(f.mock.calls[1] as unknown as [string, RequestInit])[1].body as string
+		);
+		expect(cuerpo.reto).toBe(reto);
+		expect(cumpleReto(reto, cuerpo.nonce, 8)).toBe(true);
+		/* Sin reto bueno el panel contesta 428: para la persona, no disponible. */
+		vi.stubGlobal('fetch', respuesta(428, { resultado: 'reto' }));
+		expect(await pedirRegistro('ana@ejemplo.es', AHORA)).toBe('no-disponible');
 	});
 
 	it('canjea el código, activa como si se pegara y borra lo pendiente', async () => {

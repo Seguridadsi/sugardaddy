@@ -15,13 +15,19 @@
  *
  * Cada cambio queda en la auditoría con quién lo hizo.
  */
-import { eq, like } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
 import { esBanca, POLITICA_BANCA } from '$lib/politica-actualizacion';
 import { guardarPoliticaActualizacion, politicaActualizacion } from './politica-actualizacion';
 import { fijarPosturaSoporte, posturaSoporte } from './soporte';
 
+/*
+ * Basta un administrador para encenderla o apagarla (decisión de Kino del
+ * 2026-12-02: hallazgo C02 de la auditoría de código del 2026-11-27 aceptado).
+ * Las filas `separacion-credenciales.apagar` y `separacion-credenciales.dar:*`
+ * que dejó la versión de dos administradores ya no se leen: no estorban.
+ */
 const CLAVE = 'separacion-credenciales';
 type Ajuste = { activa: boolean; por: string; cuando: string };
 
@@ -41,14 +47,8 @@ export async function separacionCredenciales(ahora = Date.now()): Promise<boolea
 	return activa;
 }
 
-export async function fijarSeparacion(
-	quien: string,
-	activa: boolean,
-	extra: Record<string, unknown> = {}
-) {
+export async function fijarSeparacion(quien: string, activa: boolean) {
 	cache = null;
-	/* Encenderla (o que ya lo esté) deja sin efecto una petición de apagarla. */
-	if (activa) await db.delete(s.ajustes).where(eq(s.ajustes.clave, CLAVE_APAGAR));
 	if ((await separacionCredenciales()) === activa) return false;
 	const valor: Ajuste = { activa, por: quien, cuando: new Date().toISOString() };
 	await db
@@ -61,132 +61,23 @@ export async function fijarSeparacion(
 		activa
 			? 'credential role separation turned on: administrators cannot reveal credentials'
 			: 'credential role separation turned off',
-		{ activa, ...extra }
+		{ activa }
 	);
 	return true;
 }
 
-/*
- * Apagar la separación lo deciden dos personas (hallazgo 1 de la auditoría de
- * código del 2026-11-27, ZC-3): un administrador lo pide y otro, con otro
- * correo, lo confirma antes de PLAZO_APAGAR_MS. Sin eso, el mismo administrador
- * al que se quiere separar la apagaba con un botón. Encenderla, al momento.
- */
-const CLAVE_APAGAR = 'separacion-credenciales.apagar';
-export const PLAZO_APAGAR_MS = 24 * 60 * 60_000;
-type PeticionApagar = { por: string; cuando: string };
-
-export async function peticionApagarSeparacion(ahora = Date.now()): Promise<PeticionApagar | null> {
-	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, CLAVE_APAGAR));
-	const p = f?.valor as PeticionApagar | undefined;
-	if (!p?.por || !p.cuando || Date.parse(p.cuando) + PLAZO_APAGAR_MS < ahora) return null;
-	return p;
-}
-
-const mismaPersona = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-/*
- * Lo que hace el botón de apagar: la primera persona lo pide; otra lo confirma
- * y entonces se apaga. Quien pidió no puede confirmar su propia petición.
- */
-export async function apagarSeparacion(
-	quien: string
-): Promise<'ya-apagada' | 'pedida' | 'esperando-a-otra' | 'apagada'> {
-	if (!(await separacionCredenciales(0))) return 'ya-apagada';
-	const p = await peticionApagarSeparacion();
-	if (!p) {
-		const valor: PeticionApagar = { por: quien, cuando: new Date().toISOString() };
-		await db
-			.insert(s.ajustes)
-			.values({ clave: CLAVE_APAGAR, valor })
-			.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor } });
-		await auditar(quien, 'credential role separation turn-off requested', {
-			hasta: new Date(Date.now() + PLAZO_APAGAR_MS).toISOString()
-		});
-		return 'pedida';
-	}
-	if (mismaPersona(p.por, quien)) return 'esperando-a-otra';
-	await db.delete(s.ajustes).where(eq(s.ajustes.clave, CLAVE_APAGAR));
-	await fijarSeparacion(quien, false, { pedida: p.por });
-	return 'apagada';
-}
-
-/*
- * Dar el rol `credenciales` con la separación encendida también lo deciden dos
- * personas (hallazgo 1, la parte de usuarios): si no, el administrador crea un
- * usuario sin admin con ese rol, o se lo da a otro que controla, y entra con él.
- * Un administrador lo pide y otro, con otro correo, lo confirma antes de
- * PLAZO_APAGAR_MS. Mientras tanto el usuario se queda con el resto de sus roles.
- */
-const PREFIJO_DAR = 'separacion-credenciales.dar:';
-type PeticionDar = { por: string; cuando: string; usuario: string };
-
-export async function peticionesDarCredenciales(
-	ahora = Date.now()
-): Promise<Map<string, PeticionDar>> {
-	const filas = await db
-		.select()
-		.from(s.ajustes)
-		.where(like(s.ajustes.clave, `${PREFIJO_DAR}%`));
-	const r = new Map<string, PeticionDar>();
-	for (const f of filas) {
-		const p = f.valor as PeticionDar | undefined;
-		if (!p?.por || !p.cuando || Date.parse(p.cuando) + PLAZO_APAGAR_MS < ahora) continue;
-		r.set(f.clave.slice(PREFIJO_DAR.length), p);
-	}
-	return r;
-}
-
-/*
- * La primera persona lo pide; otra lo confirma y entonces quien llama da el rol.
- * Quien pidió no puede confirmar su propia petición.
- */
-export async function darCredenciales(
-	quien: string,
-	id: string,
-	usuario: string
-): Promise<'pedida' | 'esperando-a-otra' | 'confirmada'> {
-	const p = (await peticionesDarCredenciales()).get(id);
-	if (p && mismaPersona(p.por, quien)) return 'esperando-a-otra';
-	if (p) {
-		await db.delete(s.ajustes).where(eq(s.ajustes.clave, PREFIJO_DAR + id));
-		await auditar(quien, 'credential viewer role confirmed', { usuario, pedida: p.por });
-		return 'confirmada';
-	}
-	const valor: PeticionDar = { por: quien, cuando: new Date().toISOString(), usuario };
-	await db
-		.insert(s.ajustes)
-		.values({ clave: PREFIJO_DAR + id, valor })
-		.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor } });
-	await auditar(quien, 'credential viewer role requested', {
-		usuario,
-		hasta: new Date(Date.now() + PLAZO_APAGAR_MS).toISOString()
-	});
-	return 'pedida';
-}
-
-export async function olvidarPeticionDar(id: string) {
-	await db.delete(s.ajustes).where(eq(s.ajustes.clave, PREFIJO_DAR + id));
-}
-
 export async function estadoBanca() {
-	const [politica, soporte, separacion, apagar] = await Promise.all([
+	const [politica, soporte, separacion] = await Promise.all([
 		politicaActualizacion(),
 		posturaSoporte(),
-		separacionCredenciales(0),
-		peticionApagarSeparacion()
+		separacionCredenciales(0)
 	]);
 	const partes = {
 		politica: esBanca(politica),
 		soporte: soporte === 'banca',
 		separacion
 	};
-	return {
-		...partes,
-		completo: partes.politica && partes.soporte && partes.separacion,
-		/* Quién pidió apagar la separación y cuándo, si espera a otra persona. */
-		apagarPedida: separacion ? apagar : null
-	};
+	return { ...partes, completo: partes.politica && partes.soporte && partes.separacion };
 }
 
 /* El botón: las tres a la vez. Devuelve cuáles ha cambiado. */

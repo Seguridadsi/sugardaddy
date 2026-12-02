@@ -116,10 +116,11 @@ if command -v findmnt >/dev/null; then
 fi
 
 # The node's firewall rules, in every iptables backend and family that has them:
-# SD-CONSOLA (who can open the console, from DOCKER-USER and INPUT) and SD-TRAMPAS
-# (decoys cannot reach the host, from INPUT); and the nftables table of the strict
+# SD-CONSOLA (who can open the console, from DOCKER-USER and INPUT), SD-TRAMPAS
+# (decoys cannot reach the host, from INPUT) and SD-TRAMPAS-SALIDA (decoys cannot open
+# connections out, from DOCKER-USER or FORWARD); and the nftables table of the strict
 # host firewall, if it was turned on.
-CADENAS=(SD-CONSOLA SD-TRAMPAS)
+CADENAS=(SD-CONSOLA SD-TRAMPAS SD-TRAMPAS-SALIDA)
 REGLAS=()
 for t in iptables-nft iptables-legacy ip6tables-nft ip6tables-legacy; do
 	command -v "$t" >/dev/null || continue

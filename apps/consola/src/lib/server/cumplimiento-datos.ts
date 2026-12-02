@@ -14,6 +14,7 @@ import { db, schema as s } from './db';
 import { honeycosas, catalogoRespuestas } from './catalogo';
 import { estadosVisibles, recibe } from './colocacion';
 import { esCommunity } from './edicion';
+import { calculoEnFondo, type CalculoEnFondo } from './calculo-en-fondo';
 import { entornoDe, esEntorno } from '$lib/entorno';
 import {
 	esSalidaSiem,
@@ -47,7 +48,46 @@ export type DatosCobertura = EntradaCobertura & {
 	dias: number;
 };
 
-export async function datosCobertura(dias = 90, ahora = new Date()): Promise<DatosCobertura> {
+async function evidenciaDesde(desde: Date) {
+	return db
+		.select({
+			trampa: s.eventos.trampa,
+			n: sql<number>`count(*)::int`,
+			ultimo: max(s.eventos.cuando)
+		})
+		.from(s.eventos)
+		.where(
+			and(gte(s.eventos.cuando, desde), eq(s.eventos.prueba, false), isNull(s.eventos.escaner))
+		)
+		.groupBy(s.eventos.trampa);
+}
+
+/*
+ * La pantalla Compliance agrupaba en cada carga 30–365 días de eventos por trampa
+ * (2–8 s en un nodo con 128 000 eventos al día). Para ver qué trampas tienen
+ * evidencia vale el recuento de hace 5 minutos; el informe para auditores sigue
+ * contando al momento.
+ */
+const evidencias = new Map<number, CalculoEnFondo<Awaited<ReturnType<typeof evidenciaDesde>>>>();
+function evidenciaReciente(dias: number) {
+	let c = evidencias.get(dias);
+	if (!c) {
+		c = calculoEnFondo(
+			`cumplimiento-${dias}`,
+			5 * 60_000,
+			() => evidenciaDesde(new Date(Date.now() - dias * 86_400_000)),
+			[]
+		);
+		evidencias.set(dias, c);
+	}
+	return c.leerEsperando();
+}
+
+export async function datosCobertura(
+	dias = 90,
+	ahora = new Date(),
+	enFondo = false
+): Promise<DatosCobertura> {
 	const community = esCommunity();
 	const desde = new Date(ahora.getTime() - dias * 86_400_000);
 	const catalogo = honeycosas();
@@ -81,17 +121,7 @@ export async function datosCobertura(dias = 90, ahora = new Date()): Promise<Dat
 			);
 
 	/* La evidencia del periodo: lo que cuenta en el informe mensual (sin pruebas ni escáneres). */
-	const eventos = await db
-		.select({
-			trampa: s.eventos.trampa,
-			n: sql<number>`count(*)::int`,
-			ultimo: max(s.eventos.cuando)
-		})
-		.from(s.eventos)
-		.where(
-			and(gte(s.eventos.cuando, desde), eq(s.eventos.prueba, false), isNull(s.eventos.escaner))
-		)
-		.groupBy(s.eventos.trampa);
+	const eventos = enFondo ? await evidenciaReciente(dias) : await evidenciaDesde(desde);
 	const evidencia = new Map(eventos.map((e) => [e.trampa, e]));
 
 	const trampas: TrampaEnMarcha[] = [];

@@ -15,6 +15,7 @@ import { RASTREADORES_IA } from '$lib/agente-compartido';
 import { db, schema as s } from './db';
 import { nombresTrampas } from './consultas';
 import { panelesDe } from './paneles-ataque';
+import { calculoEnFondo } from './calculo-en-fondo';
 
 export const DIAS_AGENTES = 30;
 /* Lo que se enseña en Inicio: los que más, y de cada uno, sus IP para mirar las consolas. */
@@ -79,3 +80,15 @@ export async function agentesIaVistos(
 		consolas: panelesDe(f.lista ?? []).size
 	}));
 }
+
+/*
+ * Lo que enseña Inicio: 30 días de eventos agrupados, recalculado en segundo plano
+ * cada 5 minutos como mucho (Inicio no espera a la consulta en cada carga).
+ */
+const deInicio = calculoEnFondo(
+	'agentes-ia',
+	5 * 60_000,
+	() => agentesIaVistos(),
+	[] as AgenteVisto[]
+);
+export const agentesIaDeInicio = () => deInicio.leerEsperando();
