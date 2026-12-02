@@ -69,11 +69,18 @@ function huecos(texto: string): string[] {
  *    documentos («modulo,direccion,puerto;…»; migas.ts). Vacía con una consola
  *    anterior o si no hay ninguna.
  */
+/*
+ *  - sd.mundo: la empresa simulada común a las trampas del sensor (dominio,
+ *    personas y las demás trampas como equipos: «d=…;e=…;p=…;h=…»;
+ *    apps/consola/src/lib/server/mundo.ts). Vacía con una consola o un sensor
+ *    anteriores, y la trampa se inventa el suyo.
+ */
 export const HUECOS_DEL_SENSOR = [
 	'sd.ipsAnfitrion',
 	'sd.desplazamiento',
 	'sd.marca',
-	'sd.migas'
+	'sd.migas',
+	'sd.mundo'
 ] as const;
 
 function huecosSinParametro(

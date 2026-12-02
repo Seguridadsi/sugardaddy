@@ -33,6 +33,9 @@ import { esDePartner, motivoPartnerFuera } from './catalogo-partner';
 import { autorizados, honeycosas, traductorDeTrampa } from './catalogo';
 import { costeDe } from './coste';
 import { puertoPublicado, textoMigas, type Miga } from './migas';
+import { alertaCadena, construirMundo, textoMundo } from './mundo';
+import { prepararCadena } from './mundo-cadena';
+import { identidad } from './identidad';
 import { ipDeLaMaquina } from './hechos';
 import { cumpleMarca, hechosDeSensor } from '@sugardaddy/contrato';
 import { alertaSembrada, sembradasPorObjetivo } from './sembradas';
@@ -144,6 +147,12 @@ export type TrampaPlan = {
 	 * (${sd.migas}; migas.ts): «modulo,direccion,puerto;…». Solo a la que lo pide.
 	 */
 	migas?: string;
+	/*
+	 * La empresa simulada común a las trampas del sensor (${sd.mundo};
+	 * mundo.ts): dominio, personas y las demás trampas como equipos de su red.
+	 * Solo a la que lo pide. Un sensor anterior no lo lee.
+	 */
+	mundo?: string;
 };
 
 /*
@@ -232,8 +241,14 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 	const descartados: Descarte[] = [];
 	/* Las trampas que podría nombrar otra (migas.ts), y la IP de la máquina del sensor. */
 	const migas: (Miga & { id: string })[] = [];
+	/* Las de cara a internet: su mundo no lleva el dominio de la empresa (mundo.ts). */
+	const deCaraAInternet = new Set<string>();
 	const [maquina] = await db
-		.select({ capacidades: s.sensores.capacidades, red: s.sensores.red })
+		.select({
+			capacidades: s.sensores.capacidades,
+			red: s.sensores.red,
+			entorno: s.sensores.entorno
+		})
 		.from(s.sensores)
 		.where(eq(s.sensores.id, sensor));
 	const ipMaquina = maquina
@@ -328,6 +343,7 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 		const direccion = m.red ? null : (f.escucha ?? ipMaquina);
 		const puerto = puertoPublicado(m.contenedor?.puertos, p.valor);
 		if (direccion && puerto) migas.push({ id: f.id, modulo: h.id, direccion, puerto });
+		if ((f.entorno ?? maquina?.entorno) === 'perimetro-web') deCaraAInternet.add(f.id);
 		trampas.push({
 			id: f.id,
 			nombre: f.nombre,
@@ -344,6 +360,28 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 			const texto = textoMigas(t.id, migas);
 			if (texto) t.migas = texto;
 		}
+	if (trampas.some((t) => pide(t.manifiesto, '${sd.mundo}'))) {
+		const { dominio, semilla } = await identidad();
+		const deLasTrampas = new Map(
+			filas.map((f) => [
+				f.id,
+				{ modulo: f.modulo, parametros: (f.parametros ?? {}) as Record<string, unknown> }
+			])
+		);
+		for (const t of trampas)
+			if (pide(t.manifiesto, '${sd.mundo}'))
+				t.mundo = textoMundo(
+					construirMundo({
+						propia: t.id,
+						dominio,
+						/* Sin semilla aún (nunca se guardó el dominio): una estable del sensor. */
+						semilla: semilla ?? `sensor:${sensor}`,
+						perimetro: deCaraAInternet.has(t.id),
+						migas,
+						trampas: deLasTrampas
+					})
+				);
+	}
 	await anotarEspera(sensor, filas, trampas, descartados);
 	/*
 	 * La licencia de pago (la que coteja el candado), para que el sensor la
@@ -657,7 +695,12 @@ export async function recibirEventos(sensor: string, lineas: string[]): Promise<
 		console.error('could not prepare the marked bait secrets', err);
 		return async () => null;
 	});
-	const { recepcion, nuevos } = await guardarEntrega(sensor, lineas, credencial, marcas);
+	/* La cadena del mundo común (mundo-cadena.ts): sin poder prepararla, solo se pierde esa alerta. */
+	const cadena = await prepararCadena(sensor).catch((err) => {
+		console.error('could not prepare the shared-world chain', err);
+		return async () => null;
+	});
+	const { recepcion, nuevos } = await guardarEntrega(sensor, lineas, credencial, marcas, cadena);
 	/* Triaje automático (gratis): marca los eventos nuevos que casen una regla. */
 	aplicarTriajeAuto(nuevos);
 	return recepcion;
@@ -822,7 +865,8 @@ async function guardarEntrega(
 	sensor: string,
 	lineas: string[],
 	credencial: Awaited<ReturnType<typeof preparar>>,
-	marcas: Awaited<ReturnType<typeof prepararMarcas>> = async () => null
+	marcas: Awaited<ReturnType<typeof prepararMarcas>> = async () => null,
+	cadena: Awaited<ReturnType<typeof prepararCadena>> = async () => null
 ): Promise<{ recepcion: Recepcion; nuevos: Evento[] }> {
 	return db.transaction(async (tx) => {
 		const [fila] = await tx
@@ -1006,6 +1050,20 @@ async function guardarEntrega(
 						);
 						if (activadas.length && !prueba && !marca)
 							c = { ...c, alerta: alertaSembrada(activadas[0]), severidad: 'critica' };
+						/*
+						 * Un acceso que otras trampas del sensor dejan ver, usado en la suya
+						 * (mundo-cadena.ts): crítico, con el paso de la cadena.
+						 */
+						const paso =
+							prueba || marca || activadas.length
+								? null
+								: await cadena(lt, {
+										trampa: evento.trampa.id,
+										ip: normalizarIp(evento.origen.ip) ?? null,
+										usuario: evento.origen.usuario ?? null,
+										contrasena: leida.contrasena
+									});
+						if (paso) c = { ...c, alerta: alertaCadena(paso), severidad: 'critica' };
 						/* En su propio punto de guardado: si falla (p. ej. un id repetido), solo cae esta línea. */
 						let recibido: Date | null = null;
 						/* Con sus credenciales cifradas y enmascaradas en la línea; el hash es el de como llegó. */

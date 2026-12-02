@@ -47,10 +47,17 @@ RUN sh /modulos/catalogo-de-imagen.sh /modulos /catalogo
 FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 # Los paquetes de Alpine de la base, al día (openssl, zlib): la imagen oficial
 # de Node tarda en rehacerse cuando Alpine saca un arreglo.
-RUN apk upgrade --no-cache
+# Sin npm ni npx: la consola no los usa al ejecutarse y traen dependencias con
+# CVE que la imagen oficial tarda en arreglar (cross-spawn, CVE-2026-137199).
+RUN apk upgrade --no-cache \
+	&& rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ARG VERSION=0.0.0
+# Mes de publicación (AAAA-MM) para la fecha de fin de soporte de Ajustes → Updates
+# (docs/seguridad/politica-soporte.md §5). Vacío en un build sin publicar: no se enseña.
+ARG PUBLICADA=
 ENV NODE_ENV=production \
 	SUGARDADDY_VERSION=$VERSION \
+	SUGARDADDY_PUBLICADA=$PUBLICADA \
 	SUGARDADDY_MODULOS=/app/modulos \
 	GEO_DIR=/app/geo \
 	BODY_SIZE_LIMIT=16M \

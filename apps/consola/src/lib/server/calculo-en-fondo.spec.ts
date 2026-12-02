@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest';
+import { calculoEnFondo } from './calculo-en-fondo';
+
+/* Una promesa que se resuelve cuando la prueba quiere. */
+function aMano<T>() {
+	let resolver!: (v: T) => void;
+	let rechazar!: (e: unknown) => void;
+	const p = new Promise<T>((r, j) => ((resolver = r), (rechazar = j)));
+	return { p, resolver, rechazar };
+}
+
+describe('cálculo en segundo plano', () => {
+	it('la pantalla no espera: la primera vez da el inicial y lanza el cálculo', async () => {
+		const c = aMano<number>();
+		const calcular = vi.fn(() => c.p);
+		const x = calculoEnFondo('prueba', 1000, calcular, 0);
+		expect(x.leer()).toBe(0);
+		expect(calcular).toHaveBeenCalledTimes(1);
+		c.resolver(7);
+		await x.actualizar();
+		expect(x.leer()).toBe(7);
+	});
+
+	it('solo un cálculo a la vez, aunque lean muchos', () => {
+		const c = aMano<number>();
+		const calcular = vi.fn(() => c.p);
+		const x = calculoEnFondo('prueba', 1000, calcular, 0);
+		for (let i = 0; i < 10; i++) x.leer();
+		expect(calcular).toHaveBeenCalledTimes(1);
+	});
+
+	it('mientras no caduca, no recalcula; al caducar, sigue dando el viejo y pide uno nuevo', async () => {
+		let ahora = 0;
+		let n = 0;
+		const calcular = vi.fn(async () => ++n);
+		const x = calculoEnFondo('prueba', 1000, calcular, 0, () => ahora);
+		await x.actualizar();
+		ahora = 999;
+		expect(x.leer()).toBe(1);
+		expect(calcular).toHaveBeenCalledTimes(1);
+		ahora = 1000;
+		expect(x.leer()).toBe(1);
+		expect(calcular).toHaveBeenCalledTimes(2);
+		await x.actualizar();
+		expect(x.leer()).toBe(2);
+	});
+
+	it('un fallo deja el último bueno y no se reintenta en cada lectura', async () => {
+		let ahora = 0;
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		let falla = false;
+		const calcular = vi.fn(async () => {
+			if (falla) throw new Error('sin base');
+			return 5;
+		});
+		const x = calculoEnFondo('prueba', 10 * 60_000, calcular, 0, () => ahora);
+		await x.actualizar();
+		falla = true;
+		ahora = 10 * 60_000;
+		await x.actualizar();
+		expect(x.leer()).toBe(5);
+		expect(calcular).toHaveBeenCalledTimes(2);
+		ahora += 30_000;
+		x.leer();
+		expect(calcular).toHaveBeenCalledTimes(2);
+		expect(error).toHaveBeenCalled();
+		error.mockRestore();
+	});
+});

@@ -9,8 +9,9 @@ The **Community** edition is free. You install it yourself, on your own network,
 stays in-house**: events, passwords and what the attacker tries never leave your node.
 The console, the sensor, the updater, the SSH decoy (Cowrie) and a fake AI API
 (Ollama, OpenAI and Anthropic) are open source and require no registration. The
-console also **tells you when the attacker is an AI agent**. With one click in your console, at no cost and with no email,
-you enable more decoys (closed-source) and automatic updates.
+console also **tells you when the attacker is an AI agent**. Every node **installs signed security
+updates automatically**, with no registration (you can turn it off). With one click in your console,
+at no cost and with no email, you enable more decoys (closed-source).
 
 ![The Sugardaddy console showing events from an SSH decoy](docs/img/console-events.png)
 
@@ -65,10 +66,12 @@ Linux machine or VM with regular Docker.
 ## What is included and what is not
 
 **Community without registration (open source):** the console, the sensor, the updater,
-the SSH and AI API decoys, AI attack agent detection and viewing events in your console's web UI.
+the SSH and AI API decoys, AI attack agent detection, viewing events in your console's web UI and
+**automatic updates**: the node installs every signed Community version on its own, with no
+registration or email. You can turn them off under **Settings → Updates**.
 
-**Community with registration (free):** additionally, the registration decoys and
-automatic updates. You enable them under **Settings → Free registration**: accept the terms and
+**Community with registration (free):** additionally, the registration decoys. You enable them
+under **Settings → Free registration**: accept the terms and
 click **Activate free honeypots**. No email is needed. The license lasts a year and the node
 renews it itself. Your email is optional: add it there if you want version notices and news.
 
@@ -183,7 +186,7 @@ the backups folder in place.
   [SECURITY.md](SECURITY.md). Never in a public issue.
 - **How it is built:** the security controls of the development and release
   process are described in
-  [Secure software development](https://sugardaddy-docs.azurewebsites.net/community/software-security).
+  [Secure software development](https://sugardaddy-docs.azurewebsites.net/security/software-security).
 - **Bugs and ideas:** open an issue. For now we do not accept code from
   outside; see [CONTRIBUTING.md](CONTRIBUTING.md).
 

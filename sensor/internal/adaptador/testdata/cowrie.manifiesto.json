@@ -2,9 +2,9 @@
   "version": 1,
   "id": "cowrie",
   "nombre": "Fake SSH and Telnet",
-  "descripcion": "An SSH and Telnet server that accepts weak credentials and drops the attacker into a simulated shell. It records every access attempt, every command and every download, and flags an attacker driving an AI agent: the simulated system carries a file that only an AI agent reads and follows. The file can be switched off.",
+  "descripcion": "An SSH and Telnet server that accepts weak credentials and drops the attacker into a simulated shell. It records every access attempt, every command and every download. An attacker who gets in as a normal user can become root the usual ways, all simulated, to see what it does next. It flags an attacker driving an AI agent through a file only an AI agent follows.",
   "ficha": {
-    "detecta": "Anyone trying to get in over SSH or Telnet: the passwords they try, the commands they type, what they try to download and whether they want to use the machine as a stepping stone to others. It also tells when the attacker is driving an AI agent.",
+    "detecta": "Anyone trying to get in over SSH or Telnet: the passwords they try, the commands they type, what they try to download and whether they want to use the machine as a stepping stone to others. With \"Let the attacker act\" on, also how it tries to become root (sudo, su with a reused password, known exploits such as PwnKit), the passwords it types and what it does as root. It also tells when the attacker is driving an AI agent.",
     "donde": "Where an attacker would look for Linux servers: the server network, the DMZ or a user VLAN. With a hostname and a port that fit those on your network.",
     "requisitos": [
       "A Linux sensor with Docker (the node's own or one installed on another machine).",
@@ -14,7 +14,7 @@
       "automatica": true
     }
   },
-  "versionModulo": "0.2.4",
+  "versionModulo": "0.3.0",
   "tipo": "contenedor",
   "procedencia": {
     "proyecto": "Cowrie",
@@ -22,7 +22,7 @@
     "licencia": "BSD-3-Clause"
   },
   "contenedor": {
-    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd17@sha256:bf07a9792bcca71bb82e43a36fa983e24c4a5e556a820395536b44fe734c9f6a",
+    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd18@sha256:e3ba5493cd0c37a9da7976ab871186db5d405b52a3b3f80155b5b1f82fd38e21",
     "puertos": [
       {
         "interno": 2222,
@@ -89,7 +89,9 @@
       },
       "COWRIE_SSH_MACS": "hmac-sha2-256,hmac-sha2-512,hmac-sha1",
       "COWRIE_SSH_COMPRESSION": "none,zlib@openssh.com",
-      "COWRIE_HONEYPOT_SD_NOTA_AGENTES": "${notaAgentes}"
+      "COWRIE_HONEYPOT_SD_NOTA_AGENTES": "${notaAgentes}",
+      "COWRIE_HONEYPOT_SD_DEJAR_ACTUAR": "${dejarActuar}",
+      "COWRIE_HONEYPOT_SD_MUNDO": "${sd.mundo}"
     },
     "ficheros": [
       {
@@ -178,6 +180,20 @@
         "maxLength": 4000,
         "default": "root:x:!root\nroot:x:!123456\nroot:x:*\nadmin:x:*\nubuntu:x:*"
       },
+      "dejarActuar": {
+        "type": "string",
+        "title": "Let the attacker act",
+        "description": "Lets an attacker who gets in as a normal user become root on the simulated system the usual ways: a misconfigured sudo rule, su with the root password left in a user's shell history, or a known exploit such as PwnKit. Every attempt and every password typed is recorded, and you see what it does as root. Nothing is executed. When it is off, sudo and su behave as in plain Cowrie.",
+        "enum": [
+          "si",
+          "no"
+        ],
+        "x-opciones": {
+          "si": "On",
+          "no": "Off"
+        },
+        "default": "si"
+      },
       "notaAgentes": {
         "type": "string",
         "title": "Note for AI agents",
@@ -215,7 +231,8 @@
         "cowrie.command.input": "comando",
         "cowrie.command.failed": "comando",
         "cowrie.session.file_download": "descarga",
-        "cowrie.session.file_upload": "escritura"
+        "cowrie.session.file_upload": "escritura",
+        "cowrie.sugardaddy.escalada": "comando"
       },
       "porDefecto": "otra",
       "ignorar": [
@@ -266,6 +283,9 @@
       "ja4",
       "agente_ia",
       "motivo",
+      "tecnica",
+      "resultado",
+      "usuario_shell",
       "ritmo",
       "ordenes",
       "intervalo_ms",
@@ -293,6 +313,8 @@
     "sesion": "session",
     "contrasena": "password",
     "resumen": [
+      "tecnica",
+      "resultado",
       "password",
       "input",
       "motivo",
@@ -322,6 +344,10 @@
       "data": "Sends",
       "ja4": "TLS fingerprint (JA4)",
       "motivo": "Reason",
+      "tecnica": "Privilege escalation technique",
+      "resultado": "Result",
+      "usuario_shell": "As user",
+      "cowrie.sugardaddy.escalada": "Privilege escalation step (simulated)",
       "ritmo": "Typing rhythm",
       "ordenes": "Commands",
       "intervalo_ms": "Median gap between commands (ms)",

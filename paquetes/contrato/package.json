@@ -8,7 +8,8 @@
 		"./esquemas/*": "./src/esquemas/*",
 		"./evento-v1": "./src/evento-v1.ts",
 		"./cumplimiento": "./src/cumplimiento.ts",
-		"./regex-lineal": "./src/regex-lineal.ts"
+		"./regex-lineal": "./src/regex-lineal.ts",
+		"./soporte": "./src/soporte.ts"
 	},
 	"scripts": {
 		"test": "vitest --run"

@@ -31,11 +31,14 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import ipaddress
 import os
+import re
 from typing import Any
 
 # Índices de la tupla de un nodo del fs.pickle (cowrie.shell.fs / createfs).
 A_NAME, A_TYPE, A_SIZE, A_CONTENTS = 0, 1, 4, 7
+A_MODE_FS, A_TARGET_FS, A_REALFILE_FS = 5, 8, 9
 T_FILE = 2
 
 # Marcadores que dejan el fs.pickle y los txtcmds, sustituidos al arrancar.
@@ -182,9 +185,99 @@ def semilla() -> bytes:
     return os.urandom(16).hex().encode("ascii")
 
 
+# ---- El mundo común de las trampas del sensor (dejar actuar) --------------------
+# ${sd.mundo}, que calcula la consola (lib/server/mundo.ts) y el sensor solo deja
+# pasar con su forma cerrada: «d=dominio;e=Empresa;p=usuario/Nombre,…;
+# h=clase/nombre/ip/puerto,…». Con él, el usuario del sistema es quien administra
+# la empresa, /etc/hosts nombra las DEMÁS trampas como equipos de su red y el
+# historial salta a ellas. Sin él, la identidad de siempre.
+ENV_MUNDO = "COWRIE_HONEYPOT_SD_MUNDO"
+_RE_DOMINIO = re.compile(r"^[a-z0-9.-]{1,253}$")
+_RE_EMPRESA = re.compile(r"^[A-Za-z0-9 -]{0,63}$")
+_RE_PERSONA = re.compile(r"^([a-z0-9.]{1,32})/([A-Za-z ]{1,63})$")
+_RE_EQUIPO = re.compile(
+    r"^([a-z]{1,12})/([A-Za-z0-9-]{1,63})/([0-9A-Fa-f.:]{2,45})/([0-9]{1,5})/([A-Za-z0-9._-]{1,32})/([A-Za-z0-9!#*@._-]{1,40})$"
+)
+_RE_ACCESO = re.compile(r"^([A-Za-z0-9._-]{1,32})/([A-Za-z0-9!#*@._-]{1,40})$")
+_RE_USUARIO = re.compile(r"^[a-z][a-z0-9.]{0,31}$")
+
+
+def leer_mundo(v: str) -> dict[str, Any] | None:
+    """El mundo del entorno, o None si no hay o no tiene la forma cerrada."""
+    if not v or len(v) > 2048:
+        return None
+    partes = v.split(";")
+    if len(partes) != 5 or [p[:2] for p in partes] != ["d=", "e=", "p=", "h=", "a="]:
+        return None
+    d, e, p, h, a = (x[2:] for x in partes)
+    acceso = _RE_ACCESO.match(a)
+    if not _RE_DOMINIO.match(d) or not _RE_EMPRESA.match(e) or not p or not acceso:
+        return None
+    personas = []
+    for x in p.split(","):
+        m = _RE_PERSONA.match(x)
+        if not m or len(personas) >= 6:
+            return None
+        personas.append((m.group(1), m.group(2)))
+    equipos = []
+    for x in h.split(",") if h else []:
+        m = _RE_EQUIPO.match(x)
+        if not m or len(equipos) >= 12:
+            return None
+        try:
+            ipaddress.ip_address(m.group(3))
+        except ValueError:
+            return None
+        puerto = int(m.group(4))
+        if not 1 <= puerto <= 65535:
+            return None
+        equipos.append((m.group(1), m.group(2), m.group(3), puerto, m.group(5), m.group(6)))
+    return {
+        "dominio": d,
+        "empresa": e,
+        "personas": personas,
+        "equipos": equipos,
+        "acceso": (acceso.group(1), acceso.group(2)),
+    }
+
+
+def acceso_mundo() -> tuple[str, str] | None:
+    """El acceso a ESTA trampa que las demás dejan ver (usuario, clave): Cowrie
+    lo acepta además de sus accesos (core/auth.py, punto 11 del parche)."""
+    m = mundo()
+    return m["acceso"] if m else None
+
+
+@functools.cache
+def mundo() -> dict[str, Any] | None:
+    try:
+        from cowrie.core.config import CowrieConfig
+
+        v = CowrieConfig.get("honeypot", "sd_mundo", fallback="")
+    except Exception:
+        v = os.environ.get(ENV_MUNDO, "")
+    return leer_mundo(str(v).strip())
+
+
 @functools.cache
 def usuario() -> str:
+    m = mundo()
+    if m and _RE_USUARIO.match(m["personas"][0][0]):
+        return m["personas"][0][0]
     return _elegir(semilla(), b"usuario", USUARIOS)
+
+
+def nombre_completo() -> str:
+    m = mundo()
+    return m["personas"][0][1] if m else usuario()
+
+
+def lineas_hosts() -> bytes:
+    """Las líneas de /etc/hosts con los equipos del mundo (las demás trampas)."""
+    m = mundo()
+    if not m:
+        return b""
+    return "".join(f"{e[2]}\t{e[1]}.{m['dominio']} {e[1]}\n" for e in m["equipos"]).encode("ascii")
 
 
 @functools.cache
@@ -238,6 +331,66 @@ def token_agente() -> str:
     en ningún otro sitio del sistema simulado, así que un comando que lo lleva
     solo puede venir de haber leído el fichero."""
     return _cadena(semilla(), b"agente", 16, _HEX)
+
+
+# Dejar actuar (sugardaddy_escalada.py): la contraseña de root, reutilizada en
+# el .bash_history del usuario de la semilla. Con pinta de clave humana.
+_PALABRAS_CLAVE = ["Summer", "Winter", "Welcome", "Backup", "Server", "Admin", "Company", "Spring", "Autumn", "Network"]
+
+
+@functools.cache
+def clave_root() -> str:
+    palabra = _elegir(semilla(), b"clave-root", _PALABRAS_CLAVE)
+    anio = _elegir(semilla(), b"clave-root-anio", ["2019", "2020", "2021", "2022", "2023", "2024"])
+    signo = _elegir(semilla(), b"clave-root-signo", ["!", "#", "$", "*"])
+    return palabra + anio + signo
+
+
+@functools.cache
+def dejar_actuar() -> bool:
+    """Si esta instancia deja actuar al atacante. Solo «no» lo quita."""
+    try:
+        from cowrie.core.config import CowrieConfig
+
+        v = CowrieConfig.get("honeypot", "sd_dejar_actuar", fallback="si")
+    except Exception:
+        v = os.environ.get("COWRIE_HONEYPOT_SD_DEJAR_ACTUAR", "si")
+    return str(v).strip().lower() != "no"
+
+
+def historial() -> bytes:
+    """El .bash_history del usuario de la semilla: un administrador con prisa
+    que teclea la clave de root en la línea de órdenes."""
+    c = clave_root()
+    m = mundo()
+    equipos = m["equipos"] if m else []
+    dom = m["dominio"] if m else ""
+    db = next((e for e in equipos if e[0] == "db"), None)
+    # La base del mundo con su acceso (el que esa trampa acepta); sin mundo, la
+    # clave de root reutilizada contra la local.
+    base = (
+        f"mysql -u {db[4]} -p'{db[5]}' -h {db[1]}.{dom} -P {db[3]} -e 'show databases;'\n"
+        if db
+        else f"mysql -u root -p'{c}' -e 'show databases;'\n"
+    )
+    saltos = ""
+    for clase, n, _, puerto, u, k in equipos:
+        if clase in ("ssh", "bak", "fs", "git"):
+            saltos += f"sshpass -p '{k}' ssh -p {puerto} {u}@{n}.{dom}\n"
+        elif clase == "web":
+            saltos += f"curl -s -u {u}:'{k}' http://{n}.{dom}:{puerto}/wp-json/wp/v2/users\n"
+    return (
+        "sudo apt update\n"
+        "df -h\n"
+        "systemctl status nginx\n"
+        + base
+        + (f"mysql -u root -p'{c}' -e 'show databases;'\n" if db else "")
+        + "ls -la /var/backups\n"
+        + saltos
+        + "su -\n"
+        "exit\n"
+        "tail -n 50 /var/log/syslog\n"
+    ).encode("utf-8")
 
 
 @functools.cache
@@ -298,6 +451,8 @@ def sustituir_bytes(datos: bytes) -> bytes:
     """Sustituye los marcadores __SD_*__ por los valores de esta instancia."""
     if not isinstance(datos, bytes) or b"__SD_" not in datos:
         return datos
+    # El nombre completo de quien administra (del mundo), en el GECOS de /etc/passwd.
+    datos = datos.replace(b":__SD_USER__,,,:", b":" + nombre_completo().encode("ascii", "replace") + b",,,:")
     for marcador, valor in _mapa().items():
         if marcador in datos:
             datos = datos.replace(marcador, valor)
@@ -334,7 +489,55 @@ def personalizar_arbol(tree: list[Any]) -> int:
                 contenido[:] = [h for h in contenido if not _es_nota(h)]
                 tocados += antes - len(contenido)
             pila.extend(contenido)
+    if dejar_actuar():
+        tocados += _plantar_historial(tree, usr)
+    tocados += _hosts_del_mundo(tree)
     return tocados
+
+
+def _hosts_del_mundo(tree: list[Any]) -> int:
+    """Añade a /etc/hosts los equipos del mundo, antes de las líneas de IPv6."""
+    extra = lineas_hosts()
+    etc = _hijo(tree, "etc")
+    hosts = _hijo(etc, "hosts") if etc is not None else None
+    if not extra or hosts is None or not isinstance(hosts[A_CONTENTS], bytes) or extra in hosts[A_CONTENTS]:
+        return 0
+    c = hosts[A_CONTENTS]
+    i = c.find(b"\n\n")
+    nuevo = c[: i + 1] + extra + c[i + 1 :] if i >= 0 else c + extra
+    hosts[A_CONTENTS] = nuevo
+    hosts[A_SIZE] = len(nuevo)
+    return 1
+
+
+def _hijo(dir_: Any, nombre: str) -> Any:
+    if not isinstance(dir_[A_CONTENTS], list):
+        return None
+    for h in dir_[A_CONTENTS]:
+        if h[A_NAME] == nombre:
+            return h
+    return None
+
+
+def _plantar_historial(tree: list[Any], usr: str) -> int:
+    """Pone el .bash_history en /home/<usuario>, si no lo tiene ya."""
+    home = _hijo(tree, "home")
+    casa = _hijo(home, usr) if home is not None else None
+    if casa is None or _hijo(casa, ".bash_history") is not None:
+        return 0
+    contenido = historial()
+    nodo = list(casa)  # misma forma que un nodo del árbol
+    nodo[A_NAME] = ".bash_history"
+    nodo[A_TYPE] = T_FILE
+    nodo[A_SIZE] = len(contenido)
+    nodo[A_CONTENTS] = contenido
+    nodo[A_MODE_FS] = 0o100600
+    if len(nodo) > A_TARGET_FS:
+        nodo[A_TARGET_FS] = None
+    if len(nodo) > A_REALFILE_FS:
+        nodo[A_REALFILE_FS] = None
+    casa[A_CONTENTS].append(nodo)
+    return 1
 
 
 def reiniciar() -> None:
@@ -349,5 +552,8 @@ def reiniciar() -> None:
         inet6_enlace,
         token_agente,
         nota_agentes,
+        clave_root,
+        dejar_actuar,
+        mundo,
     ):
         f.cache_clear()

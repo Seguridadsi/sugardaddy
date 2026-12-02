@@ -53,6 +53,9 @@ const (
 // Prueba es el prueba.yaml del módulo, pasado a JSON.
 type Prueba struct {
 	Parametros map[string]any `json:"parametros"`
+	// Mundo: lo que la consola mandaría en ${sd.mundo} (la empresa común a las
+	// trampas del sensor). Vacío: la trampa usa el suyo.
+	Mundo string `json:"mundo"`
 	// Segundos que se deja arrancar a la trampa antes de atacarla.
 	Arranque int      `json:"arranque"`
 	Ataques  []Ataque `json:"ataques"`
@@ -207,7 +210,7 @@ func probar(rutaM, rutaP, imagen, atacante, socket, motorSeguro, datos, licencia
 		}
 		fmt.Println("modo IP propia: red de banco", redBanco, "con subred", subredBanco)
 	}
-	trampa := plan.TrampaPlan{ID: "prueba-" + m.ID, Nombre: "Prueba", Manifiesto: m, Parametros: p.Parametros}
+	trampa := plan.TrampaPlan{ID: "prueba-" + m.ID, Nombre: "Prueba", Manifiesto: m, Parametros: p.Parametros, Mundo: p.Mundo}
 	// Un sensor por módulo: dos pruebas a la vez no se retiran las trampas.
 	sensor := "banco-" + m.ID
 	pl := plan.Plan{Sensor: sensor, Trampas: []plan.TrampaPlan{trampa}}

@@ -4,7 +4,8 @@
  * en cuando el fichero de versión del repositorio público y, si hay una mayor,
  * lo deja apuntado para enseñar un aviso. Best-effort: si no hay red, no pasa
  * nada. Un nodo gestionado (dado de alta en un panel) se actualiza por ahí y
- * esto no corre. No instala nada: solo avisa; actualizar lo decide la persona.
+ * esto no corre. El aviso no instala nada; lo que se instala solo es la versión firmada
+ * de considerarCommunity, con la actualización automática (encendida de serie, D4).
  */
 import { env } from '$env/dynamic/private';
 import { compararVersiones } from '@sugardaddy/canal';

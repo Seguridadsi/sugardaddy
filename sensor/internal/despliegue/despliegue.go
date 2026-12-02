@@ -314,6 +314,12 @@ func config(o Opciones, sensor, licenciaRuta string, s plan.TrampaPlan, conDisco
 				}
 				return ""
 			}
+			if nombre == "sd.mundo" {
+				if esMundo(s.Mundo) {
+					return s.Mundo
+				}
+				return ""
+			}
 			if nombre == "sd.ipsAnfitrion" {
 				// La que anuncia es por la que le llegan: la suya, si tiene una.
 				if escucha != "" {
@@ -1726,6 +1732,66 @@ func esMigas(v string) bool {
 		c := strings.Split(p, ",")
 		n, err := strconv.Atoi(c[2])
 		if net.ParseIP(c[1]) == nil || err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	return true
+}
+
+// La forma cerrada de ${sd.mundo} (la misma que comprueba la consola en
+// lib/server/mundo.ts): dominio, empresa, de 1 a 6 personas y hasta 12 equipos,
+// cada equipo con el acceso que su trampa acepta y el acceso a la propia
+// (a=usuario/clave), todo ASCII y sin nada que pueda partir el entorno.
+var (
+	reMundoDominio = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
+	reMundoEmpresa = regexp.MustCompile(`^[A-Za-z0-9 -]{0,63}$`)
+	reMundoPersona = regexp.MustCompile(`^[a-z0-9.]{1,32}/[A-Za-z ]{1,63}$`)
+	reMundoEquipo  = regexp.MustCompile(`^[a-z]{1,12}/[A-Za-z0-9-]{1,63}/[0-9A-Fa-f.:]{2,45}/[0-9]{1,5}/[A-Za-z0-9._-]{1,32}/[A-Za-z0-9!#*@._-]{1,40}$`)
+	reMundoAcceso  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}/[A-Za-z0-9!#*@._-]{1,40}$`)
+)
+
+// esMundo: lo que manda la consola en Mundo tiene la forma cerrada; lo que no,
+// no llega a la trampa.
+func esMundo(v string) bool {
+	if v == "" || len(v) > 2048 {
+		return false
+	}
+	partes := strings.Split(v, ";")
+	if len(partes) != 5 {
+		return false
+	}
+	for i, pref := range []string{"d=", "e=", "p=", "h=", "a="} {
+		if !strings.HasPrefix(partes[i], pref) {
+			return false
+		}
+		partes[i] = partes[i][2:]
+	}
+	if !reMundoDominio.MatchString(partes[0]) || !reMundoEmpresa.MatchString(partes[1]) || !reMundoAcceso.MatchString(partes[4]) {
+		return false
+	}
+	personas := strings.Split(partes[2], ",")
+	if partes[2] == "" || len(personas) > 6 {
+		return false
+	}
+	for _, p := range personas {
+		if !reMundoPersona.MatchString(p) {
+			return false
+		}
+	}
+	if partes[3] == "" {
+		return true
+	}
+	equipos := strings.Split(partes[3], ",")
+	if len(equipos) > 12 {
+		return false
+	}
+	for _, e := range equipos {
+		if !reMundoEquipo.MatchString(e) {
+			return false
+		}
+		c := strings.Split(e, "/")
+		n, err := strconv.Atoi(c[3])
+		if net.ParseIP(c[2]) == nil || err != nil || n < 1 || n > 65535 {
 			return false
 		}
 	}

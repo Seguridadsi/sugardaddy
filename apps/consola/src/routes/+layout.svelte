@@ -120,6 +120,7 @@
 				data.mantenimiento && 'mantenimiento',
 				data.modoDesarrollo && 'desarrollo',
 				data.partnerFuera && 'partner',
+				data.baja && 'baja',
 				data.ca && 'ca',
 				data.marca && 'marca',
 				data.anfitrion && 'anfitrion',
@@ -339,6 +340,16 @@
 							</p>
 						{/if}
 
+						{#if avisoActual === 'baja' && data.baja}
+							<p class="emergencia">
+								This node was offboarded from {data.operador} Central on {fechaLarga(
+									data.baja.baja
+								)}. Unless the offboarding is undone, from {fechaLarga(data.baja.pasa)} it will move to
+								the free Community edition and keep receiving security updates automatically. Paid honeypots
+								stop when the license ends. Contact {data.operador} if this is not expected.
+							</p>
+						{/if}
+
 						{#if avisoActual === 'marca' && data.marca}
 							<p class="emergencia">
 								{#if data.marca.registro}
@@ -469,8 +480,8 @@
 										href="https://github.com/Seguridadsi/sugardaddy/blob/main/docs/INSTALL.md#update"
 										rel="noopener noreferrer">How to update</a
 									>
-									{#if data.community}or <a href="/settings#free-registration"
-											>activate the free honeypots so it installs automatically</a
+									{#if data.community}or <a href="/settings?tab=updates#actualizaciones"
+											>turn on automatic updates</a
 										>{/if}.
 								{/if}
 							</p>

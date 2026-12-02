@@ -31,6 +31,8 @@ import {
 	cortar,
 	darDeAlta,
 	estadoCanal,
+	estadoBaja,
+	antesCloud,
 	latir,
 	reanudar,
 	relevoEnCurso,
@@ -75,6 +77,8 @@ import { estadoEstadisticas, guardarEstadisticas } from '$lib/server/estadistica
 import { estadoClaveSello, rotarClaveSello } from '$lib/server/balizas-sello';
 import { MODULOS_REGISTRO } from '$lib/server/modulos-gratis';
 import { DIAS_IP_REGISTRO, MESES_REGISTRO } from '@sugardaddy/canal';
+import { finDeSoporteTexto } from '@sugardaddy/contrato/soporte';
+import { env as entorno } from '$env/dynamic/private';
 import { db, schema as s } from '$lib/server/db';
 import {
 	aceptar,
@@ -185,7 +189,20 @@ export const load = async ({ locals, url }) => {
 		espacio: esp,
 		estimacion: estimacion(esp, cons.dias),
 		canal: await estadoCanal(),
+		/* La baja en el panel y el paso a Community (D3-A). */
+		baja: await estadoBaja(),
+		antesCloud: await (async () => {
+			const a = await antesCloud();
+			return a ? { cuando: a.cuando, cliente: a.cliente, panel: a.panel } : null;
+		})(),
 		version: (await cabecera()).cliente.version,
+		/*
+		 * Fin del soporte de la versión instalada (CRA art. 13.19): mes de publicación + 60 meses.
+		 * El mes lo graba la publicación en la imagen; sin él (build local) no se enseña.
+		 */
+		finSoporte: entorno.SUGARDADDY_PUBLICADA
+			? finDeSoporteTexto(entorno.SUGARDADDY_PUBLICADA)
+			: null,
 		/* Lo instalado con SBOM descargable (sbom.ts): vacío sin credencial del registro. */
 		sbom: sbomDisponible()
 			? (await imagenesInstaladas()).map((i) => ({
@@ -494,11 +511,11 @@ export const actions = {
 				error: 'This node is managed by a Central; auto-update is controlled from there.'
 			});
 		const activo = (await request.formData()).get('activar') === 'on';
-		const { estado, correo } = await estadoRegistro();
-		if (activo && (estado === 'sin' || estado === 'invalida'))
-			return fail(400, { error: 'Automatic updates are enabled through registration.' });
+		/* Sin registro (D4 del plan del CRA): solo la versión firmada, ningún dato personal. */
+		const antes = await autoActualizar();
+		const { correo } = await estadoRegistro();
 		await guardarAutoActualizar(u.correo, {
-			decidido: true,
+			decidido: antes.decidido,
 			activo,
 			correo,
 			consentimiento: activo ? new Date().toISOString() : null

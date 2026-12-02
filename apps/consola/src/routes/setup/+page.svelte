@@ -154,14 +154,15 @@
 				{:else if p.id === 'registro'}
 					{#if h.registrado}
 						<p>
-							The free honeypots are active: this console has the full free catalog and updates
-							itself. Details in <a href="/settings#free-registration">Settings</a>.
+							The free honeypots are active: this console has the full free catalog. Details in <a
+								href="/settings#free-registration">Settings</a
+							>.
 						</p>
 					{:else}
 						<p>
 							Activate the free honeypots in one click, at no cost and without an email address, to
-							unlock the rest of the free catalog and automatic updates. Until then only the SSH
-							honeypot is available.
+							unlock the rest of the free catalog. Until then only the SSH honeypot is available.
+							Automatic updates do not need it: they are on for every node.
 						</p>
 						<div class="acciones">
 							<a class="boton principal" href="/settings#free-registration"

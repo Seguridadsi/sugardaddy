@@ -7,6 +7,7 @@ import { plataformaDe } from '$lib/destinos';
 import type { Mapa } from '$lib/mapa-despliegue';
 import { honeycosas } from './catalogo';
 import { estadosVisibles } from './colocacion';
+import { eventosPorTrampaDesde } from './consultas';
 import { db, schema as s } from './db';
 import { hechosDe } from './hechos';
 import { armarMapa } from './mapa-despliegue-armar';
@@ -19,7 +20,7 @@ const direccionesDe = (v: unknown): string[] =>
 
 export async function mapaDespliegue(origen: { host: string; puerto: number }): Promise<Mapa> {
 	const ahora = Date.now();
-	const desde = new Date(ahora - DIA);
+	const cuentas = eventosPorTrampaDesde(new Date(ahora - DIA));
 	const [sensoresFilas, destinosFilas, trampas, balizas, rele, estados] = await Promise.all([
 		db.select().from(s.sensores).orderBy(s.sensores.creado),
 		db.select().from(s.destinos).orderBy(s.destinos.creado),
@@ -36,10 +37,10 @@ export async function mapaDespliegue(origen: { host: string; puerto: number }): 
 				donde: s.trampas.donde,
 				senalTrampa: s.trampas.senalTrampa,
 				plantilla: s.trampas.plantilla,
-				/* "trampas"."id" con su tabla: drizzle escribiría ${s.trampas.id} como "id" a secas, el de eventos. */
-				eventos: sql<number>`(select count(*)::int from ${s.eventos} e where e.trampa = "trampas"."id" and e.cuando >= ${desde.toISOString()}::timestamptz and e.escaner is null)`
+				eventos: sql<number>`coalesce(${cuentas.eventos}, 0)::int`
 			})
 			.from(s.trampas)
+			.leftJoin(cuentas, eq(cuentas.trampa, s.trampas.id))
 			.orderBy(s.trampas.creado),
 		db
 			.select({

@@ -3,15 +3,21 @@
 # El sistema simulado lleva una nota para agentes de IA (un AGENTS.md en el home
 # del usuario): leerla y seguirla los delata (imagen/sugardaddy.py). Va puesta
 # de serie y se quita con el parámetro notaAgentes.
+# Dejar actuar (imagen/sugardaddy_escalada.py, parámetro dejarActuar, puesto de
+# serie): quien entra con un usuario normal puede hacerse root en el sistema
+# simulado por los caminos de siempre (sudo mal puesto con escape de GTFOBins,
+# su con la clave de root que deja ver un .bash_history, exploits conocidos
+# como PwnKit), para ver qué hace como root. Cada paso es un evento
+# cowrie.sugardaddy.escalada. Nada se ejecuta de verdad.
 version: 1
 id: cowrie
 nombre: Fake SSH and Telnet
 descripcion: >-
   An SSH and Telnet server that accepts weak credentials and drops the attacker
   into a simulated shell. It records every access attempt, every command and
-  every download, and flags an attacker driving an AI agent: the simulated
-  system carries a file that only an AI agent reads and follows. The file can
-  be switched off.
+  every download. An attacker who gets in as a normal user can become root
+  the usual ways, all simulated, to see what it does next. It flags an
+  attacker driving an AI agent through a file only an AI agent follows.
 # Ataque si está en la red interna (abre incidente al primer toque); fuera, por puntos.
 alerta:
   fidelidad: interno
@@ -19,8 +25,10 @@ ficha:
   detecta: >-
     Anyone trying to get in over SSH or Telnet: the passwords they try, the
     commands they type, what they try to download and whether they want to use
-    the machine as a stepping stone to others. It also tells when the attacker
-    is driving an AI agent.
+    the machine as a stepping stone to others. With "Let the attacker act" on,
+    also how it tries to become root (sudo, su with a reused password, known
+    exploits such as PwnKit), the passwords it types and what it does as root.
+    It also tells when the attacker is driving an AI agent.
   donde: >-
     Where an attacker would look for Linux servers: the server network, the DMZ
     or a user VLAN. With a hostname and a port that fit those on your network.
@@ -29,7 +37,7 @@ ficha:
     - Open in that machine's firewall the port you choose.
   instalacion:
     automatica: true
-versionModulo: 0.2.4
+versionModulo: 0.3.0
 tipo: contenedor
 procedencia:
   proyecto: Cowrie
@@ -41,8 +49,8 @@ contenedor:
   # sin JA4H ni el resto de JA4+ con licencia FoxIO 1.1 (no comercial), y con
   # tope en lo que apunta del atacante (ver COWRIE_OUTPUT_JSONLOG_MAX_BYTES_DAY).
   # La construye y deja aquí su digest herramientas/publicar-trampa.sh cowrie.
-  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd17@sha256:043193bc21841468dc97d6abce9d63b111fa0e40c921b47c07bbf06d6e48a173
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd17@sha256:043193bc21841468dc97d6abce9d63b111fa0e40c921b47c07bbf06d6e48a173
+  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd18@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd18@sha256:0000000000000000000000000000000000000000000000000000000000000000
   # Sin imagen pública: la de Docker Hub (cowrie/cowrie) lleva JA4+ con
   # licencia FoxIO 1.1 y no tiene el tope de cowrie.json. A un sensor sin
   # credencial del registro (anterior a la 0.12.1, o sin relevo) la consola
@@ -133,6 +141,13 @@ contenedor:
     # la quita entera (ni el AGENTS.md en el sistema simulado, ni marca en los
     # eventos). Cualquier otro valor deja el de serie de la trampa, que es puesta.
     COWRIE_HONEYPOT_SD_NOTA_AGENTES: ${notaAgentes}
+    # Dejar actuar (imagen/sugardaddy_escalada.py): «no» deja sudo y su como los
+    # trae Cowrie; cualquier otro valor, lo de serie (puesto).
+    COWRIE_HONEYPOT_SD_DEJAR_ACTUAR: ${dejarActuar}
+    # La empresa común a las trampas del sensor (imagen/sugardaddy_fs.py,
+    # mundo): quien administra es el usuario del sistema, y /etc/hosts y el
+    # historial nombran las demás trampas. Vacío: la identidad de siempre.
+    COWRIE_HONEYPOT_SD_MUNDO: ${sd.mundo}
   ficheros:
     # Formato de Cowrie: usuario:x:contraseña, con * para cualquiera y ! para rechazar.
     - { destino: /cowrie/sd-etc/userdb.txt, contenido: '${accesos}' }
@@ -204,6 +219,21 @@ parametros:
         root:x:*
         admin:x:*
         ubuntu:x:*
+    dejarActuar:
+      type: string
+      title: Let the attacker act
+      description: >-
+        Lets an attacker who gets in as a normal user become root on the
+        simulated system the usual ways: a misconfigured sudo rule, su with the
+        root password left in a user's shell history, or a known exploit such as
+        PwnKit. Every attempt and every password typed is recorded, and you see
+        what it does as root. Nothing is executed. When it is off, sudo and su
+        behave as in plain Cowrie.
+      enum: ['si', 'no']
+      x-opciones:
+        'si': 'On'
+        'no': 'Off'
+      default: 'si'
     notaAgentes:
       type: string
       title: Note for AI agents
@@ -239,6 +269,8 @@ eventos:
       cowrie.command.failed: comando
       cowrie.session.file_download: descarga
       cowrie.session.file_upload: escritura
+      # Dejar actuar: cada paso de la subida de privilegios fingida.
+      cowrie.sugardaddy.escalada: comando
     porDefecto: otra
     ignorar:
       - cowrie.log.closed
@@ -292,6 +324,10 @@ eventos:
     # Al cerrar la sesión, su ritmo (human, pasted, scripted, agent o unknown) y las
     # cifras de las que sale (imagen/sugardaddy.py, seguir_sesion). La consola lo
     # enseña como una pista más de quién hay al otro lado (lib/quien-es.ts).
+    # Dejar actuar (imagen/sugardaddy_escalada.py): cómo intenta hacerse root.
+    - tecnica
+    - resultado
+    - usuario_shell
     - ritmo
     - ordenes
     - intervalo_ms
@@ -319,7 +355,21 @@ eventos:
     - periodo_s
   sesion: session
   contrasena: password
-  resumen: [password, input, motivo, url, filename, version, duration, data, aviso, omitidos]
+  resumen:
+    [
+      tecnica,
+      resultado,
+      password,
+      input,
+      motivo,
+      url,
+      filename,
+      version,
+      duration,
+      data,
+      aviso,
+      omitidos
+    ]
   etiquetas:
     session: Session
     protocol: Protocol
@@ -338,6 +388,10 @@ eventos:
     data: Sends
     ja4: TLS fingerprint (JA4)
     motivo: Reason
+    tecnica: Privilege escalation technique
+    resultado: Result
+    usuario_shell: As user
+    cowrie.sugardaddy.escalada: Privilege escalation step (simulated)
     ritmo: Typing rhythm
     ordenes: Commands
     intervalo_ms: Median gap between commands (ms)

@@ -71,7 +71,12 @@ vi.mock('./consultas', () => ({
 		bd.ajustes.set('auto-actualizar', v);
 	}),
 	autoActualizar: async () =>
-		(bd.ajustes.get('auto-actualizar') as { activo: boolean } | undefined) ?? { activo: false }
+		(bd.ajustes.get('auto-actualizar') as { activo: boolean } | undefined) ?? {
+			decidido: false,
+			activo: true,
+			correo: null,
+			consentimiento: null
+		}
 }));
 
 const { autorizados, porQueNo } = await import('./catalogo');
@@ -201,7 +206,7 @@ describe('sin registro no se desbloquea nada', () => {
 });
 
 describe('con el código de activación', () => {
-	it('desbloquea exactamente lo de registro y activa las actualizaciones', async () => {
+	it('desbloquea exactamente lo de registro y deja las actualizaciones encendidas', async () => {
 		const r = await activar('admin@n.es', codigo(), AHORA);
 		expect(r.ok).toBe(true);
 		expect(new Set(await modulosDeRegistro())).toEqual(new Set(MODULOS_REGISTRO));
@@ -218,6 +223,21 @@ describe('con el código de activación', () => {
 		/* El token no se guarda en claro. */
 		expect(JSON.stringify(bd.ajustes.get('registro'))).not.toContain(TOKEN);
 		expect((await estadoRegistro(AHORA)).estado).toBe('vigente');
+	});
+
+	it('registrarse no toca la actualización automática: quien la apagó la sigue teniendo apagada (D4)', async () => {
+		bd.ajustes.set('auto-actualizar', {
+			decidido: false,
+			activo: false,
+			correo: null,
+			consentimiento: null
+		});
+		expect((await activar('admin@n.es', codigo(), AHORA)).ok).toBe(true);
+		expect(bd.ajustes.get('auto-actualizar')).toMatchObject({
+			decidido: true,
+			activo: false,
+			correo: 'ana@ejemplo.es'
+		});
 	});
 
 	it('un nodo gestionado por un panel no se registra', async () => {
@@ -554,7 +574,7 @@ describe('sin correo (Kino, 2026-11-25)', () => {
 		const e = await estadoRegistro(AHORA);
 		expect(e).toMatchObject({ estado: 'vigente', correo: null });
 		expect(new Set(await modulosDeRegistro())).toEqual(new Set(MODULOS_REGISTRO));
-		/* Las actualizaciones automáticas van con el registro, también sin correo. */
+		/* Las actualizaciones automáticas siguen encendidas (lo son de serie), también sin correo. */
 		expect(bd.ajustes.get('auto-actualizar')).toMatchObject({ activo: true, correo: null });
 		expect(JSON.stringify(bd.ajustes.get('registro'))).not.toContain(TOKEN);
 	});

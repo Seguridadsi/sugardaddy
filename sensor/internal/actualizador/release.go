@@ -46,6 +46,9 @@ type Release struct {
 	// de fortificación §1.1). La consola avisa si la máquina va por detrás y el
 	// appliance sube a él con estos paquetes y sus sha256. Los nodos de antes lo ignoran.
 	Motor *MotorFijado `json:"motor,omitempty"`
+	// Las claves del panel de SeguridadSI (solo Cloud, paquetes/canal/src/panel.ts): aquí solo
+	// rotan las que fijó este actualizador para el aviso de baja (baja.go, D3-A).
+	ClavesPanel *ClavesPanel `json:"clavesPanel,omitempty"`
 }
 
 // ConfianzaNueva es la lista de claves que una versión deja en el .env, y si retira la de legado.
@@ -55,6 +58,10 @@ type ConfianzaNueva struct {
 	// Las claves de la marca de tiempo (PUBLICACION_MARCAS, docs/diseno/firmas-raiz.md), aparte:
 	// los nodos de antes ignoran este campo, y no rechazarían la versión.
 	Marcas string `json:"marcas,omitempty"`
+	// Las claves de Community que una versión de Cloud deja para cuando su cliente se dé de baja
+	// y el nodo pase a Community (D3-A, baja.go): PUBLICACION_CLAVES_COMMUNITY, sin usar hasta
+	// entonces. Los nodos de antes ignoran este campo.
+	Community string `json:"community,omitempty"`
 }
 
 // Configuracion son los ficheros del compose (y el Caddyfile del nodo) y las
@@ -214,6 +221,14 @@ func validarNovedades(r Release, uso string) error {
 				propia = true
 			}
 		}
+		if r.Confianza.Community != "" {
+			if m := MotivoClavesCommunity(r.Confianza.Community); m != "" {
+				return errors.New(m)
+			}
+			if uso != "cloud" {
+				return errors.New("only a Cloud version carries the Community keys")
+			}
+		}
 		// Sin una clave de su propio uso, el nodo no podría comprobar la versión siguiente.
 		if !propia {
 			return errors.New("the trusted keys leave this edition without a key")
@@ -228,6 +243,11 @@ func validarNovedades(r Release, uso string) error {
 			if !usos["delegaciones"] || (uso == "cloud" && !usos["licencias"]) {
 				return errors.New("retiring the legacy key would leave licenses or delegations without a key")
 			}
+		}
+	}
+	if r.ClavesPanel != nil {
+		if err := motivoClavesPanel(r.ClavesPanel); err != nil {
+			return err
 		}
 	}
 	if len(r.Catalogo) > 500 {
@@ -259,7 +279,7 @@ func clavesExactas(texto string) error {
 	if err := json.Unmarshal([]byte(texto), &m); err != nil {
 		return errors.New("the version is not signed by SeguridadSI")
 	}
-	conocidas := []string{"version", "publicada", "notas", "servicios", "actualizador", "nodo", "sensorRemoto", "confianza", "catalogo", "commit", "urgente", "motor", "seccomp"}
+	conocidas := []string{"version", "publicada", "notas", "servicios", "actualizador", "nodo", "sensorRemoto", "confianza", "catalogo", "commit", "urgente", "motor", "seccomp", "clavesPanel"}
 	for k := range m {
 		for _, c := range conocidas {
 			if k != c && strings.EqualFold(k, c) {

@@ -1,0 +1,26 @@
+{
+	"clavesPanel": [
+		"MCowBQYDK2VwAyEAihM9sQBINPOCDE+Y/sHWQcPauJA0n5vO6Jcbf8Ft/g0=",
+		"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEf+x2X0XJ5oyBUFpCM5CZEE10HXrGNNp8Fq7QJ6M0XB/MLZ47v3zCXhr74eHyGFYpaLjCCs9k4PR2ViDGXbZZhg=="
+	],
+	"huellaEc": "272c415d25381279",
+	"ahora": "2026-11-05T10:30:00.000Z",
+	"firmado": {
+		"aviso": "{\"tipo\":\"baja\",\"version\":1,\"nodo\":\"nodo-vector\",\"cliente\":\"cliente-vector\",\"baja\":\"2026-10-01T09:00:00.000Z\",\"emitido\":\"2026-11-05T10:00:00.000Z\"}",
+		"firma": "NHO07FuLasmS87JNugBntt0nLlaSG/46mI3easLMRI+FYSFAqtyzvRhmymgYk0sFbVtAOQOAYiushgiFYXQbDw==",
+		"firmas": [
+			{
+				"clave": "272c415d25381279",
+				"firma": "20aibhoztUU2OWPGzOSwXp9WQZp99xh55x68KGnNr3cixllOpOOr3DgZTFg6cGIO0dLhz1Ayt/eIl29OV6lEAA=="
+			}
+		]
+	},
+	"aviso": {
+		"tipo": "baja",
+		"version": 1,
+		"nodo": "nodo-vector",
+		"cliente": "cliente-vector",
+		"baja": "2026-10-01T09:00:00.000Z",
+		"emitido": "2026-11-05T10:00:00.000Z"
+	}
+}

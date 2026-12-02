@@ -7,6 +7,15 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.11 — 2026-12-02
+
+- Automatic updates are now on by default and no longer need registration or an email. A node where you never changed this setting turns them on with this version; if you turned them off, that choice is kept. You can turn them off in **Settings → Updates**. Every update is still checked against its signature before it is installed. Free registration now only unlocks the registration honeypots.
+- **Settings → Updates** shows the date until which the installed version receives security fixes, as the EU Cyber Resilience Act requires.
+- The Dashboard, Incidents and Known sources load much faster on nodes with many events. This update builds a summary of incidents and a new index, so on a node with many events it can take a few minutes longer than usual.
+- Cowrie has a new "Let the attacker act" option, on by default. An attacker who logs in with a normal user can become root in the simulated system through the usual paths (a misconfigured sudo rule, the root password left in a shell history, or a known privilege-escalation exploit), so you can see what they do as root. Each step is recorded as an event. Nothing is executed.
+- The honeypots on a sensor now describe one simulated company: in Cowrie, the system user, `/etc/hosts` and the shell history name the other honeypots of the sensor as machines on the same network. Honeypots facing the internet do not show your company's domain.
+- Removing a honeypot from its own page now offers "Move and remove" when a seeded credential points to it, as the list of honeypots already did.
+
 ## 0.33.9 — 2026-12-01
 
 - You can download the SBOM of each installed image, checked against its signature.

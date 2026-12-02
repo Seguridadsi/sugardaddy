@@ -31,7 +31,7 @@ import { fijarPolitica, inventario, leerPolitica } from '$lib/server/colocacione
 import { activacionesDe } from '$lib/server/sembradas';
 import { colocarPorConector, retirarPorConector } from '$lib/server/conector-ficheros';
 import { EJECUTORES_CONECTOR } from '$lib/server/ejecutores-conector';
-import { otrosObjetivos, reapuntar } from '$lib/server/reapuntar';
+import { adondeMover, otrosObjetivos, reapuntar } from '$lib/server/reapuntar';
 
 /* Lo sembrado de una trampa (D7): su política y sus colocaciones, de la más nueva a la más vieja. */
 async function colocacionesDe(t: { id: string; caduca: Date | null; rotarDias: number | null }) {
@@ -398,7 +398,15 @@ export const actions = {
 			return {
 				hecho: 'Follow the steps to remove it and, when nothing is left, click "I have removed it".'
 			};
-		return fail(400, { aviso: recibeSenalDe(r.dependientes) });
+		/* Como en la lista: lo que apunta a ella se puede llevar a otra y retirarla (reapuntar.ts). */
+		return fail(400, {
+			aviso: recibeSenalDe(r.dependientes),
+			mover: {
+				id: params.id,
+				dependientes: r.dependientes,
+				opciones: await adondeMover(params.id)
+			}
+		});
 	},
 
 	/* Volver a intentar ya la subida de una de conector que falló (sin esperar al reintento). */

@@ -21,6 +21,8 @@ git -c advice.detachedHead=false clone -q --depth 1 --branch "$VERSION" https://
 install -m 0644 "$AQUI/sugardaddy.py" "$DEST/src/cowrie/core/sugardaddy.py"
 # SEN-8: identidad del sistema simulado por semilla (ver parche.py, punto 4).
 install -m 0644 "$AQUI/sugardaddy_fs.py" "$DEST/src/cowrie/core/sugardaddy_fs.py"
+# Dejar actuar: la subida de privilegios fingida (ver parche.py, punto 10).
+install -m 0644 "$AQUI/sugardaddy_escalada.py" "$DEST/src/cowrie/commands/sd_escalada.py"
 mkdir "$DEST/sd-pruebas"
 install -m 0644 "$AQUI"/pruebas/*.py "$DEST/sd-pruebas/"
 # Árboles propios por plantilla de sistema (los embebidos con marcadores
@@ -82,6 +84,12 @@ grep -q '^            seguir_sesion(ev)$' "$DEST/src/cowrie/core/events.py" \
 	&& grep -q 'def anotar_tecla(' "$DEST/src/cowrie/core/sugardaddy.py" \
 	&& grep -q 'self._sd_tecla(borrado=True)' "$DEST/src/cowrie/shell/protocol.py" \
 	|| { echo "Falta alguna pieza del ritmo de la sesión: no se construye"; exit 1; }
+# Dejar actuar: la subida de privilegios fingida (parche.py, punto 10).
+grep -q '"sd_escalada",' "$DEST/src/cowrie/commands/__init__.py" \
+	&& grep -q 'exploit_conocido(self, path, name)' "$DEST/src/cowrie/shell/protocol.py" \
+	&& [[ -f "$DEST/src/cowrie/commands/sd_escalada.py" ]] \
+	&& grep -q 'acceso = acceso_mundo()' "$DEST/src/cowrie/core/auth.py" \
+	|| { echo "Falta alguna pieza de la subida de privilegios fingida: no se construye"; exit 1; }
 grep -q '^twisted\[conch\]==26.10.0$' "$DEST/requirements.txt" \
 	&& ! grep -q '^txmongo' "$DEST/requirements-output.txt" \
 	|| { echo "Falta Twisted 26.10.0 o sigue txmongo (escaneo CVE): no se construye"; exit 1; }

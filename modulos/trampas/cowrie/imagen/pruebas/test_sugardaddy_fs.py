@@ -225,7 +225,8 @@ class NotaAgentesTests(unittest.TestCase):
         sf.personalizar_arbol(tree)
         # Fuera el de la nota y solo él; el directorio es la misma lista.
         self.assertIs(home_user[A_CONTENTS], hijos)
-        self.assertEqual([h[A_NAME] for h in hijos], [".bashrc"])
+        # (El .bash_history es de dejar actuar: ver test_escalada.py.)
+        self.assertEqual([h[A_NAME] for h in hijos if h[A_NAME] != ".bash_history"], [".bashrc"])
         self.assertEqual(home_user[A_NAME], sf.usuario())
         self.assertEqual(tree[A_CONTENTS][1][A_CONTENTS], [ajeno])
         # Y ningún comando queda marcado.

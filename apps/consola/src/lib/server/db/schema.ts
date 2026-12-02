@@ -466,6 +466,12 @@ export const eventos = pgTable(
 		index('eventos_atacante_ia')
 			.on(t.atacante, t.cuando)
 			.where(sql`${t.atacanteClase} = 'ia'`),
+		/*
+		 * Lleva dentro (INCLUDE, migración 0091) las columnas que agrupan las ventanas por
+		 * fecha (Inicio, Trampas, mapa…): así no se lee la tabla, cuyas filas llevan la
+		 * línea cruda. Un día de eventos pasa de 137 MB de disco a 9. Drizzle no sabe
+		 * declarar INCLUDE: si se regenera este índice, hay que volver a ponérselo a mano.
+		 */
 		index('eventos_cuando').on(t.cuando),
 		index('eventos_trampa').on(t.trampa),
 		index('eventos_contrasena_huella')
@@ -484,6 +490,47 @@ export const eventos = pgTable(
 		index('eventos_escaner')
 			.on(t.escaner, t.recibido)
 			.where(sql`${t.escaner} is not null`)
+	]
+);
+
+/*
+ * Incidentes (incidentes.ts): una fila por origen (IP o usuario) con las cifras de
+ * todos sus eventos que cuentan (ni pruebas ni escáneres). Antes se agrupaba la tabla
+ * de eventos entera en cada carga: con 128 000 eventos al día, 40 s y el pool lleno.
+ *
+ * La mantiene Postgres, no el código (migración 0091): un trigger suma cada evento
+ * nuevo, y si uno cambia o se borra (pruebas, orígenes conocidos, conservación) marca
+ * su origen como «sucio»; la tarea «incidentes-resumen» lo recalcula desde los eventos
+ * con sd_recalcular_incidente(). Hasta entonces, las cifras pueden ir un poco atrás.
+ */
+export const incidentesOrigen = pgTable(
+	'incidentes_origen',
+	{
+		por: text('por', { enum: ['ip', 'usuario'] }).notNull(),
+		valor: text('valor').notNull(),
+		eventos: integer('eventos').notNull().default(0),
+		trampas: text('trampas')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		sensores: text('sensores')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		primera: timestamp('primera', { withTimezone: true }),
+		ultima: timestamp('ultima', { withTimezone: true }),
+		/* 0 baja, 1 media, 2 alta, 3 crítica: la peor de sus eventos. */
+		rango: smallint('rango').notNull().default(0),
+		alerta: text('alerta'),
+		retenidoMs: bigint('retenido_ms', { mode: 'number' }).notNull().default(0),
+		bytesEnviados: bigint('bytes_enviados', { mode: 'number' }).notNull().default(0),
+		sucio: boolean('sucio').notNull().default(false)
+	},
+	(t) => [
+		primaryKey({ columns: [t.por, t.valor] }),
+		index('incidentes_origen_sucio')
+			.on(t.por, t.valor)
+			.where(sql`${t.sucio}`)
 	]
 );
 

@@ -146,6 +146,10 @@ func CambiosSensibles(r Release, modo string, env, versiones map[string]string, 
 		if strings.TrimSpace(c.Marcas) != "" && !mismaLista(c.Marcas, env["PUBLICACION_MARCAS"]) {
 			cambios = append(cambios, "timestamp keys")
 		}
+		// Las de Community para el paso tras la baja (D3-A): serán en las que confíe el nodo.
+		if strings.TrimSpace(c.Community) != "" && !mismaLista(c.Community, env[VariableClavesCommunity]) {
+			cambios = append(cambios, "Community keys")
+		}
 	}
 	return cambios
 }

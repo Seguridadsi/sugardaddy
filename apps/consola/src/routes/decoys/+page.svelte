@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MoverYRetirar from '$lib/components/MoverYRetirar.svelte';
 	import Pestanas from '$lib/components/Pestanas.svelte';
 	import { pestanaDe } from '$lib/pestanas';
 	import { noAccionables, parteDeRuido, porcentaje, ruidoPorMil } from '$lib/ruido';
@@ -152,22 +153,8 @@
 {#if form?.error}
 	<p class="error" role="alert">{form.error}</p>
 	<!-- Lo que apunta a la que se quería retirar: llevarlo a otra y retirarla de una vez. -->
-	{#if form && 'mover' in form && form.mover?.opciones.length}
-		<form method="POST" action="?/moverYRetirar" use:enhance class="mover">
-			<input type="hidden" name="id" value={form.mover.id} />
-			<label for="mover-a">Point them to another honeypot and remove this one:</label>
-			<select id="mover-a" name="objetivo" required>
-				<option value="" selected disabled>Choose a honeypot</option>
-				{#each form.mover.opciones as o (o.id)}
-					<option value={o.id}
-						>{o.nombre}{o.destino ? ` · on ${o.destino}` : ''}{o.externa
-							? ' · faces the internet'
-							: ''}</option
-					>
-				{/each}
-			</select>
-			<button class="boton peligro">Move and remove</button>
-		</form>
+	{#if form && 'mover' in form && form.mover}
+		<MoverYRetirar mover={form.mover} desdeLista />
 	{/if}
 {/if}
 
@@ -583,13 +570,6 @@
 		margin-top: 10px;
 	}
 
-	.mover {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		align-items: center;
-		margin: 0 0 1rem;
-	}
 	.a-retirar {
 		margin: 8px 0 0;
 		padding-left: 18px;

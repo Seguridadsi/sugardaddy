@@ -56,7 +56,7 @@ always be installed over an older one: leave the updater on to receive them.
 The controls applied to the development, verification and release of
 Sugardaddy (static and dependency analysis, secret scanning, CI/CD hardening,
 signed releases with SLSA provenance and the transparency log) are described
-in [Secure software development](https://sugardaddy-docs.azurewebsites.net/community/software-security).
+in [Secure software development](https://sugardaddy-docs.azurewebsites.net/security/software-security).
 
 ## Software bill of materials (SBOM) and VEX
 

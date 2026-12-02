@@ -199,6 +199,12 @@ func main() {
 			}
 		}()
 	}
+	// Solo en el nodo: el aviso de baja del panel y el paso de Cloud a Community (D3-A, baja.go).
+	var baja *actualizador.Baja
+	if *modo != "sensor" && cfg.local != "" {
+		baja = &actualizador.Baja{Consola: *consola, Token: token, HTTP: http, Local: cfg.local,
+			Log: func(m string, args ...any) { slog.Warn(m, args...) }}
+	}
 	// Solo en el nodo: comparar la máquina con su versión firmada y contarlo (integridad.desviacion).
 	var integridad *actualizador.Integridad
 	if *modo != "sensor" && cfg.local != "" {
@@ -309,7 +315,7 @@ func main() {
 		partner.Aviso = func(a string) { avisoPartner = a }
 	}
 
-	var ultimaFirmada, ultimoPartner, ultimaMarca, ultimasRetiradas, ultimosDocumentos time.Time
+	var ultimaFirmada, ultimoPartner, ultimaMarca, ultimasRetiradas, ultimosDocumentos, ultimaBaja time.Time
 	for {
 		// Un resultado que no llegó a la consola (porque se estaba reiniciando)
 		// se reintenta antes que nada: si no, el nodo se quedaría en "aplicando".
@@ -368,6 +374,14 @@ func main() {
 					slog.Warn("retired images", "err", err)
 				} else if cambio {
 					slog.Warn("SeguridadSI has retired images: this machine will not start them")
+				}
+			}
+			if baja != nil && time.Since(ultimaBaja) > 10*time.Minute {
+				ultimaBaja = time.Now()
+				if cambio, err := baja.Vuelta(ctx); err != nil {
+					slog.Warn("offboarding notice", "err", err)
+				} else if cambio {
+					slog.Warn("this node now follows the Community edition: the next Community version recreates it")
 				}
 			}
 			r, err := vuelta(ctx, http, *consola, rutas, token, clave, a, *versiones, cfg)
@@ -476,7 +490,14 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 		return nil, err
 	}
 
-	r, err := actualizador.VerificarEnNodo(clave, actualizador.EdicionDelNodo(os.Getenv), p.Release)
+	// La edición y las claves, del .env de la carpeta en cada vuelta: una versión las puede
+	// cambiar, y el paso a Community tras la baja (baja.go) también, antes de que se recree
+	// este contenedor con el entorno nuevo.
+	edicion := actualizador.EdicionDelNodo(cfg.get())
+	if cfg.local != "" {
+		clave = clavesRetiradas(cfg.local, clave)
+	}
+	r, err := actualizador.VerificarEnNodo(clave, edicion, p.Release)
 	if err != nil || r.Version != p.Version {
 		// Ni se intenta: la consola ha entregado algo que no es una versión auténtica.
 		d := fmt.Sprintf("verification: %v", err)
@@ -492,7 +513,7 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 	// Una versión que lleve una imagen retirada por SeguridadSI (registro comprometido) no se
 	// instala, aunque venga firmada.
 	if cfg.local != "" {
-		retiradas, err := actualizador.RetiradasGuardadas(actualizador.CarpetaRetiradas(cfg.local), clave, actualizador.EdicionDelNodo(os.Getenv))
+		retiradas, err := actualizador.RetiradasGuardadas(actualizador.CarpetaRetiradas(cfg.local), clave, edicion)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read the retired image list on this machine: %w", err)
 		}
@@ -537,7 +558,7 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 	// él no se instala. No se da por fallida (la consola no la volvería a ofrecer): se espera,
 	// se avisa y se vuelve a mirar, por si la copia pública aún no la tiene.
 	if cfg.vigia != nil {
-		estado, detalle := cfg.vigia.ComprobarRegistro(ctx, actualizador.EdicionDelNodo(os.Getenv), p.Release.Release, time.Now())
+		estado, detalle := cfg.vigia.ComprobarRegistro(ctx, edicion, p.Release.Release, time.Now())
 		exigir := cfg.exigirRegistro()
 		if estado == actualizador.RegistroAusente || (estado == actualizador.RegistroSinPrueba && exigir) {
 			_ = cfg.vigia.Informar(ctx, time.Now())
@@ -632,6 +653,20 @@ type configDeAuxiliar struct {
 	docker              *docker.Cliente
 	informe             actualizador.Informe
 	vigia               *actualizador.Vigia // la marca y el registro de transparencia (solo en el nodo)
+}
+
+// get lee del .env de la carpeta (sin carpeta, o lo que no esté en él, del entorno del proceso).
+func (c configDeAuxiliar) get() func(string) string {
+	var env map[string]string
+	if c.local != "" {
+		env, _ = actualizador.LeerEnv(filepath.Join(c.local, ".env"))
+	}
+	return func(k string) string {
+		if v, ok := env[k]; ok {
+			return v
+		}
+		return os.Getenv(k)
+	}
 }
 
 // politicaLocal es el suelo de la política de cambios: el .env de la carpeta del nodo (se lee

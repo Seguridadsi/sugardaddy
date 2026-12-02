@@ -53,7 +53,9 @@ if ! verificar_sha "$COMPOSE_SHA" "$COMPOSE_BIN"; then
 fi
 
 echo "==> Console image (with the honeypot catalog inside)"
-docker build --platform "$PLAT" --build-arg "VERSION=$V" \
+# El mes de la construcción, para la fecha de fin de soporte que enseña la consola. En Community
+# el Action construye y la firma va justo después (herramientas/publicar-community.sh).
+docker build --platform "$PLAT" --build-arg "VERSION=$V" --build-arg "PUBLICADA=$(date -u +%Y-%m)" \
 	-f "$RAIZ/apps/consola/Dockerfile" -t "sugardaddy-consola:$V" "$RAIZ"
 
 echo "==> Sensor image"

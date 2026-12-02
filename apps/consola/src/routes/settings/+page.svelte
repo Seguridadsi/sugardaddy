@@ -270,19 +270,13 @@
 						already deployed keep running until {fechaLarga(reg.funcionaHasta)}.{/if}
 				</p>
 				{#if reg.fallo}<p class="aviso">Last renewal: {reg.fallo}</p>{/if}
-				<form method="POST" action="?/autoActualizar" use:enhance class="fila-registro">
-					{#if data.autoActualizar.activo}
-						<span>
-							Automatic updates are enabled. When it checks for a new version, this console tells
-							SeguridadSI which version it is running, and nothing else.
-						</span>
-						<button class="boton" type="submit">Disable</button>
-					{:else}
-						<input type="hidden" name="activar" value="on" />
-						<span>Automatic updates are disabled.</span>
-						<button class="boton" type="submit">Enable</button>
-					{/if}
-				</form>
+				{#if data.autoActualizar.activo}
+					<p class="ayuda">
+						Automatic updates are on, so when it checks for a new version this console also tells
+						SeguridadSI which version it is running, and nothing else. You can turn them off under
+						<a href="/settings?tab=updates#actualizaciones">Updates</a>.
+					</p>
+				{/if}
 			{:else}
 				{#if reg.estado === 'caducada' && reg.caduca}
 					<p class="aviso">
@@ -304,9 +298,8 @@
 					<p class="aviso">The saved license is not valid. Activate the free honeypots again.</p>
 				{:else}
 					<p>
-						Activate these honeypots at no cost, and automatic updates with them: {reg.trampas.join(
-							', '
-						)}. No email is needed.
+						Activate these honeypots at no cost: {reg.trampas.join(', ')}. No email is needed.
+						Automatic updates do not depend on this: they are on for every node.
 					</p>
 				{/if}
 				<form method="POST" action="?/activarGratis" use:enhance class="codigo-registro">
@@ -317,13 +310,14 @@
 						this node sends the request from. No email or personal name is sent. The legal basis is
 						your acceptance of the registration honeypot terms; for the IP address, our legitimate
 						interest in preventing abuse. While automatic updates are on, this node also reports the
-						version it runs each time it checks for a new one; you can turn that off here. Once
-						active, it also shares the IP addresses of AI attack agents its honeypots recognise,
-						with the agent name, the honeypot type and the time, for SeguridadSI's open threat
-						lists, on the basis of our legitimate interest; you can turn that off here too. We keep
-						the registration while it renews and for {reg.plazos.meses} months after its last license
-						expires, and the IP address for {reg.plazos.diasIp} days. The data is stored in Microsoft
-						Azure in Spain and is not shared with anyone. You can exercise your rights by writing to
+						version it runs each time it checks for a new one; you can turn automatic updates off
+						under Updates. Once active, it also shares the IP addresses of AI attack agents its
+						honeypots recognise, with the agent name, the honeypot type and the time, for
+						SeguridadSI's open threat lists, on the basis of our legitimate interest; you can turn
+						that off here too. We keep the registration while it renews and for {reg.plazos.meses} months
+						after its last license expires, and the IP address for {reg.plazos.diasIp} days. The data
+						is stored in Microsoft Azure in Spain and is not shared with anyone. You can exercise your
+						rights by writing to
 						<a href="mailto:contacto@seguridadsi.com">contacto@seguridadsi.com</a>, and you can
 						complain to the Spanish Data Protection Agency (AEPD).
 						{#if reg.web}More in the
@@ -526,6 +520,11 @@
 		{/if}
 		{#if c?.estado?.despliegueEnPausa}· rollout paused{/if}
 	</p>
+	{#if data.finSoporte}
+		<p class="fin-soporte">
+			Security support until <b class="mono">{data.finSoporte}</b> (EU Cyber Resilience Act)
+		</p>
+	{/if}
 
 	{#if data.actualizacion.estado === 'pendiente' && data.politicaEfectiva.modo === 'manual'}
 		<div class="aprobar-version">
@@ -575,10 +574,28 @@
 			</span>
 			<button class="boton">Check now</button>
 		</form>
+		<h3>Automatic updates</h3>
+		<form method="POST" action="?/autoActualizar" use:enhance={sinVaciar} class="fila-registro">
+			{#if data.autoActualizar.activo}
+				<span>
+					<b>On.</b> Every signed version published for Community is checked against the publisher's key
+					and installed by the updater, following the update policy below. No registration or email is
+					needed.
+				</span>
+				<button class="boton" type="submit">Turn off</button>
+			{:else}
+				<input type="hidden" name="activar" value="on" />
+				<span>
+					<b class="aviso">Off.</b> Security fixes are only published in the latest version: with automatic
+					updates off, you have to install each one yourself.
+				</span>
+				<button class="boton" type="submit">Turn on</button>
+			{/if}
+		</form>
 		<h3>Notify only</h3>
 		<p>
-			No automatic updates: the console periodically checks for a newer published version and
-			notifies you at the top of the page. It installs nothing; you decide when to update.
+			With or without automatic updates, the console periodically checks for a newer published
+			version and notifies you at the top of the page.
 		</p>
 		<form method="POST" action="?/buscarActualizaciones" use:enhance={sinVaciar}>
 			<label class="interruptor">
@@ -1124,6 +1141,15 @@
 <section class="panel bloque" id="central" hidden={oculto('central')}>
 	<h2>{data.operador} Central</h2>
 
+	{#if !c && data.antesCloud}
+		<p class="ayuda">
+			This node left Sugardaddy Cloud on {fechaHora(data.antesCloud.cuando)}, after customer
+			<span class="mono">{data.antesCloud.cliente}</span> was offboarded from
+			<span class="mono">{data.antesCloud.panel}</span>. It now follows the free Community edition
+			and installs its signed security updates automatically, without registration. To use
+			Sugardaddy Cloud again, the node needs a new enrollment.
+		</p>
+	{/if}
 	{#if !c}
 		<p class="ayuda">
 			This node works standalone. If you enroll it, it will send a heartbeat every minute with its
@@ -1151,6 +1177,13 @@
 			<dd>
 				{#if c.cortado}
 					<b class="mal">Cut by this customer</b>
+				{:else if data.baja}
+					<b class="mal">Offboarded</b>
+					<span
+						>since {fechaHora(data.baja.baja)}; moves to the Community edition from {fechaHora(
+							data.baja.pasa
+						)} unless the offboarding is undone</span
+					>
 				{:else if c.error}
 					<b class="mal">Offline</b> <span class="mono">{c.error}</span>
 				{:else}
@@ -1490,6 +1523,12 @@
 
 	.version-actual {
 		font-size: 14px;
+	}
+
+	.fin-soporte {
+		margin-top: -0.25rem;
+		font-size: 13px;
+		color: var(--ink-3);
 	}
 
 	.aprobar-version {

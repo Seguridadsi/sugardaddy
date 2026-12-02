@@ -44,7 +44,7 @@ SD_LEGADO='MCowBQYDK2VwAyEA+mhA3YHVr2fHVfTPf9Xik4haX9NglBXS27t7rQx+bwA='
 # --- end of publication keys ---
 
 # --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
-SD_VERSION_MINIMA='0.33.8'
+SD_VERSION_MINIMA='0.33.9'
 # --- end of oldest release ---
 
 SD_EDICION=cloud

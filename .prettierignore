@@ -40,3 +40,6 @@ docs/seguridad/evidencias/
 apps/movil/ios/App/App/Assets.xcassets/
 # El de Firebase se descarga tal cual de su consola.
 apps/movil/android/app/google-services.json
+
+# Las diapositivas del informe ejecutivo las escribe contenido.py: formatearlas a mano no sirve.
+docs/negocio/informe-ejecutivo/diapositivas/project/

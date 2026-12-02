@@ -13,7 +13,7 @@
  * latir y de aceptar estados; sigue detectando y respondiendo en local.
  */
 import { createHash } from 'node:crypto';
-import { and, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { confianza } from './claves';
 import {
@@ -32,6 +32,11 @@ import {
 	clavePanelValida,
 	motivoOrdenPanelAqui,
 	clavesPanelTras,
+	bajaCumplida,
+	leerConfianza,
+	motivoClavesCommunity,
+	verificarAvisoBaja,
+	type AvisoBajaFirmado,
 	type EstadoDeseado,
 	type EstadoMarcaNodo,
 	type MarcaFirmada,
@@ -341,12 +346,13 @@ async function considerar(estado: EstadoDeseado, nodo: string) {
 }
 
 /*
- * Auto-actualización de la edición community (nodos SIN panel): si la persona la
- * activó en Ajustes, la consola baja el ultima-community.json FIRMADO del repo
+ * Auto-actualización de la edición community (nodos SIN panel): encendida de serie, sin
+ * registro ni correo (D4 del plan del CRA; se apaga en Settings → Updates), la consola baja
+ * el ultima-community.json FIRMADO del repo
  * público, lo verifica con la clave pública fijada en el nodo —la MISMA
  * verificación que el camino de pago— y, si es una versión mayor, lo deja
  * pendiente. El actualizador lo aplica igual que una release del panel.
- * Best-effort: sin panel-no aplica, sin clave, sin opt-in, sin red o sin
+ * Best-effort: con panel no aplica; sin clave, apagada, sin red o sin
  * novedad, no hace nada.
  */
 const URL_RELEASE_COMMUNITY =
@@ -362,7 +368,7 @@ export type ResultadoCommunity =
 
 export async function considerarCommunity(): Promise<ResultadoCommunity> {
 	if (await gestionadoPorPanel()) return { visto: 'no-aplica' };
-	const clave = confianza();
+	const clave = await confianzaCommunity();
 	if (!clave) return { visto: 'no-aplica' };
 	if (!(await autoActualizar()).activo) return { visto: 'no-aplica' };
 	let firmada: ReleaseFirmada;
@@ -402,6 +408,208 @@ export async function considerarCommunity(): Promise<ResultadoCommunity> {
 		version
 	});
 	return { visto: 'pendiente', version };
+}
+
+/*
+ * Con qué claves se comprueba una versión de Community. Un nodo que acaba de pasar de Cloud a
+ * Community (D3-A) aún corre con el entorno de Cloud, sin claves community, hasta que la primera
+ * versión de Community lo recrea: mientras, las que el actualizador dejó en .env y nos dio.
+ */
+async function confianzaCommunity() {
+	const a = await antesCloud();
+	if (a?.clavesCommunity && env.EDICION !== 'community') {
+		const c = leerConfianza(a.clavesCommunity);
+		return c.claves.length ? c : null;
+	}
+	return confianza();
+}
+
+/* ---------- la baja en el panel y el paso a Community (D3-A) ---------- */
+
+/*
+ * docs/negocio/legal/cra/plan.md («Diseño de D3-A») y docs/administrador/clientes/baja.md. El
+ * panel contesta al latido de un cliente dado de baja con un aviso firmado con su clave
+ * (paquetes/canal/src/baja.ts). Aquí se comprueba con las claves del panel fijadas en el alta, se
+ * guarda y se enseña. Pasados 30 días de baja (fechas firmadas) el actualizador, que lo vuelve a
+ * comprobar con las claves que fijó él, cambia el nodo a Community y nos lo dice: entonces el
+ * canal queda como histórico y el nodo sigue el canal Community (considerarCommunity).
+ *
+ * Nada de esto lo mueve un 401, un panel caído o un nodo desconocido: solo el aviso firmado. Y un
+ * estado normal en medio (la baja deshecha) lo olvida todo.
+ */
+export type AvisoBajaGuardado = {
+	nodo: string;
+	cliente: string;
+	/* La fecha de la baja que dice el aviso (firmada). */
+	baja: string;
+	/* Cuándo llegó el primer aviso de esta baja y el último. */
+	primero: string;
+	ultimo: string;
+	/* El último, tal cual llegó: el actualizador lo comprueba él. */
+	firmado: AvisoBajaFirmado;
+};
+
+/* Cuándo pasó el nodo a Community y de qué cliente de Cloud venía. Sin registro. */
+export type AntesCloud = {
+	cuando: string;
+	cliente: string;
+	nodo: string;
+	panel: string;
+	baja: string;
+	/* Las claves que dejó el actualizador en .env (community y delegaciones). */
+	clavesCommunity?: string;
+};
+
+/* Lo que tiene que ver la persona antes del cambio, aunque la baja ya dure 30 días. */
+const VISTO_ANTES_MS = 24 * 3600_000;
+
+export async function avisoBaja(): Promise<AvisoBajaGuardado | null> {
+	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'baja-aviso'));
+	return (f?.valor as AvisoBajaGuardado | undefined) ?? null;
+}
+
+export async function antesCloud(): Promise<AntesCloud | null> {
+	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'antes-cloud'));
+	return (f?.valor as AntesCloud | undefined) ?? null;
+}
+
+async function recibirAvisoBaja(c: Canal, cuerpo: unknown) {
+	const v = verificarAvisoBaja(
+		clavesDelPanel(c),
+		cuerpo,
+		{ nodo: c.nodo, cliente: c.cliente },
+		Date.now(),
+		{ ultimoEmitido: c.ultimoEmitido }
+	);
+	if (!v.ok) {
+		/* Como un estado malo: alguien que no es el panel responde, o algo viejo. No cambia nada. */
+		await auditar(`node ${c.nodo}`, 'offboarding notice rejected', { motivo: v.motivo });
+		throw new Error(`offboarding notice rejected: ${v.motivo}`);
+	}
+	const f = cuerpo as AvisoBajaFirmado;
+	const ahora = new Date().toISOString();
+	const previo = await avisoBaja();
+	/* La misma baja: sigue contando. Otra fecha (deshecha y vuelta a dar): empieza de nuevo. */
+	const misma = previo?.baja === v.aviso.baja && previo?.cliente === c.cliente;
+	await guardarAjuste('baja-aviso', {
+		nodo: c.nodo,
+		cliente: c.cliente,
+		baja: v.aviso.baja,
+		primero: misma && previo ? previo.primero : ahora,
+		ultimo: ahora,
+		firmado: { aviso: f.aviso, firma: f.firma, ...(f.firmas ? { firmas: f.firmas } : {}) }
+	} satisfies AvisoBajaGuardado);
+	if (!misma)
+		await auditar(`node ${c.nodo}`, 'Central reports the customer was offboarded', {
+			cliente: c.cliente,
+			baja: v.aviso.baja
+		});
+	await guardar({ ...c, ultimoContacto: ahora, error: null });
+}
+
+async function olvidarAvisoBaja(nodo: string) {
+	const borrado = await db
+		.delete(s.ajustes)
+		.where(eq(s.ajustes.clave, 'baja-aviso'))
+		.returning({ clave: s.ajustes.clave });
+	if (borrado.length) await auditar(`node ${nodo}`, 'Central offboarding undone', {});
+}
+
+/*
+ * Lo que se enseña en el banner y en Ajustes: la baja, cuándo pasaría a Community y si ya puede.
+ * `lista` solo con el último aviso aún vigente, la baja de 30 días según lo firmado y el aviso
+ * visto aquí desde hace un día (que la persona lo haya podido ver).
+ */
+export async function estadoBaja(ahora = Date.now()) {
+	const a = await avisoBaja();
+	const c = await leer();
+	if (!a || !c || a.nodo !== c.nodo || a.cliente !== c.cliente) return null;
+	const v = verificarAvisoBaja(
+		clavesDelPanel(c),
+		a.firmado,
+		{ nodo: c.nodo, cliente: c.cliente },
+		ahora
+	);
+	const pasa = new Date(Date.parse(a.baja) + 30 * DIA_MS).toISOString();
+	return {
+		baja: a.baja,
+		pasa,
+		primero: a.primero,
+		ultimo: a.ultimo,
+		vigente: v.ok,
+		lista: v.ok && bajaCumplida(v.aviso) && ahora - Date.parse(a.primero) >= VISTO_ANTES_MS
+	};
+}
+
+/*
+ * Lo que pide el actualizador (GET /api/actualizador/baja): las claves del panel y quién es este
+ * nodo, que fija la primera vez que las ve, y el aviso solo si ya toca pasar a Community.
+ */
+export async function bajaParaActualizador(ahora = Date.now()) {
+	const c = await leer();
+	if (!c) return { canal: null, aviso: null };
+	const e = await estadoBaja(ahora);
+	return {
+		canal: { nodo: c.nodo, cliente: c.cliente, claves: clavesDelPanel(c) },
+		aviso: e?.lista ? ((await avisoBaja())?.firmado ?? null) : null
+	};
+}
+
+/*
+ * El actualizador ha pasado el nodo a Community (POST /api/actualizador/baja). Solo vale con el
+ * aviso con el que lo hizo, firmado por el panel con una de las claves de este canal, para este
+ * nodo y este cliente y con la baja de 30 días. No se mira si sigue vigente: el actualizador ya
+ * lo comprobó al hacerlo, y el cambio no tiene vuelta (si esto llega tarde, o tras deshacerse la
+ * baja, el nodo ya es de Community). El canal queda como histórico (sin la clave privada del
+ * nodo, que ya no sirve), fuera de gestionadoPorPanel(), y el nodo sigue el canal Community sin
+ * registro. Repetirlo con lo mismo no hace nada.
+ */
+export async function pasadoACommunity(b: {
+	nodo: unknown;
+	cliente: unknown;
+	clavesCommunity: unknown;
+	aviso?: unknown;
+}): Promise<boolean> {
+	const ya = await antesCloud();
+	if (ya) return ya.nodo === b.nodo && ya.cliente === b.cliente;
+	const c = await leer();
+	if (!c || b.nodo !== c.nodo || b.cliente !== c.cliente) return false;
+	const f = b.aviso as AvisoBajaFirmado | undefined;
+	const emitido = (() => {
+		try {
+			return Date.parse(JSON.parse(String(f?.aviso)).emitido);
+		} catch {
+			return NaN;
+		}
+	})();
+	if (!Number.isFinite(emitido)) return false;
+	const v = verificarAvisoBaja(clavesDelPanel(c), f, { nodo: c.nodo, cliente: c.cliente }, emitido);
+	if (!v.ok || !bajaCumplida(v.aviso)) return false;
+	const a = v.aviso;
+	const claves =
+		typeof b.clavesCommunity === 'string' && !motivoClavesCommunity(b.clavesCommunity)
+			? b.clavesCommunity
+			: undefined;
+	const { clavePrivada: _p, ...historico } = c;
+	await guardarAjuste('antes-cloud', {
+		cuando: new Date().toISOString(),
+		cliente: c.cliente,
+		nodo: c.nodo,
+		panel: c.panel,
+		baja: a.baja,
+		...(claves ? { clavesCommunity: claves } : {})
+	} satisfies AntesCloud);
+	await guardarAjuste('canal-historico', historico);
+	await db.delete(s.ajustes).where(inArray(s.ajustes.clave, ['canal', 'baja-aviso']));
+	/* Una versión de Cloud que esperaba ya no se instalará: el nodo es de Community. */
+	const pendiente = await actualizacion();
+	if (pendiente.estado !== 'al-dia') await guardarActualizacion(SIN_ACTUALIZACION);
+	await auditar('updater', 'node moved to the Community channel', {
+		cliente: c.cliente,
+		panel: c.panel,
+		baja: a.baja
+	});
+	return true;
 }
 
 /* ---------- marca de tiempo (docs/diseno/firmas-raiz.md) ---------- */
@@ -952,6 +1160,11 @@ export async function latir() {
 	}
 	try {
 		const r = await enviar(c, '/api/nodo/latido', JSON.stringify(await latido(c.panel)));
+		/* Un 410 solo cuenta con el aviso de baja firmado dentro (D3-A); si no, es un error más. */
+		if (r.status === 410) {
+			await recibirAvisoBaja(c, await r.json().catch(() => null));
+			return;
+		}
 		if (!r.ok) throw new Error(`Central responded ${r.status}`);
 		const v = verificarEstado(clavesDelPanel(c), c.cliente, await r.json(), Date.now(), {
 			ultimoEmitido: c.ultimoEmitido
@@ -963,6 +1176,8 @@ export async function latir() {
 		}
 		const ahora = new Date().toISOString();
 		if (v.legado) avisarFirmaAntigua('estado', c.firmasAntiguas?.estado);
+		/* Un estado normal: si había un aviso de baja, la baja se deshizo y la cuenta vuelve a cero. */
+		await olvidarAvisoBaja(c.nodo);
 		await guardar({
 			...c,
 			estado: v.estado,

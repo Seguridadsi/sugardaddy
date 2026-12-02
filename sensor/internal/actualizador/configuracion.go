@@ -593,6 +593,10 @@ func (a *Aplicacion) aplicarConfianza(r Release) error {
 	if m := strings.TrimSpace(r.Confianza.Marcas); m != "" {
 		fijar["PUBLICACION_MARCAS"] = m
 	}
+	// Las de Community para el paso tras la baja (D3-A): se guardan sin usar.
+	if c := strings.TrimSpace(r.Confianza.Community); c != "" {
+		fijar[VariableClavesCommunity] = c
+	}
 	return fijarVariables(a.ruta(".env"), fijar)
 }
 

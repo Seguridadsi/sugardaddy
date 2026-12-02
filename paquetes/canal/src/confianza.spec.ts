@@ -147,6 +147,20 @@ describe('confianza, catálogo y commit en la versión', () => {
 		expect(firmada(todas).ok).toBe(true);
 	});
 
+	it('una versión de Cloud puede traer las claves de Community (D3-A); una de Community, no', () => {
+		const claves = lista(['cloud', cloud]);
+		const community = lista(['community', cloudReserva], ['delegaciones', delegaciones]);
+		expect(firmada(releaseCloud({ confianza: { claves, community } })).ok).toBe(true);
+		expect(
+			firmada(releaseCloud({ confianza: { claves, community: lista(['cloud', cloud]) } }))
+		).toMatchObject({ ok: false, motivo: /only be for community/ });
+		const r = {
+			...releaseCommunity(),
+			confianza: { claves: lista(['community', cloudReserva]), community }
+		};
+		expect(firmada(r)).toMatchObject({ ok: false, motivo: /only a Cloud version/ });
+	});
+
 	it('valida la forma del catálogo y del commit', () => {
 		const h = 'b'.repeat(64);
 		expect(

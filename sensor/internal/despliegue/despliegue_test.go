@@ -314,6 +314,45 @@ func TestHuecoMigas(t *testing.T) {
 	}
 }
 
+// ${sd.mundo}: solo la forma cerrada llega a la trampa.
+func TestHuecoMundo(t *testing.T) {
+	var c plan.Contenedor
+	if err := json.Unmarshal([]byte(`{
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
+		"entorno": {"MUNDO": "${sd.mundo}"}
+	}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	bueno := "d=acme.es;e=Acme;p=jgarcia/Juan Garcia,mlopez/Marta Lopez;h=db/acme-db03/10.0.0.5/3306/webapp/SolMar1234!,ssh/acme-app02/10.0.0.5/2222/jgarcia/Pino4321#;a=svc_intranet/Faro9999@"
+	for _, caso := range []struct{ mundo, quiero string }{
+		{bueno, "MUNDO=" + bueno},
+		{"d=corp.local;e=;p=jgarcia/Juan Garcia;h=;a=jgarcia/Clave1!", "MUNDO=d=corp.local;e=;p=jgarcia/Juan Garcia;h=;a=jgarcia/Clave1!"},
+		{"", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B;h=", "MUNDO="},
+		{"d=acme.es;e=Acme;p=;h=;a=u/c", "MUNDO="},
+		{"d=acme.es;e=Ac$me;p=a/B;h=;a=u/c", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B;h=db/x/10.0.0.5/99999/u/c;a=u/c", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B;h=db/x/no-ip/22/u/c;a=u/c", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B;h=db/x/10.0.0.5/22;a=u/c", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B;h=;a=u/c$x", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B\nX=1;h=;a=u/c", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/B;h=;a=u/c;x=1", "MUNDO="},
+		{"d=acme.es;e=Acme;p=a/Bé;h=;a=u/c", "MUNDO="},
+	} {
+		s := plan.TrampaPlan{
+			ID: "web", Mundo: caso.mundo,
+			Manifiesto: plan.Manifiesto{Contenedor: &c, Aislamiento: &plan.Aislamiento{CPU: 0.25, MemoriaMb: 128}},
+		}
+		cfg, _, err := config(Opciones{Datos: t.TempDir()}, "local", "", s, false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env := cfg["Env"].([]string); len(env) != 1 || env[0] != caso.quiero {
+			t.Fatalf("con %q: %v, quiero %s", caso.mundo, env, caso.quiero)
+		}
+	}
+}
+
 // Una trampa que pide una sola dirección de la máquina (plan.TrampaPlan.Escucha)
 // se publica solo en ella: ni en las demás ni donde diga EnLaRed. Así dos trampas
 // con el mismo puerto caben en una máquina con varias IP, cada una en la suya.

@@ -538,7 +538,13 @@ export type Release = {
 	 * por módulo (SEN-3). commit: de qué commit sale la versión (SUP-4).
 	 */
 	/* marcas: las claves de la marca de tiempo (PUBLICACION_MARCAS, docs/diseno/firmas-raiz.md). */
-	confianza?: { claves: string; retirarLegado?: boolean; marcas?: string };
+	/*
+	 * community (desde la D3-A del plan del CRA, solo en Cloud): las claves (community y
+	 * delegaciones, mismo formato que PUBLICACION_CLAVES) con las que se quedará el nodo si su
+	 * cliente se da de baja y pasa a Community (docs/administrador/clientes/baja.md). Hasta
+	 * entonces no se usan: el actualizador las guarda en PUBLICACION_CLAVES_COMMUNITY.
+	 */
+	confianza?: { claves: string; retirarLegado?: boolean; marcas?: string; community?: string };
 	catalogo?: Record<string, string[]>;
 	commit?: string;
 	/*
@@ -708,6 +714,21 @@ function motivoSeccomp(s: unknown): string | null {
 	return null;
 }
 
+/*
+ * Qué falla en las claves que una versión de Cloud deja para el paso a Community (D3-A), o null:
+ * el formato de PUBLICACION_CLAVES, solo usos community y delegaciones, y al menos una community.
+ */
+export function motivoClavesCommunity(x: unknown): string | null {
+	if (typeof x !== 'string' || !x.trim()) return 'malformed Community keys';
+	const m = motivoClaves(x);
+	if (m) return `Community keys: ${m}`;
+	const usos = leerConfianza(x).claves.map((k) => k.uso);
+	if (usos.some((u) => u !== 'community' && u !== 'delegaciones'))
+		return 'the Community keys can only be for community or delegaciones';
+	if (!usos.includes('community')) return 'the Community keys have no community key';
+	return null;
+}
+
 /* Qué falla en las piezas de la 0.25 de una versión (confianza, catálogo, commit), o null. */
 function motivoNovedades(r: Release, uso: ReturnType<typeof edicionDeRelease>): string | null {
 	if (r.confianza !== undefined) {
@@ -722,6 +743,11 @@ function motivoNovedades(r: Release, uso: ReturnType<typeof edicionDeRelease>): 
 			if (typeof c.marcas !== 'string') return 'malformed trusted keys';
 			const mm = motivoClavesMarca(c.marcas);
 			if (mm) return `timestamp keys: ${mm}`;
+		}
+		if (c.community !== undefined) {
+			const mc = motivoClavesCommunity(c.community);
+			if (mc) return mc;
+			if (uso !== 'cloud') return 'only a Cloud version carries the Community keys';
 		}
 		/* Sin una clave de su propio uso, el nodo no podría comprobar la versión siguiente. */
 		const usos = new Set(leerConfianza(c.claves).claves.map((k) => k.uso));
@@ -1102,6 +1128,7 @@ export * from './indicadores.ts';
 export * from './licencia.ts';
 export * from './revocacion.ts';
 export * from './retiradas.ts';
+export * from './baja.ts';
 export * from './planes.ts';
 export * from './registro.ts';
 export * from './confianza.ts';

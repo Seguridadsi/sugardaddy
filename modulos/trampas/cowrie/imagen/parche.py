@@ -703,3 +703,82 @@ for ruta in ("requirements.txt", "pyproject.toml"):
 cambiar("requirements-output.txt", "txmongo==25.0.0\n", "")
 
 print("Twisted 26.10.0 (GHSA-cwm5-jh59-mwxr) y sin txmongo/pymongo en la imagen")
+
+# ---- 10. Dejar actuar: la subida de privilegios «sale bien» --------------------
+# sugardaddy_escalada.py (copiado por preparar.sh a commands/sd_escalada.py): sus
+# órdenes van las últimas en command_modules, así pisan sudo, su y pkexec; y al
+# ejecutar un fichero, antes de tratarlo como guion o binario, se mira si es un
+# exploit de escalada conocido. Se quita con [honeypot] sd_dejar_actuar = no.
+cambiar(
+    "src/cowrie/commands/__init__.py",
+    '    "yum",\n]',
+    '    "yum",\n    # Sugardaddy: dejar actuar (sudo mal puesto, su con la clave reutilizada,\n'
+    '    # pkexec y exploits de escalada). El último: pisa sudo, su y pkexec.\n'
+    '    "sd_escalada",\n]',
+)
+cambiar(
+    "src/cowrie/shell/protocol.py",
+    """                prefix = self.shell.error_prefix()
+                run_script_file(""",
+    """                prefix = self.shell.error_prefix()
+                # Sugardaddy: un exploit de escalada conocido «funciona».
+                from cowrie.commands.sd_escalada import exploit_conocido
+
+                if exploit_conocido(self, path, name):
+                    return
+                run_script_file(""",
+)
+print("Dejar actuar: subida de privilegios fingida (sudo, su, pkexec y exploits conocidos)")
+# El evento nuevo, en el registro de Cowrie y en su documentación (las pruebas
+# de Cowrie exigen las dos cosas).
+cambiar(
+    "src/cowrie/core/eventids.py",
+    '        "cowrie.session.params",\n',
+    '        "cowrie.session.params",\n        # Sugardaddy: dejar actuar, la subida de privilegios fingida\n        "cowrie.sugardaddy.escalada",\n',
+)
+cambiar(
+    "docs/OUTPUT.rst",
+    "cowrie.telnet.error\n===================\n",
+    """cowrie.sugardaddy.escalada
+==========================
+
+Sugardaddy: a step of a simulated privilege escalation (sudo rule, su,
+pkexec or a known local exploit). Nothing is executed.
+
+Attributes:
+
+    * `tecnica`: sudo-list, sudo-gtfobins, sudo-nopasswd, sudo-password, su-password, pkexec or exploit-<name>
+    * `resultado`: listed, root, denied or the user switched to
+    * `usuario_shell`: the user who tried it
+    * `password`: the password typed, when there was one
+    * `input`: the command line
+    * `filename`: the binary or file used
+
+cowrie.telnet.error
+===================
+""",
+)
+
+# ---- 11. Dejar actuar: el acceso del mundo común abre esta trampa ------------
+# El mundo (${sd.mundo}, sugardaddy_fs.mundo) trae el acceso a este Cowrie que
+# las demás trampas del sensor dejan ver (un script, un historial): entra,
+# además de los accesos de userdb, para que la cadena siga. Entra como quien
+# administra la empresa (no root): luego le toca subir de privilegios.
+cambiar(
+    "src/cowrie/core/auth.py",
+    """    def checklogin(
+        self, thelogin: bytes, thepasswd: bytes, src_ip: str = "0.0.0.0"
+    ) -> bool:
+""",
+    """    def checklogin(
+        self, thelogin: bytes, thepasswd: bytes, src_ip: str = "0.0.0.0"
+    ) -> bool:
+        # Sugardaddy: el acceso del mundo común (sugardaddy_fs.acceso_mundo).
+        from cowrie.core.sugardaddy_fs import acceso_mundo
+
+        acceso = acceso_mundo()
+        if acceso and thelogin == acceso[0].encode() and thepasswd == acceso[1].encode():
+            return True
+""",
+)
+print("Dejar actuar: el acceso del mundo común abre el Cowrie")

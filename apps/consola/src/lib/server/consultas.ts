@@ -713,26 +713,41 @@ export async function resumen() {
 		.groupBy(s.eventos.trampa))
 		peorPorTrampa[f.trampa] = peorDe(f.severidades);
 
-	/* oculta: la IP es la del motor de contenedores de un sensor, no la de un atacante. */
-	const top = (
-		await db
-			.select({
-				ip: s.eventos.ip,
-				eventos: sql<number>`count(*)::int`,
-				severidades: sql<string[]>`array_agg(distinct ${s.eventos.severidad})`,
-				oculta: sql<boolean>`bool_or(${s.eventos.linea} ~ '"oculta"[[:space:]]*:[[:space:]]*true')`
-			})
-			.from(s.eventos)
-			.where(and(delDia, isNotNull(s.eventos.ip)))
-			.groupBy(s.eventos.ip)
-			.orderBy(desc(sql`count(*)`))
-			.limit(5)
-	).map((o) => ({
-		ip: o.ip!,
-		eventos: o.eventos,
-		peor: peorDe(o.severidades),
-		oculta: !!o.oculta
-	}));
+	const top5 = await db
+		.select({
+			ip: s.eventos.ip,
+			eventos: sql<number>`count(*)::int`,
+			severidades: sql<string[]>`array_agg(distinct ${s.eventos.severidad})`
+		})
+		.from(s.eventos)
+		.where(and(delDia, isNotNull(s.eventos.ip)))
+		.groupBy(s.eventos.ip)
+		.orderBy(desc(sql`count(*)`))
+		.limit(5);
+	/*
+	 * oculta: la IP es la del motor de contenedores de un sensor, no la de un atacante.
+	 * Va en la línea cruda. Es de la IP, no de un evento suelto (todos los de esa IP la
+	 * llevan), así que basta mirar sus últimos eventos del día, que salen del índice
+	 * (ip, cuando). Antes se pasaba una expresión regular por la línea de todos los
+	 * eventos del día (V07 otra vez).
+	 */
+	const top = await Promise.all(
+		top5.map(async (o) => {
+			const ultimos = db
+				.select({ linea: s.eventos.linea })
+				.from(s.eventos)
+				.where(and(delDia, eq(s.eventos.ip, o.ip!)))
+				.orderBy(desc(s.eventos.cuando))
+				.limit(10)
+				.as('ultimos');
+			const [f] = await db
+				.select({
+					oculta: sql<boolean>`bool_or(${ultimos.linea} ~ '"oculta"[[:space:]]*:[[:space:]]*true')`
+				})
+				.from(ultimos);
+			return { ip: o.ip!, eventos: o.eventos, peor: peorDe(o.severidades), oculta: !!f?.oculta };
+		})
+	);
 
 	/* Sin los retirados: no tienen trampas ni van a latir, y en Inicio saldrían como caídos. */
 	const sensores = await db
@@ -807,9 +822,24 @@ export async function resumen() {
 	};
 }
 
+/*
+ * Los eventos de cada trampa desde una fecha (sin escáneres), como subconsulta para
+ * un left join: una sola pasada por el índice de «cuando». Antes era un count(*)
+ * por trampa que iba a la tabla fila a fila: con 128 trampas y 128 000 eventos al
+ * día, segundos de disco en cada carga de Trampas o del mapa.
+ */
+export const eventosPorTrampaDesde = (desde: Date) =>
+	db
+		.select({ trampa: s.eventos.trampa, eventos: sql<number>`count(*)::int`.as('eventos') })
+		.from(s.eventos)
+		.where(and(gte(s.eventos.cuando, desde), isNull(s.eventos.escaner)))
+		.groupBy(s.eventos.trampa)
+		.as('cuentas');
+
 /* La lista de Trampas: cada una con sus eventos de las últimas 24 h y lo que ve el cliente (§8.2). */
 export async function trampasConEventos() {
 	const desde = new Date(Date.now() - DIA);
+	const cuentas = eventosPorTrampaDesde(desde);
 	const filas = await db
 		.select({
 			id: s.trampas.id,
@@ -823,11 +853,12 @@ export async function trampasConEventos() {
 			plantilla: s.trampas.plantilla,
 			sensorNombre: s.sensores.nombre,
 			destinoNombre: s.destinos.nombre,
-			eventos: sql<number>`(select count(*)::int from ${s.eventos} e where e.trampa = ${s.trampas.id} and e.cuando >= ${desde.toISOString()}::timestamptz and e.escaner is null)`
+			eventos: sql<number>`coalesce(${cuentas.eventos}, 0)::int`
 		})
 		.from(s.trampas)
 		.innerJoin(s.sensores, eq(s.sensores.id, s.trampas.sensor))
 		.leftJoin(s.destinos, eq(s.destinos.id, s.trampas.destino))
+		.leftJoin(cuentas, eq(cuentas.trampa, s.trampas.id))
 		.orderBy(s.trampas.creado);
 	const estados = filas.length ? await estadosVisibles() : new Map<string, EstadoVisible>();
 	return filas.flatMap((f) => {
@@ -1117,10 +1148,13 @@ export async function guardarActualizacionDisponible(version: string | null) {
 }
 
 /*
- * Auto-actualización (solo nodos sin gestión). Se activa con el registro
- * gratuito (registro.ts), con el correo que se confirmó allí: no hay otro. Luego se
- * puede apagar y encender aquí, en local. `decidido` marca que ya se le preguntó,
- * para no insistir con el aviso de primer arranque.
+ * Auto-actualización (solo nodos sin gestión). Encendida de serie, sin registro ni correo
+ * (D4 del plan del CRA, anexo I parte I 2.c): todo nodo Community instala las versiones
+ * firmadas en cuanto salen, y la persona la puede apagar en Settings → Updates. Sin fila
+ * guardada vale el valor por defecto, así que los nodos que nunca la tocaron quedan
+ * encendidos; quien la apagó a mano lo tiene guardado y se le respeta. El registro gratuito
+ * (registro.ts) ya no la enciende: solo apunta el correo, si lo hay. `decidido` marca que ya
+ * se le preguntó por el registro, para no insistir con el aviso de primer arranque.
  */
 export type AutoActualizar = {
 	decidido: boolean;
@@ -1132,7 +1166,7 @@ export type AutoActualizar = {
 export const autoActualizar = () =>
 	ajuste<AutoActualizar>('auto-actualizar', {
 		decidido: false,
-		activo: false,
+		activo: true,
 		correo: null,
 		consentimiento: null
 	});

@@ -6,8 +6,8 @@ with your console, its sensor and the updater. From the console you deploy decoy
 there. Everything happens on your machine; **no event is sent to SeguridadSI**.
 
 > Sugardaddy Community is free. It includes, as open source and with no registration, the console, the
-> sensor, the updater and the SSH decoy. With your confirmed email you enable more decoys,
-> closed-source, and automatic updates. Alerts to your email,
+> sensor, the updater, the SSH decoy and automatic security updates. With the free registration
+> you enable more decoys, closed-source. Alerts to your email,
 > Teams, Slack or SIEM, the advanced decoys, the fleet panel and the ready-made
 > virtual machine are part of Sugardaddy Cloud (see [what is included](#what-is-included-and-what-is-not)).
 
@@ -201,11 +201,12 @@ shows up, Sugardaddy works end to end.
 
 ## Update
 
-New versions are published on GitHub. Without registration they **don't install
-themselves**: with **Notify me of new versions** (in **Settings**, under **Version and
-updates**), the console tells you at the top of the page when there is a newer one. With your
-free registration you can turn on **automatic updates** under **Settings → Free registration**:
-the node then installs each signed version by itself.
+New versions are published on GitHub, signed. **Automatic updates are on by default**, with no
+registration or email: the console reads the signed version file, checks it against the
+publisher's key and the updater installs it, following the update policy (**Settings → Updates**).
+You can turn them off there; with **Notify me of new versions** the console still tells you at the
+top of the page when there is a newer one. Security fixes only ship in the latest version, so if
+you turn automatic updates off, install each new version yourself.
 
 To update by hand, from your clone of the repository:
 
@@ -266,10 +267,10 @@ the data back (see [OPERATIONS.md](OPERATIONS.md)).
 ## What is included and what is not
 
 **Included without registration (open source):** the console, the sensor, the updater, the
-SSH decoy and viewing events in your console's web UI.
+SSH decoy, viewing events in your console's web UI and automatic security updates.
 
 **With your free registration:** additionally, SMB, RDP, Redis, web login, DNS/NTP, printer,
-SSH tarpit and web tarpit, plus automatic updates. These are closed-source decoys:
+SSH tarpit and web tarpit. These are closed-source decoys:
 they are not in the repository and don't start without a signed license. You enable them
 under **Settings → Free registration**: accept the terms and click **Activate free honeypots**.
 No email is needed; you can add one there later if you want version notices. The license lasts a

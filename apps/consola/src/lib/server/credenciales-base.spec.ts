@@ -191,7 +191,10 @@ describe.skipIf(!hayBase)('credenciales capturadas cifradas', () => {
 		const buscadas = apuntes.filter((a) => a.accion === c.ACCION_BUSCAR);
 		expect(reveladas).toHaveLength(2);
 		expect(buscadas).toHaveLength(2);
-		expect(reveladas[0].detalle).toMatchObject({ evento: ids.smb, campos: ['ntlm_hash'] });
+		/* Sin orden en la consulta: las dos caen en el mismo milisegundo y Postgres las da en
+		 * cualquier orden (falló así en el CI público de la 0.33.8). Se busca la del evento. */
+		const delEvento = reveladas.find((a) => (a.detalle as { evento?: string })?.evento === ids.smb);
+		expect(delEvento?.detalle).toMatchObject({ evento: ids.smb, campos: ['ntlm_hash'] });
 		expect(JSON.stringify(apuntes)).not.toContain(CLARA);
 		expect(JSON.stringify(apuntes)).not.toContain(NTLM);
 	});

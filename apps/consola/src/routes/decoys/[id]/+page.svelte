@@ -13,6 +13,7 @@
 	import { puede } from '$lib/permisos';
 	import AlcancePorSalida from '$lib/components/AlcancePorSalida.svelte';
 	import Pestanas from '$lib/components/Pestanas.svelte';
+	import MoverYRetirar from '$lib/components/MoverYRetirar.svelte';
 	import { pestanaDe } from '$lib/pestanas';
 
 	let { data, form } = $props();
@@ -140,6 +141,7 @@
 	</p>
 {/if}
 {#if aviso}<p class="error" role="alert">{aviso}</p>{/if}
+{#if form && 'mover' in form && form.mover}<MoverYRetirar mover={form.mover} />{/if}
 
 <Pestanas pestanas={PESTANAS} actual={pestana} etiqueta="Honeypot sections" />
 

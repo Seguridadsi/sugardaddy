@@ -259,7 +259,8 @@ signed and shipped by us.
   - Decoys are our own Go code and almost all are built `FROM scratch`: no operating system,
     shell or package manager inside, only the binary.
   - Every published image carries a signed CycloneDX **SBOM** and SLSA provenance; a version is not
-    signed without them. You can download and check them with `cosign`.
+    signed without them. You can check them with `cosign`, and download every SBOM of a version,
+    with its VEX, from its `sbom-v<version>` Release in this repository.
   - Nightly scans: govulncheck, `npm audit` and osv-scanner on every dependency file in the
     repository, and trivy on every published image. A critical issue with a fix fails the build.
   - Exceptions (no fix yet, or the fix is only in a major version) are listed with their reason and
@@ -273,7 +274,6 @@ signed and shipped by us.
   - Update pull requests are opened automatically every week, never for a release younger than 7
     days (against freshly poisoned packages), and GitHub vulnerability alerts are on.
 - **Partial:**
-  - SBOMs are available through the registry, not yet as a plain download.
   - The node's third-party images (web server, database) are still pulled from Docker Hub by
     digest, not from our own registry.
 - **Your part:** keep automatic updates on, or set a short window. A node that never updates keeps

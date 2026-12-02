@@ -291,14 +291,14 @@ export async function activar(
 	});
 	await guardarLicencia(c.licencia);
 	/*
-	 * El mismo registro da las actualizaciones automáticas, con correo o sin él. La primera
-	 * vez se encienden; si ya estaba registrado (p. ej. añade su correo), se queda lo que
-	 * eligió.
+	 * Las actualizaciones automáticas ya no dependen del registro (D4 del plan del CRA): van
+	 * encendidas de serie y aquí se deja lo que haya elegido la persona. Solo se apunta el
+	 * correo, si lo dio.
 	 */
 	const auto = await autoActualizar();
 	await guardarAutoActualizar(quien, {
 		decidido: true,
-		activo: antes ? auto.activo : true,
+		activo: auto.activo,
 		correo: c.correo,
 		consentimiento: antes ? auto.consentimiento : momento
 	});

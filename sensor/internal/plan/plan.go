@@ -96,6 +96,11 @@ type TrampaPlan struct {
 	// documentos («modulo,direccion,puerto;…»). Rellena ${sd.migas}; el sensor
 	// solo deja pasar ese formato. Vacía (una consola anterior): ninguna.
 	Migas string `json:"migas,omitempty"`
+	// Mundo es la empresa simulada común a las trampas del sensor (dejar actuar):
+	// «d=dominio;e=Empresa;p=usuario/Nombre,…;h=clase/nombre/ip/puerto,…».
+	// Rellena ${sd.mundo}; el sensor solo deja pasar esa forma. Vacío (una
+	// consola anterior): la trampa usa su propio mundo.
+	Mundo string `json:"mundo,omitempty"`
 }
 
 type Manifiesto struct {

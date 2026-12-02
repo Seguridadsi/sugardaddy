@@ -1,6 +1,6 @@
 import { avisoAnfitrion } from '$lib/server/anfitrion';
 import { actualizacionDisponible, autoActualizar, cabecera } from '$lib/server/consultas';
-import { actualizacion as actualizacionPendiente } from '$lib/server/canal';
+import { actualizacion as actualizacionPendiente, estadoBaja } from '$lib/server/canal';
 import { esperaActual } from '$lib/server/politica-actualizacion';
 import { hayGeo } from '$lib/server/geo';
 import { porCaducar, posturaSoporte, soporte } from '$lib/server/soporte';
@@ -131,6 +131,8 @@ export const load = async ({ locals, url, cookies }) =>
 				mantenimiento: await mantenimientoActivo(),
 				/* Las trampas de un partner cuyo certificado caducó o se retiró: paradas (catalogo-partner.ts). */
 				partnerFuera: await avisoPartnerFuera(),
+				/* El cliente, dado de baja en el panel: este nodo pasará a Community (D3-A). */
+				baja: await estadoBaja().catch(() => null),
 				...(await cabecera())
 			}
 		: {
@@ -164,6 +166,7 @@ export const load = async ({ locals, url, cookies }) =>
 				pentest: null,
 				mantenimiento: null,
 				partnerFuera: null,
+				baja: null,
 				cliente: null,
 				pendientes: 0
 			};
