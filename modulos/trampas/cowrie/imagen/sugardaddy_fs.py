@@ -491,6 +491,7 @@ def personalizar_arbol(tree: list[Any]) -> int:
             pila.extend(contenido)
     if dejar_actuar():
         tocados += _plantar_historial(tree, usr)
+        tocados += _plantar_joya(tree)
     tocados += _hosts_del_mundo(tree)
     return tocados
 
@@ -557,3 +558,44 @@ def reiniciar() -> None:
         mundo,
     ):
         f.cache_clear()
+
+
+def _plantar_joya(tree: list[Any]) -> int:
+    """La joya (sugardaddy_joya.py): /srv/backups con las copias del CRM y de
+    las nóminas, datos inventados. Una vez: si ya está, no la toca."""
+    try:
+        from cowrie.shell.sd_joya import FICHEROS, RUTA, contenido
+    except Exception:
+        return 0
+    home = _hijo(tree, "home")
+    if home is None:
+        return 0
+    molde_dir = home
+    srv = _hijo(tree, "srv")
+    if srv is None:
+        srv = list(molde_dir)
+        srv[A_NAME] = "srv"
+        srv[A_CONTENTS] = []
+        tree[A_CONTENTS].append(srv)
+    if _hijo(srv, RUTA.rsplit("/", 1)[1]) is not None:
+        return 0
+    copias = list(molde_dir)
+    copias[A_NAME] = RUTA.rsplit("/", 1)[1]
+    copias[A_CONTENTS] = []
+    m = mundo()
+    empresa = m["empresa"] if m else ""
+    for nombre in FICHEROS:
+        datos = contenido(nombre, semilla(), empresa)
+        nodo = list(molde_dir)
+        nodo[A_NAME] = nombre
+        nodo[A_TYPE] = T_FILE
+        nodo[A_SIZE] = len(datos)
+        nodo[A_CONTENTS] = datos
+        nodo[A_MODE_FS] = 0o100640
+        if len(nodo) > A_TARGET_FS:
+            nodo[A_TARGET_FS] = None
+        if len(nodo) > A_REALFILE_FS:
+            nodo[A_REALFILE_FS] = None
+        copias[A_CONTENTS].append(nodo)
+    srv[A_CONTENTS].append(copias)
+    return 1

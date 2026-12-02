@@ -485,8 +485,26 @@ export function quienEs(detalle: Record<string, unknown> | null | undefined): Qu
 	const q = quienEsBase(detalle);
 	/* La prueba a ciegas dice más que «un guion» o «un navegador», y menos que una herramienta con nombre. */
 	if (detalle && (!q || q.clase === 'programa' || q.clase === 'navegador'))
-		return porOob(detalle) ?? q;
+		return porOob(detalle) ?? porVolcadoGit(detalle) ?? q;
 	return q;
+}
+
+/*
+ * Las entrañas de un /.git/ expuesto que solo pide quien lo está reconstruyendo
+ * (git-dumper, GitTools, goop): el historial de HEAD, ORIG_HEAD, packed-refs o un
+ * objeto suelto. Una persona pide, como mucho, .git/config o .git/HEAD.
+ */
+const VOLCADO_GIT =
+	/\/\.git\/(?:logs\/HEAD|ORIG_HEAD|FETCH_HEAD|packed-refs|COMMIT_EDITMSG|objects\/[0-9a-f]{2}\/[0-9a-f]{38}|refs\/(?:heads|remotes|stash))/i;
+
+function porVolcadoGit(detalle: Record<string, unknown>): Quien | null {
+	const m = VOLCADO_GIT.exec(texto(detalle.ruta));
+	if (!m) return null;
+	return {
+		clase: 'ataque',
+		nombre: 'Git repository dumper',
+		motivo: `It asks for ${m[0].slice(0, 80)}, the inside of an exposed .git that only a dumping tool (git-dumper, GitTools, goop) fetches to rebuild the repository.`
+	};
 }
 
 function quienEsBase(detalle: Record<string, unknown> | null | undefined): Quien | null {

@@ -172,6 +172,13 @@ func main() {
 			Anfitrion: cfg.anfitrion, Proyecto: cfg.proyecto, Red: cfg.red,
 			Log: func(m string, args ...any) { slog.Info(m, args...) }}
 	}
+	// Solo en el nodo: el contenedor sugardaddy-exo de «bloquear-dominio», mientras la consola lo pida.
+	var exo *actualizador.Exo
+	if *modo != "sensor" && cfg.local != "" {
+		exo = &actualizador.Exo{Docker: d, Consola: *consola, Token: token, HTTP: http, Local: cfg.local,
+			Anfitrion: cfg.anfitrion, Proyecto: cfg.proyecto,
+			Log: func(m string, args ...any) { slog.Info(m, args...) }}
+	}
 	// Solo en el nodo: que Caddy pida certificado de cliente a los sensores remotos
 	// con la raíz de la CA de sensores de la consola (docs/diseno/mtls-sensores.md).
 	var caSensores *actualizador.CASensores
@@ -394,6 +401,11 @@ func main() {
 			if acceso != nil {
 				if err := acceso.Vuelta(ctx); err != nil {
 					slog.Warn("console access", "err", err)
+				}
+			}
+			if exo != nil {
+				if err := exo.Vuelta(ctx); err != nil {
+					slog.Warn("sugardaddy-exo container", "err", err)
 				}
 			}
 			if caNodo != nil {

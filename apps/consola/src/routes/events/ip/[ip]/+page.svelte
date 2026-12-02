@@ -7,12 +7,22 @@
 	import { haceCuanto, nombreAccion, textoGeo } from '$lib/formato';
 	import { puede } from '$lib/permisos';
 	import { AVISO_IP_MOTOR } from '$lib/capacidades';
+	import Pestanas from '$lib/components/Pestanas.svelte';
+	import PeliculaAtaque from '$lib/components/PeliculaAtaque.svelte';
+	import { pestanaDe } from '$lib/pestanas';
+
+	/* Los datos de la IP, y su película (lib/pelicula.ts) aparte. */
+	const PESTANAS = [
+		{ id: 'overview', texto: 'Overview' },
+		{ id: 'story', texto: 'Attack story' }
+	] as const;
 
 	let { data, form } = $props();
 
 	const geos = $derived(data.geo ? { [data.ip]: data.geo } : {});
 	const nombreTrampa = (id: string) => data.nombres[id] ?? id;
 	const roles = $derived(page.data.usuario?.roles ?? []);
+	const pestana = $derived(pestanaDe(page.url, PESTANAS));
 </script>
 
 <svelte:head>
@@ -75,68 +85,102 @@
 	<p class="aviso" role="alert">{form.error}</p>
 {/if}
 
-<section class="cifras">
-	<div class="cifra">
-		<span class="n mono">{data.total}</span>
-		<span class="et">{data.total === 1 ? 'event' : 'events'}</span>
-	</div>
-	<div class="cifra">
-		<span class="n mono">{data.trampas.length}</span>
-		<span class="et">{data.trampas.length === 1 ? 'honeypot hit' : 'honeypots hit'}</span>
-	</div>
-	<div class="cifra ancha">
-		<span class="et">First seen</span>
-		<span class="cuando">{horaLarga(data.primera)} · {haceCuanto(data.primera, data.ahora)}</span>
-	</div>
-	<div class="cifra ancha">
-		<span class="et">Last seen</span>
-		<span class="cuando">{horaLarga(data.ultima)} · {haceCuanto(data.ultima, data.ahora)}</span>
-	</div>
-</section>
+<Pestanas pestanas={PESTANAS} actual={pestana} etiqueta="IP sections" />
 
-<div class="dos">
-	<section class="panel">
-		<h2>Honeypots</h2>
-		<ul class="desglose">
-			{#each data.trampas as t (t.id)}
-				<li>
-					<a href="/events?origen={encodeURIComponent(data.ip)}&trampa={t.id}"
-						>{nombreTrampa(t.id)}</a
-					>
-					<span class="mono">{t.n}</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
-	<section class="panel">
-		<h2>Actions</h2>
-		<ul class="desglose">
-			{#each data.acciones as a (a.accion)}
-				<li>
-					<span>{nombreAccion[a.accion] ?? a.accion}</span>
-					<span class="mono">{a.n}</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
-</div>
-
-<section class="panel">
-	<h2 class="conborde">
-		Latest events{#if data.total > data.recientes.length}<small>
-				· {data.recientes.length} of {data.total}</small
-			>{/if}
-	</h2>
-	<ListaEventos
-		eventos={data.recientes}
+{#if pestana === 'story' && data.pelicula}
+	<p class="informe">
+		{#if page.data.community}
+			The printable behaviour report for your SOC or provider comes with Sugardaddy Cloud.
+		{:else}
+			<a
+				class="csv"
+				href="/events/ip/{encodeURIComponent(data.ip)}/report"
+				target="_blank"
+				rel="noopener">Behaviour report (PDF)</a
+			>
+			<span>Print-ready, for your SOC, provider or insurer. Passwords are never included.</span>
+		{/if}
+	</p>
+	<PeliculaAtaque
+		pelicula={data.pelicula}
 		nombres={data.nombres}
-		modulos={data.modulos}
-		{geos}
-		ahora={data.ahora}
+		total={data.total}
+		tope={data.pelicula.tope}
 	/>
-</section>
+{:else}
+	<section class="cifras">
+		<div class="cifra">
+			<span class="n mono">{data.total}</span>
+			<span class="et">{data.total === 1 ? 'event' : 'events'}</span>
+		</div>
+		<div class="cifra">
+			<span class="n mono">{data.trampas.length}</span>
+			<span class="et">{data.trampas.length === 1 ? 'honeypot hit' : 'honeypots hit'}</span>
+		</div>
+		<div class="cifra ancha">
+			<span class="et">First seen</span>
+			<span class="cuando">{horaLarga(data.primera)} · {haceCuanto(data.primera, data.ahora)}</span>
+		</div>
+		<div class="cifra ancha">
+			<span class="et">Last seen</span>
+			<span class="cuando">{horaLarga(data.ultima)} · {haceCuanto(data.ultima, data.ahora)}</span>
+		</div>
+	</section>
+
+	<div class="dos">
+		<section class="panel">
+			<h2>Honeypots</h2>
+			<ul class="desglose">
+				{#each data.trampas as t (t.id)}
+					<li>
+						<a href="/events?origen={encodeURIComponent(data.ip)}&trampa={t.id}"
+							>{nombreTrampa(t.id)}</a
+						>
+						<span class="mono">{t.n}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+		<section class="panel">
+			<h2>Actions</h2>
+			<ul class="desglose">
+				{#each data.acciones as a (a.accion)}
+					<li>
+						<span>{nombreAccion[a.accion] ?? a.accion}</span>
+						<span class="mono">{a.n}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	</div>
+
+	<section class="panel">
+		<h2 class="conborde">
+			Latest events{#if data.total > data.recientes.length}<small>
+					· {data.recientes.length} of {data.total}</small
+				>{/if}
+		</h2>
+		<ListaEventos
+			eventos={data.recientes}
+			nombres={data.nombres}
+			modulos={data.modulos}
+			{geos}
+			ahora={data.ahora}
+		/>
+	</section>
+{/if}
 
 <style>
+	.informe {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		margin: 0 0 16px;
+		color: var(--ink-2);
+		font-size: 13px;
+	}
+
 	.cabecera {
 		display: flex;
 		align-items: flex-start;

@@ -36,7 +36,14 @@ there. Everything happens on your machine; **no event is sent to SeguridadSI**.
 
 ## 2. Get Sugardaddy Community
 
-Clone the repository on the Linux machine:
+**Prefer a ready-made machine?** The
+[Community virtual machine](https://github.com/Seguridadsi/sugardaddy/blob/main/distribucion/vm/README.md)
+imports into Proxmox, VMware, Hyper-V, TrueNAS, Synology and QNAP, and is also in
+[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) (under review
+by AWS). It installs the same signed version, so this guide still applies from the first
+sign-in onwards.
+
+Otherwise, clone the repository on the Linux machine:
 
 ```bash
 git clone https://github.com/Seguridadsi/sugardaddy.git

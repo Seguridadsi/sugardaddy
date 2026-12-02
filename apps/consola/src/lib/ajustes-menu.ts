@@ -36,6 +36,8 @@ export const PAGINAS_AJUSTES: readonly PaginaAjustes[] = [
 		texto: 'Sensor certificates',
 		ruta: '/settings/sensor-certificates'
 	},
+	/* Lo que caduca en el nodo (lib/server/caducidades.ts), en las dos ediciones (Kino, 2026-12-02). */
+	{ id: 'expiries', texto: 'Expiries', ruta: '/settings/expiries' },
 	/* La API y el MCP del nodo (lib/server/api), en las dos ediciones (Kino, 2026-11-28). */
 	{ id: 'api', texto: 'API', ruta: '/settings/api' }
 ];

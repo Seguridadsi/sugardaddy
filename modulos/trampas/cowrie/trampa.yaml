@@ -8,7 +8,11 @@
 # simulado por los caminos de siempre (sudo mal puesto con escape de GTFOBins,
 # su con la clave de root que deja ver un .bash_history, exploits conocidos
 # como PwnKit), para ver qué hace como root. Cada paso es un evento
-# cowrie.sugardaddy.escalada. Nada se ejecuta de verdad.
+# cowrie.sugardaddy.escalada. Al fondo, la joya (imagen/sugardaddy_joya.py):
+# copias del CRM y de las nóminas en /srv/backups; leerlas, empaquetarlas,
+# sacarlas (con su destino) o prepararse para el ransomware (cifrar, borrar
+# copias, nota de rescate) es un evento cowrie.sugardaddy.joya. Nada se
+# ejecuta de verdad.
 version: 1
 id: cowrie
 nombre: Fake SSH and Telnet
@@ -27,7 +31,9 @@ ficha:
     commands they type, what they try to download and whether they want to use
     the machine as a stepping stone to others. With "Let the attacker act" on,
     also how it tries to become root (sudo, su with a reused password, known
-    exploits such as PwnKit), the passwords it types and what it does as root.
+    exploits such as PwnKit), the passwords it types and what it does as root:
+    whether it takes the customer and payroll backups and where it sends them,
+    or prepares a ransomware attack (encrypting, deleting backups, ransom note).
     It also tells when the attacker is driving an AI agent.
   donde: >-
     Where an attacker would look for Linux servers: the server network, the DMZ
@@ -37,7 +43,7 @@ ficha:
     - Open in that machine's firewall the port you choose.
   instalacion:
     automatica: true
-versionModulo: 0.3.0
+versionModulo: 0.3.1
 tipo: contenedor
 procedencia:
   proyecto: Cowrie
@@ -49,8 +55,8 @@ contenedor:
   # sin JA4H ni el resto de JA4+ con licencia FoxIO 1.1 (no comercial), y con
   # tope en lo que apunta del atacante (ver COWRIE_OUTPUT_JSONLOG_MAX_BYTES_DAY).
   # La construye y deja aquí su digest herramientas/publicar-trampa.sh cowrie.
-  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd18@sha256:5423f21e1447ca9905683a9d8fc0bd85fc6610b6175d37f61aa577ae0985cfb4
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd18@sha256:5423f21e1447ca9905683a9d8fc0bd85fc6610b6175d37f61aa577ae0985cfb4
+  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd19@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd19@sha256:0000000000000000000000000000000000000000000000000000000000000000
   # Sin imagen pública: la de Docker Hub (cowrie/cowrie) lleva JA4+ con
   # licencia FoxIO 1.1 y no tiene el tope de cowrie.json. A un sensor sin
   # credencial del registro (anterior a la 0.12.1, o sin relevo) la consola
@@ -271,6 +277,8 @@ eventos:
       cowrie.session.file_upload: escritura
       # Dejar actuar: cada paso de la subida de privilegios fingida.
       cowrie.sugardaddy.escalada: comando
+      # Dejar actuar: lo que hace con la joya, o la preparación de un ransomware.
+      cowrie.sugardaddy.joya: comando
     porDefecto: otra
     ignorar:
       - cowrie.log.closed
@@ -328,6 +336,8 @@ eventos:
     - tecnica
     - resultado
     - usuario_shell
+    # La joya (imagen/sugardaddy_joya.py): adónde intenta llevársela.
+    - destino
     - ritmo
     - ordenes
     - intervalo_ms
@@ -359,6 +369,7 @@ eventos:
     [
       tecnica,
       resultado,
+      destino,
       password,
       input,
       motivo,
@@ -392,6 +403,8 @@ eventos:
     resultado: Result
     usuario_shell: As user
     cowrie.sugardaddy.escalada: Privilege escalation step (simulated)
+    cowrie.sugardaddy.joya: Crown jewel touched (backups) or ransomware preparation
+    destino: Destination (attacker server)
     ritmo: Typing rhythm
     ordenes: Commands
     intervalo_ms: Median gap between commands (ms)

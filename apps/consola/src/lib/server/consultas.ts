@@ -502,6 +502,22 @@ export async function perfilDeIp(ip: string) {
 }
 
 /*
+ * Los eventos de una IP para su película (lib/pelicula.ts), del primero al
+ * último: hasta los 3000 más recientes, sin las visitas de escáner ni las
+ * pruebas. La película se calcula sobre ellos en la página.
+ */
+export const MAX_EVENTOS_PELICULA = 3000;
+export async function eventosParaPelicula(ip: string): Promise<EventoConsola[]> {
+	const filas = await db
+		.select(COLUMNAS)
+		.from(s.eventos)
+		.where(and(eq(s.eventos.ip, ip.trim()), isNull(s.eventos.escaner), eq(s.eventos.prueba, false)))
+		.orderBy(desc(s.eventos.cuando))
+		.limit(MAX_EVENTOS_PELICULA);
+	return filas.map((f) => conAlerta(f)).reverse();
+}
+
+/*
  * El perfil de un usuario (el que probó el atacante): todo lo que ha hecho ese
  * usuario en el nodo, para ver de un vistazo el reúso de credenciales entre IPs
  * (p. ej. «root» probado desde media internet). Igual que perfilDeIp pero por

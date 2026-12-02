@@ -32,6 +32,10 @@ one-time password it prints. **Local sign-in** (username and password on the nod
 default and needs no Microsoft or cloud account; you can add sign-in with your company's
 **Microsoft Entra ID** later.
 
+Prefer a ready-made machine? The [Community virtual machine](distribucion/vm/README.md) imports
+into Proxmox, VMware, Hyper-V, TrueNAS, Synology and QNAP, and is in
+[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) (under review).
+
 - **Step by step:** [docs/INSTALL.md](docs/INSTALL.md)
 - **Operate and maintain (deploy decoys, update, backups):**
   [docs/OPERATIONS.md](docs/OPERATIONS.md)
@@ -77,8 +81,8 @@ renews it itself. Your email is optional: add it there if you want version notic
 
 **In Sugardaddy Cloud (not included here):** alerts to your email, Teams, Slack, webhook or SIEM
 (syslog CEF/LEEF, Microsoft Sentinel); the advanced decoys (databases,
-domain controller, VPN, healthcare, industrial, AI, bait files…); the
-central panel to manage several nodes; and the ready-to-import virtual machine. Your console's catalog
+domain controller, VPN, healthcare, industrial, AI, bait files…);
+and the central panel to manage several nodes. Your console's catalog
 shows them all, tagged; they turn on with
 Cloud, with no reinstalling. [Talk to SeguridadSI](https://www.seguridadsi.com).
 

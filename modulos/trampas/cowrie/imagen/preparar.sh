@@ -23,6 +23,8 @@ install -m 0644 "$AQUI/sugardaddy.py" "$DEST/src/cowrie/core/sugardaddy.py"
 install -m 0644 "$AQUI/sugardaddy_fs.py" "$DEST/src/cowrie/core/sugardaddy_fs.py"
 # Dejar actuar: la subida de privilegios fingida (ver parche.py, punto 10).
 install -m 0644 "$AQUI/sugardaddy_escalada.py" "$DEST/src/cowrie/commands/sd_escalada.py"
+# Dejar actuar: la joya al final (parche.py, punto 12).
+install -m 0644 "$AQUI/sugardaddy_joya.py" "$DEST/src/cowrie/shell/sd_joya.py"
 mkdir "$DEST/sd-pruebas"
 install -m 0644 "$AQUI"/pruebas/*.py "$DEST/sd-pruebas/"
 # Árboles propios por plantilla de sistema (los embebidos con marcadores
@@ -89,6 +91,7 @@ grep -q '"sd_escalada",' "$DEST/src/cowrie/commands/__init__.py" \
 	&& grep -q 'exploit_conocido(self, path, name)' "$DEST/src/cowrie/shell/protocol.py" \
 	&& [[ -f "$DEST/src/cowrie/commands/sd_escalada.py" ]] \
 	&& grep -q 'acceso = acceso_mundo()' "$DEST/src/cowrie/core/auth.py" \
+	&& [[ "$(grep -c 'revisar(self, line)' "$DEST/src/cowrie/shell/honeypot.py")" == 2 ]] \
 	|| { echo "Falta alguna pieza de la subida de privilegios fingida: no se construye"; exit 1; }
 grep -q '^twisted\[conch\]==26.10.0$' "$DEST/requirements.txt" \
 	&& ! grep -q '^txmongo' "$DEST/requirements-output.txt" \

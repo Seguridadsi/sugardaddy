@@ -7,6 +7,11 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.12 — 2026-12-02
+
+- Cowrie, with "Let the attacker act": the simulated system now holds a backup folder with made-up customer and payroll data. Reading it, packing it, sending it out (the destination is recorded, never contacted) and preparing a ransomware attack (mass encryption, renaming files to .locked, deleting backups, ransom note) each show up as their own event.
+- Each IP's page has a new **Attack story** tab: the events placed on the MITRE ATT&CK stages, from reconnaissance to impact, with a plain summary of how far the attacker got.
+
 ## 0.33.11 — 2026-12-02
 
 - Automatic updates are now on by default and no longer need registration or an email. A node where you never changed this setting turns them on with this version; if you turned them off, that choice is kept. You can turn them off in **Settings → Updates**. Every update is still checked against its signature before it is installed. Free registration now only unlocks the registration honeypots.

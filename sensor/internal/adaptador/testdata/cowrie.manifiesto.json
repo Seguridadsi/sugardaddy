@@ -4,7 +4,7 @@
   "nombre": "Fake SSH and Telnet",
   "descripcion": "An SSH and Telnet server that accepts weak credentials and drops the attacker into a simulated shell. It records every access attempt, every command and every download. An attacker who gets in as a normal user can become root the usual ways, all simulated, to see what it does next. It flags an attacker driving an AI agent through a file only an AI agent follows.",
   "ficha": {
-    "detecta": "Anyone trying to get in over SSH or Telnet: the passwords they try, the commands they type, what they try to download and whether they want to use the machine as a stepping stone to others. With \"Let the attacker act\" on, also how it tries to become root (sudo, su with a reused password, known exploits such as PwnKit), the passwords it types and what it does as root. It also tells when the attacker is driving an AI agent.",
+    "detecta": "Anyone trying to get in over SSH or Telnet: the passwords they try, the commands they type, what they try to download and whether they want to use the machine as a stepping stone to others. With \"Let the attacker act\" on, also how it tries to become root (sudo, su with a reused password, known exploits such as PwnKit), the passwords it types and what it does as root: whether it takes the customer and payroll backups and where it sends them, or prepares a ransomware attack (encrypting, deleting backups, ransom note). It also tells when the attacker is driving an AI agent.",
     "donde": "Where an attacker would look for Linux servers: the server network, the DMZ or a user VLAN. With a hostname and a port that fit those on your network.",
     "requisitos": [
       "A Linux sensor with Docker (the node's own or one installed on another machine).",
@@ -14,7 +14,7 @@
       "automatica": true
     }
   },
-  "versionModulo": "0.3.0",
+  "versionModulo": "0.3.1",
   "tipo": "contenedor",
   "procedencia": {
     "proyecto": "Cowrie",
@@ -22,7 +22,7 @@
     "licencia": "BSD-3-Clause"
   },
   "contenedor": {
-    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd18@sha256:e3ba5493cd0c37a9da7976ab871186db5d405b52a3b3f80155b5b1f82fd38e21",
+    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd19@sha256:071175907193171a7ed7b6a14ae6a2e23dbb578b7431a76f5b959fcab20b1e16",
     "puertos": [
       {
         "interno": 2222,
@@ -232,7 +232,8 @@
         "cowrie.command.failed": "comando",
         "cowrie.session.file_download": "descarga",
         "cowrie.session.file_upload": "escritura",
-        "cowrie.sugardaddy.escalada": "comando"
+        "cowrie.sugardaddy.escalada": "comando",
+        "cowrie.sugardaddy.joya": "comando"
       },
       "porDefecto": "otra",
       "ignorar": [
@@ -286,6 +287,7 @@
       "tecnica",
       "resultado",
       "usuario_shell",
+      "destino",
       "ritmo",
       "ordenes",
       "intervalo_ms",
@@ -315,6 +317,7 @@
     "resumen": [
       "tecnica",
       "resultado",
+      "destino",
       "password",
       "input",
       "motivo",
@@ -348,6 +351,8 @@
       "resultado": "Result",
       "usuario_shell": "As user",
       "cowrie.sugardaddy.escalada": "Privilege escalation step (simulated)",
+      "cowrie.sugardaddy.joya": "Crown jewel touched (backups) or ransomware preparation",
+      "destino": "Destination (attacker server)",
       "ritmo": "Typing rhythm",
       "ordenes": "Commands",
       "intervalo_ms": "Median gap between commands (ms)",

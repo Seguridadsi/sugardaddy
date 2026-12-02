@@ -12,6 +12,7 @@
  * El cliente puede cortar el canal cuando quiera. Cortado, el nodo deja de
  * latir y de aceptar estados; sigue detectando y respondiendo en local.
  */
+import { lotesDeIndicadores } from './lotes-indicadores';
 import { createHash } from 'node:crypto';
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
@@ -49,6 +50,7 @@ import {
 import { recibirBalizasRele, type BalizaRele } from './balizas-rele';
 import { clavesParaElPanel, guardarReleSellado } from './balizas-sello';
 import { juntarRevocaciones, revocacionesGuardadas } from './candado';
+import { guardarCaducidadRegistro } from './caducidad-registro';
 import { cuentaActivas } from './colocacion';
 import {
 	aplicarAtenciones,
@@ -1211,6 +1213,7 @@ export async function latir() {
 		await recibirSolicitud(v.estado.soporte);
 		await guardarAutorizados(v.estado.modulos);
 		await guardarLicencia(v.estado.licencia);
+		await guardarCaducidadRegistro(v.estado.registroCaduca);
 		await guardarRevocaciones(v.estado.revocaciones, c.cliente);
 		if (v.estado.logo !== undefined) await sincronizarLogo(c, v.estado.logo);
 		if (v.estado.tor !== undefined) await sincronizarTor(c, v.estado.tor);
@@ -1519,8 +1522,16 @@ async function intercambiarInteligencia(c: Canal) {
 	const { compartir, recibir } = await comparticion();
 	if (compartir) {
 		const { indicadores, hasta } = await indicadoresPendientes();
-		if (indicadores.length) {
-			const r = await enviar(c, '/api/nodo/indicadores', JSON.stringify({ indicadores }));
+		/*
+		 * En lotes que el panel acepta enteros (64 KiB y 500 por subida; lotes-indicadores.ts):
+		 * en una sola petición, tras un pico pasaba del tope, el panel la rechazaba con 413 y
+		 * la marca ya no avanzaba nunca. Si falla uno, la marca no avanza y se repite todo.
+		 */
+		const { lotes, descartados } = lotesDeIndicadores(indicadores);
+		if (descartados)
+			console.warn(`[canal] ${descartados} indicator(s) too large to share were left out`);
+		for (const lote of lotes) {
+			const r = await enviar(c, '/api/nodo/indicadores', JSON.stringify({ indicadores: lote }));
 			if (!r.ok) throw new Error(`Central did not accept the indicators: ${r.status}`);
 		}
 		await marcarSubidos(hasta);

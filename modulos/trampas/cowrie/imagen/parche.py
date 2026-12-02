@@ -782,3 +782,61 @@ cambiar(
 """,
 )
 print("Dejar actuar: el acceso del mundo común abre el Cowrie")
+
+# ---- 12. Dejar actuar: la joya al final -----------------------------------------
+# sugardaddy_joya.py (copiado por preparar.sh a shell/sd_joya.py): cada línea que
+# recibe la shell se mira por si toca la joya (/srv/backups, que planta
+# sugardaddy_fs) o prepara un ransomware, y deja su evento
+# cowrie.sugardaddy.joya. No cambia lo que Cowrie contesta.
+for _viejo in (
+    """    def lineReceived(self, line: str) -> None:
+        \"\"\"Parse a command line with the Lark grammar and run the result.\"\"\"
+        self.protocol.events.dispatch(
+            "cowrie.command.input", "CMD: %(input)s", input=line
+        )
+""",
+    """        self.protocol.events.dispatch(
+            "cowrie.command.input", "CMD: %(input)s", input=line
+        )
+        if self._reject_oversized(line):
+            return
+""",
+):
+    _nuevo = _viejo.replace(
+        """            "cowrie.command.input", "CMD: %(input)s", input=line
+        )
+""",
+        """            "cowrie.command.input", "CMD: %(input)s", input=line
+        )
+        # Sugardaddy: la joya y el ransomware (shell/sd_joya.py).
+        from cowrie.shell.sd_joya import revisar
+
+        revisar(self, line)
+""",
+    )
+    cambiar("src/cowrie/shell/honeypot.py", _viejo, _nuevo)
+cambiar(
+    "src/cowrie/core/eventids.py",
+    '        "cowrie.sugardaddy.escalada",\n',
+    '        "cowrie.sugardaddy.escalada",\n        "cowrie.sugardaddy.joya",\n',
+)
+cambiar(
+    "docs/OUTPUT.rst",
+    "cowrie.telnet.error\n===================\n",
+    """cowrie.sugardaddy.joya
+======================
+
+Sugardaddy: a command that touches the crown jewel (the backups planted in
+/srv/backups) or prepares a ransomware attack. Nothing is executed.
+
+Attributes:
+
+    * `resultado`: access, staging, exfiltration or ransomware
+    * `input`: the command line
+    * `destino`: where it tries to send data, when it says so
+
+cowrie.telnet.error
+===================
+""",
+)
+print("Dejar actuar: la joya al final y el ransomware")

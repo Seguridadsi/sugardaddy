@@ -1077,4 +1077,29 @@ describe('las sondas del banco de pruebas se nombran', () => {
 	it.each(casos)('%s: %s', (_id, quien, detalle) => {
 		expect(quienEs(detalle)?.nombre).toBe(quien);
 	});
+
+	it('reconoce a quien vuelca un /.git/ expuesto, y no a quien solo mira su config', () => {
+		for (const ruta of [
+			'/.git/logs/HEAD',
+			'/.git/ORIG_HEAD',
+			'/.git/objects/3f/1c9e0b7a5d2c4e6f8a0b1c2d3e4f5a6b7c8d9e0f',
+			'/.git/refs/heads/main'
+		])
+			expect(quienEs({ ruta, agente: 'python-requests/2.32' })).toMatchObject({
+				clase: 'ataque',
+				nombre: 'Git repository dumper'
+			});
+		expect(quienEs({ ruta: '/.git/config', agente: 'python-requests/2.32' })?.nombre).toBe(
+			'Python requests'
+		);
+		/* git-dumper de verdad se presenta como un Firefox 78 (visto el 2026-12-01). */
+		expect(
+			quienEs({
+				ruta: '/.git/logs/HEAD',
+				agente: 'Mozilla/5.0 (Windows NT 10.0; rv:78.0) Gecko/20100101 Firefox/78.0'
+			})?.nombre
+		).toBe('Git repository dumper');
+		/* Una herramienta con nombre propio dice más. */
+		expect(quienEs({ ruta: '/.git/logs/HEAD', agente: 'sqlmap/1.8' })?.nombre).toBe('sqlmap');
+	});
 });

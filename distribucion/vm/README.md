@@ -72,4 +72,29 @@ Better with a static IP: option **2** on the screen, or a reservation in your DH
 
 ## Cloud marketplaces
 
-Azure Marketplace and AWS Marketplace listings are being prepared. Until then, on Azure or AWS, use an Ubuntu 24.04 VM and the [installer](../../docs/INSTALL.md).
+The same machine is available, free of charge, in the cloud marketplaces. You pay only the provider's infrastructure.
+
+### AWS Marketplace
+
+[Sugardaddy Community on AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) (under review by AWS for public listing; until it is approved the page may not open for you).
+
+1. **Continue to Subscribe**, then **Continue to Configuration** and **Launch**. Choose an instance type with NitroTPM, so the data disk key is sealed in the TPM: 2 vCPU and 4 GiB or more (`t3.medium`, `m7i.large`).
+2. In **Advanced details → User data**, write one line: `empresa=Your Company`. The machine installs Sugardaddy Community by itself when it starts. Without it, connect by SSH as `ubuntu` and run `sudo sugardaddy-instalar`.
+3. Security group: 443 (console) and 22022 (administration SSH), **only from your network**; plus the ports of the decoys you want to expose (22 for the SSH decoy). After installing, administration SSH moves from 22 to 22022.
+4. `ssh -p 22022 ubuntu@<IP>` and `sudo sugardaddy-credenciales`: the console address, the initial password and the emergency code of `admin`, and the disk recovery key. Save them, then `sudo sugardaddy-credenciales --borrar` removes them from the machine.
+
+### Azure Marketplace
+
+The listing is being prepared. Until it is published, on Azure use an Ubuntu 24.04 VM and the [installer](../../docs/INSTALL.md).
+
+## Backups
+
+The machine makes an encrypted backup every night and keeps the last 14, like any Sugardaddy node: see [Backups](../../docs/OPERATIONS.md#5-backups).
+
+- **Copy the private backup key and the recovery kit off the machine** the day you install. Without them a backup cannot be restored.
+- **Copy the backups off the machine** too: a backup that only lives on the machine is lost with it.
+- **Restore on a new machine**, not on a copy of the disk. The data disk is encrypted and its key is sealed in the TPM of this machine: a disk snapshot or a cloned VM does not open without the disk recovery key (`sudo sugardaddy-credenciales`). Install a new machine and restore the backup with `restaurar.sh`.
+
+## Updates
+
+You do not need a new image to get new versions: the machine installs the latest signed version and then updates like any node (see [Keep the node up to date](../../docs/OPERATIONS.md#4-keep-the-node-up-to-date)). A new image is published only when the machine itself changes (Ubuntu base, hardening); existing machines keep updating their operating system on their own.

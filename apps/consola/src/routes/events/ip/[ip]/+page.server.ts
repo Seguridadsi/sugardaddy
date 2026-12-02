@@ -1,10 +1,18 @@
 import { error, fail } from '@sveltejs/kit';
 import { isIP } from 'node:net';
 import { exigir } from '$lib/server/auth/permisos';
-import { anadirALista, etiquetasModulos, nombresTrampas, perfilDeIp } from '$lib/server/consultas';
+import {
+	anadirALista,
+	etiquetasModulos,
+	eventosParaPelicula,
+	MAX_EVENTOS_PELICULA,
+	nombresTrampas,
+	perfilDeIp
+} from '$lib/server/consultas';
+import { pelicula } from '$lib/pelicula';
 import { migrados, origenDe } from '$lib/server/origenes-comun';
 
-export const load = async ({ params }) => {
+export const load = async ({ params, url }) => {
 	/* SvelteKit ya entrega el parámetro decodificado; no se vuelve a decodificar. */
 	const ip = params.ip.trim();
 	const perfil = await perfilDeIp(ip);
@@ -17,7 +25,12 @@ export const load = async ({ params }) => {
 		modulos: etiquetasModulos(),
 		/* «Es mío» solo donde hay Orígenes conocidos (no en community). */
 		origenes: !!(await migrados()),
-		conocido: isIP(ip) ? await origenDe(ip) : null
+		conocido: isIP(ip) ? await origenDe(ip) : null,
+		/* La película (pestaña «Attack story»): solo cuando se pide, que lee muchos eventos. */
+		pelicula:
+			url.searchParams.get('tab') === 'story'
+				? { ...pelicula(await eventosParaPelicula(ip)), tope: MAX_EVENTOS_PELICULA }
+				: null
 	};
 };
 

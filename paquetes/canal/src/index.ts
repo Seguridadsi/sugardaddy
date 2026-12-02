@@ -273,6 +273,13 @@ export type EstadoDeseado = {
 	 */
 	listasAgentes?: { huella: string; emitida: string } | null;
 	/*
+	 * Cuándo caduca la contraseña del token del registro de imágenes de este nodo (un año
+	 * desde su línea de instalación): la consola lo enseña en Settings → Expiries y avisa por
+	 * sus salidas. Nulo: el panel no la sabe (sin token suyo). Opcional: los paneles que aún
+	 * no la miran no lo mandan y los nodos anteriores lo ignoran.
+	 */
+	registroCaduca?: string | null;
+	/*
 	 * Hay balizas de este cliente esperando en la bandeja de salida del panel:
 	 * eventos de honeycosas externas que volvieron por el relé público
 	 * (docs/diseno/rele-balizas.md). El nodo, si lo ve, las recoge por

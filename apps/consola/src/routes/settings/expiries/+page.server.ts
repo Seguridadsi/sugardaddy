@@ -1,0 +1,22 @@
+import { exigir } from '$lib/server/auth/permisos';
+import { caducidadesDelNodo, diasQueFaltan, estado } from '$lib/server/caducidades';
+
+/* Lo que caduca en este nodo (caducidades.ts): solo fechas, nunca un valor. */
+export const load = async ({ locals }) => {
+	exigir(locals, 'ajustes');
+	const ahora = Date.now();
+	const { lista, fallos } = await caducidadesDelNodo({ ahora });
+	return {
+		fallos,
+		lista: lista.map((c) => ({
+			clave: c.clave,
+			que: c.que,
+			caduca: c.caduca.toISOString(),
+			dias: diasQueFaltan(c, ahora),
+			estado: estado(c, ahora),
+			renuevaSola: c.renuevaSola,
+			remedio: c.remedio,
+			enlace: c.enlace ?? null
+		}))
+	};
+};
