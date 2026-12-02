@@ -111,13 +111,13 @@ describe.skipIf(!hayBase)('las sesiones de los usuarios locales', () => {
 	});
 
 	/*
-	 * Cuánto dura una sesión, para que nadie lo tenga que adivinar: media hora sin
+	 * Cuánto dura una sesión, para que nadie lo tenga que adivinar: dos horas sin
 	 * actividad, ocho horas como mucho. Vive en la base, no en el proceso: un
 	 * reinicio de la consola (una actualización) no la cierra, porque quien la lee
 	 * después solo tiene la cookie y la tabla.
 	 */
-	it('dura media hora sin actividad y ocho horas como mucho, y no depende del proceso', async () => {
-		expect(sesion.INACTIVIDAD_MS).toBe(30 * 60_000);
+	it('dura dos horas sin actividad y ocho horas como mucho, y no depende del proceso', async () => {
+		expect(sesion.INACTIVIDAD_MS).toBe(2 * 60 * 60_000);
 		expect(sesion.MAXIMO_MS).toBe(8 * 60 * 60_000);
 		await local.crear('tester', {
 			usuario: `${P}-e`,
@@ -132,11 +132,11 @@ describe.skipIf(!hayBase)('las sesiones de los usuarios locales', () => {
 		const tras = galletas();
 		tras.set(sesion.COOKIE_SESION, c.get(sesion.COOKIE_SESION)!, { path: '/' });
 		expect(await sesion.leer(tras, ahora)).not.toBeNull();
-		/* Cada lectura cuenta como actividad: 29 minutos después de la última, sigue. */
-		expect(await sesion.leer(tras, ahora + 29 * 60_000)).not.toBeNull();
-		expect(await sesion.leer(tras, ahora + 58 * 60_000)).not.toBeNull();
-		/* 31 minutos sin hacer nada: fuera, y la cookie se retira. */
-		expect(await sesion.leer(tras, ahora + 58 * 60_000 + 31 * 60_000)).toBeNull();
+		/* Cada lectura cuenta como actividad: 119 minutos después de la última, sigue. */
+		expect(await sesion.leer(tras, ahora + 119 * 60_000)).not.toBeNull();
+		expect(await sesion.leer(tras, ahora + 238 * 60_000)).not.toBeNull();
+		/* 121 minutos sin hacer nada: fuera, y la cookie se retira. */
+		expect(await sesion.leer(tras, ahora + 238 * 60_000 + 121 * 60_000)).toBeNull();
 		expect(tras.get(sesion.COOKIE_SESION)).toBeUndefined();
 		/* Y aunque no pare, a las ocho horas de entrar se acaba. */
 		const otra = await entrar(`${P}-e`);

@@ -7,6 +7,10 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.14 — 2026-12-02
+
+- Signed-in sessions now stay open for two hours without activity, instead of half an hour. A session still ends eight hours after signing in.
+
 ## 0.33.13 — 2026-12-02
 
 - Home, Events, Sensors, Passwords, Settings and Compliance load much faster on nodes with millions of events: they no longer go through every event on each visit. The first visit after updating can still take a few seconds while the summaries are built.

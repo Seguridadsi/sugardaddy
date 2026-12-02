@@ -29,8 +29,8 @@ export const COOKIE_SESION = '__Host-sd_sesion';
  */
 const COOKIE_ANTIGUA = 'sd_sesion';
 const ID_VALIDO = /^[A-Za-z0-9_-]{43}$/;
-/* Media hora sin hacer nada y fuera; ocho horas como mucho aunque no pares. */
-export const INACTIVIDAD_MS = 30 * 60_000;
+/* Dos horas sin hacer nada y fuera; ocho horas como mucho aunque no pares. */
+export const INACTIVIDAD_MS = 2 * 60 * 60_000;
 export const MAXIMO_MS = 8 * 60 * 60_000;
 /* Una entrada de emergencia dura como mucho una hora: es para salir del apuro, no para trabajar. */
 export const MAXIMO_EMERGENCIA_MS = 60 * 60_000;
