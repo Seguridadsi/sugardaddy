@@ -54,3 +54,4 @@
 {"n":53,"tipo":"version","huella":"44f961a517a3cba55e3dc26d6bcb42eaa42e10af038594c398f2edb97fbe9378","clave":"b2c569556db2104c","etiqueta":"0.33.15 cloud","cuando":"2026-12-03T08:10:51.074Z"}
 {"n":54,"tipo":"version","huella":"ee498b597f064254d8eb70b8113977ede0def011e77c2315191782704c0fd0a7","clave":"b2c569556db2104c","etiqueta":"0.33.16 cloud","cuando":"2026-12-03T09:01:58.069Z"}
 {"n":55,"tipo":"version","huella":"5aa8ea92f9c71e2f88c2fc451eda2ae4f4cb2bc1885f9afaa835937433052052","clave":"b2c569556db2104c","etiqueta":"0.33.16 cloud","cuando":"2026-12-03T09:01:59.213Z"}
+{"n":56,"tipo":"version","huella":"a74fe0c4d9d76e41ed32f51edb2d632c542a75e08c6497cddaa8a4c188b3043b","clave":"b2c569556db2104c","etiqueta":"0.33.16 community","cuando":"2026-12-03T10:28:42.213Z"}
