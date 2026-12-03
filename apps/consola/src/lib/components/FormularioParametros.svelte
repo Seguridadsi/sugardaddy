@@ -266,7 +266,12 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ url, derecho, ...(ajeno ? { ajeno } : {}) })
 			});
-			const d = (await r.json()) as { html?: string; error?: string; ajeno?: boolean };
+			const d = (await r.json()) as {
+				html?: string;
+				error?: string;
+				ajeno?: boolean;
+				certificado?: string;
+			};
 			if (r.status === 409 && d.ajeno) {
 				clon[k] = {
 					...actual,
@@ -287,7 +292,7 @@
 				url,
 				ocupado: false,
 				mal: false,
-				aviso: `Page cloned (${kb(d.html.length)}). ${AVISO_SIN_IMAGENES} Review it before saving.`
+				aviso: `Page cloned (${kb(d.html.length)}). ${AVISO_SIN_IMAGENES}${d.certificado ? ` ${d.certificado}` : ''} Review it before saving.`
 			};
 		} catch (err) {
 			clon[k] = { ...actual, url, ocupado: false, mal: true, aviso: (err as Error).message };

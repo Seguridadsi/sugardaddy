@@ -17,6 +17,7 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
+import { isIP } from 'node:net';
 import { env } from '$env/dynamic/private';
 import {
 	contenidaEn,
@@ -24,6 +25,7 @@ import {
 	restar,
 	esIpPublica,
 	agentesValidos,
+	infraestructuraValida,
 	modulosValidos,
 	verificarLista,
 	type IndicadorSubida,
@@ -160,6 +162,10 @@ export async function indicadoresPendientes(clave = 'indicadores') {
 		subibles,
 		subir.map((f) => f.ip!)
 	);
+	const infraestructura = await infraestructuraPorIp(
+		subibles,
+		subir.map((f) => f.ip!)
+	);
 	const indicadores: IndicadorSubida[] = subir.map((f) => ({
 		valor: f.ip!,
 		clase: 'ip',
@@ -171,7 +177,8 @@ export async function indicadoresPendientes(clave = 'indicadores') {
 		conexion: 'tcp' as const,
 		...(agentes.get(f.ip!)?.size ? { agentes: agentesValidos([...agentes.get(f.ip!)!]) } : {}),
 		...(tecnicas.get(f.ip!)?.length ? { tecnicas: tecnicas.get(f.ip!) } : {}),
-		...(sensores.get(f.ip!)?.length ? { sensores: sensores.get(f.ip!) } : {})
+		...(sensores.get(f.ip!)?.length ? { sensores: sensores.get(f.ip!) } : {}),
+		...(infraestructura.get(f.ip!)?.length ? { infraestructura: infraestructura.get(f.ip!) } : {})
 	}));
 	return { indicadores, hasta };
 }
@@ -222,6 +229,36 @@ export async function sensoresPorIp(subibles: SQL | undefined, ips: string[]) {
 				modulos: modulosValidos([...v.modulos])
 			}))
 		);
+	return por;
+}
+
+/*
+ * La infraestructura que dejó cada IP en las trampas (infraestructura-atacante.ts), solo
+ * hosts: los de su relé, proxy, webhook o callback, los dominios OAST y las IP públicas a
+ * las que intentó salir. Del `destino` no van los nombres: pueden ser máquinas del propio
+ * cliente a las que el atacante intenta saltar. Nunca claves, URL ni rutas
+ * (infraestructuraValida lo vuelve a comprobar, y el panel también).
+ */
+export async function infraestructuraPorIp(subibles: SQL | undefined, ips: string[]) {
+	const por = new Map<string, string[]>();
+	if (!ips.length) return por;
+	const ia = s.infraestructuraAtacante;
+	const filas = await db
+		.selectDistinct({ ip: ia.ip, clase: ia.clase, host: ia.host })
+		.from(ia)
+		.innerJoin(s.eventos, eq(s.eventos.id, ia.evento))
+		.where(and(subibles, inArray(ia.ip, ips), isNotNull(ia.host), ne(ia.clase, 'credencial')))
+		.limit(MAXIMO_LEIDOS);
+	const crudo = new Map<string, string[]>();
+	for (const f of filas) {
+		if (!f.ip || !f.host) continue;
+		if (f.clase === 'destino' && !isIP(f.host)) continue;
+		crudo.set(f.ip, [...(crudo.get(f.ip) ?? []), f.host]);
+	}
+	for (const [ip, hosts] of crudo) {
+		const v = infraestructuraValida(hosts.filter((h) => h !== ip));
+		if (v.length) por.set(ip, v);
+	}
 	return por;
 }
 

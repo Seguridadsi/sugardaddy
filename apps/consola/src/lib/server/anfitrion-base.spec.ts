@@ -46,6 +46,22 @@ describe('anfitrion: validaciones', async () => {
 		});
 		expect(h?.gvisor).toMatchObject({ version: '20261026', actualizacion: 'al-dia' });
 		expect(h?.gvisor?.detalle).toHaveLength(300);
+		/* El PIN de la pantalla: como lo deja el actualizador, y solo en el appliance. */
+		const pin = (maquina: unknown) =>
+			a.leerHechos({ docker: { desfasada: false }, maquina } as never)!.pantallaPin;
+		expect(pin({ appliance: true, pantalla: { pin: 'puesto' } })).toBe('puesto');
+		expect(pin({ appliance: true, pantalla: { pin: '<b>' } })).toBeNull();
+		expect(pin({ appliance: false, pantalla: { pin: 'puesto' } })).toBeNull();
+		/* La línea base: solo en el appliance y con números de verdad. */
+		const lb = (maquina: unknown) =>
+			a.leerHechos({ docker: { desfasada: false }, maquina } as never)!.lineaBase;
+		expect(
+			lb({ appliance: true, lineaBase: { numero: 1, version: 2, actualizacion: 'lanzada' } })
+		).toEqual({ numero: 1, version: 2, actualizacion: 'lanzada', detalle: null });
+		expect(lb({ appliance: false, lineaBase: { numero: 0, version: 2 } })).toBeNull();
+		expect(lb({ appliance: true })).toBeNull();
+		expect(lb({ appliance: true, lineaBase: { numero: '<b>', version: 2 } })?.numero).toBe(0);
+		expect(lb({ appliance: true, lineaBase: { numero: 1, version: '2' } })).toBeNull();
 		expect(
 			a.leerHechos({ docker: { desfasada: false }, maquina: { gvisor: { version: '<b>' } } })!
 				.gvisor
@@ -321,5 +337,24 @@ describe.skipIf(!process.env.DATABASE_URL)('anfitrion en la base', async () => {
 			viejo: false,
 			hechos: { appliance: true }
 		});
+	});
+
+	it('el PIN de la pantalla: solo su resumen, el que comprueba la pantalla del appliance', async () => {
+		/* El mismo resumen que saca hashlib.pbkdf2_hmac en la pantalla (python3). */
+		expect(a.resumirPin('123456', Buffer.from([...Array(16).keys()]))).toBe(
+			'pbkdf2-sha256$200000$000102030405060708090a0b0c0d0e0f$' +
+				'56e0f12982d8214698f473a77b69d38525948dfc7fefe58a8594e0447a4f8eea'
+		);
+		expect((await a.paraElActualizador()).pantallaPin).toBe('');
+		expect(await a.guardarPinPantalla('ana@example.com', '1234')).toMatchObject({ ok: false });
+		expect(await a.guardarPinPantalla('ana@example.com', 'abcdef')).toMatchObject({ ok: false });
+		expect(await a.guardarPinPantalla('ana@example.com', '654321')).toEqual({ ok: true });
+		const dado = (await a.paraElActualizador()).pantallaPin;
+		expect(dado).toMatch(/^pbkdf2-sha256\$200000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+		expect(dado).not.toContain('654321');
+		expect(await a.pinPantalla()).toMatchObject({ por: 'ana@example.com' });
+		expect(await a.guardarPinPantalla('ana@example.com', null)).toEqual({ ok: true });
+		expect((await a.paraElActualizador()).pantallaPin).toBe('');
+		expect(await a.pinPantalla()).toBeNull();
 	});
 });

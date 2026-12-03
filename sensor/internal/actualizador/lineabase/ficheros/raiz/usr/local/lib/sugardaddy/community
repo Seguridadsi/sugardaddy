@@ -1,0 +1,214 @@
+#!/bin/bash
+#
+# Instala Sugardaddy Community en este appliance (edición community, EDICION=community
+# en appliance.env). No hay panel ni código de alta: se instala la última versión
+# Community firmada por SeguridadSI.
+#
+#   community '<nombre de la empresa>'
+#
+# Qué hace, sin ejecutar nada que no esté atado a la firma:
+#   1. Descarga ultima-community.json del repositorio público y comprueba su firma con
+#      las claves Community que esta imagen lleva dentro (verificar-version.sh, la misma
+#      comprobación que hace el actualizador).
+#   2. Descarga el repositorio público en el commit EXACTO que nombra lo firmado (git
+#      comprueba que cada fichero es el de ese commit) y comprueba que su VERSION es la
+#      firmada.
+#   3. Deja al lado de su instalador las imágenes de esa versión (imagenes-firmadas.sh,
+#      por digest en ghcr.io) y ejecuta su instalar.sh con entrada local.
+#
+# Sale con:
+#   0  instalada
+#   2  falta el nombre de la empresa o no vale
+#   10 no se llega a GitHub o a los registros (no se ha cambiado nada)
+#   20 la firma, el commit o la instalación fallaron
+#   30 la máquina aún no está lista (Docker)
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+
+EMPRESA="${1:-}"
+LOG="$SD_LOG/alta.log"
+REPO="https://github.com/Seguridadsi/sugardaddy.git"
+FIRMADA_URL="https://raw.githubusercontent.com/Seguridadsi/sugardaddy/main/ultima-community.json"
+CLAVES=/usr/local/lib/sugardaddy/claves-community
+ARBOL=/var/lib/sugardaddy/community
+
+di() { printf '%s\n' "$*"; printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG"; }
+termina() {
+	local rc=$1; shift
+	di "$*"
+	case $rc in
+		0) estado alta "done" ;;
+		*) estado alta "failed: $*" ;;
+	esac
+	exit "$rc"
+}
+
+EMPRESA="$(printf '%s' "$EMPRESA" | tr -d '\r\n' | sed -e 's/^ *//' -e 's/ *$//')"
+[[ -n $EMPRESA ]] || termina 2 "Type the name of your company."
+[[ ${#EMPRESA} -le 80 && $EMPRESA =~ ^[[:alnum:][:space:].,\&\'()_-]+$ ]] \
+	|| termina 2 "The company name may have up to 80 letters, numbers, spaces and . , & ' ( ) _ -"
+
+if alta_hecha; then
+	echo "Sugardaddy is already installed (console: $(valor_alta consola))."
+	exit 0
+fi
+exec 9> "$SD_RUN/alta.lock"
+flock -n 9 || termina 10 "An installation is already in progress. Wait for it to finish and check the status."
+cargar_proxy
+di "Installing Sugardaddy Community for \"$EMPRESA\"$( [[ $SUGARDADDY_PROXY != none ]] && echo ", through the proxy $(proxy_visible)")"
+estado alta "in progress: checking…"
+
+# 1. Lo que se necesita alcanzar, antes de cambiar nada.
+for destino in ${ALTA_DESTINOS:-}; do
+	curl -sS -o /dev/null --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 25 "https://$destino/" 2> "$SD_RUN/curl.err" \
+		|| termina 10 "Cannot reach $destino over HTTPS ($(tail -1 "$SD_RUN/curl.err" | sed 's/^curl: ([0-9]*) //')). This machine must reach the Internet on port 443, directly or through a proxy (option 8). The list of destinations is in the README."
+done
+rm -f "$SD_RUN/curl.err"
+
+if ! preparada; then
+	estado alta "in progress: waiting for the preparation to finish (Docker)…"
+	di "Waiting for the machine to finish preparing (Docker)…"
+	for _ in $(seq 1 180); do
+		preparada && break
+		sleep 5
+	done
+	preparada || termina 30 "The machine is not ready yet: $(leer_estado preparar). Try again when the preparation says \"ready\"."
+fi
+
+# 2. La versión firmada, comprobada con las claves de esta imagen.
+estado alta "in progress: checking the signed version…"
+T="$(mktemp -d "$SD_RUN/community.XXXXXX")"
+trap 'rm -rf "$T"' EXIT
+curl -fsS --proto '=https' --tlsv1.2 --max-time 60 -o "$T/ultima-community.json" "$FIRMADA_URL" \
+	|| termina 10 "Cannot download the signed version from GitHub. Try again in a few minutes."
+bash /usr/local/lib/sugardaddy/verificar-version.sh "$T/ultima-community.json" \
+	"$CLAVES/PUBLICACION_CLAVES" "$CLAVES/PUBLICACION_CLAVE_PUBLICA" >> "$LOG" 2>&1 \
+	|| termina 20 "The version on GitHub is not signed by SeguridadSI. Nothing was installed. Tell SeguridadSI."
+read -r VERSION COMMIT < <(python3 -I - "$T/ultima-community.json" <<'PY'
+import json, re, sys
+r = json.loads(json.load(open(sys.argv[1]))["release"])
+v, c = r.get("version", ""), r.get("commit", "")
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?", v) or not re.fullmatch(r"[0-9a-f]{40}", c):
+    sys.exit(1)
+print(v, c)
+PY
+) || termina 20 "The signed version does not name a version and a commit. Nothing was installed."
+di "Signed version $VERSION (commit $COMMIT)."
+
+# 3. El código de ese commit exacto. git comprueba que cada objeto es el que dice su hash.
+estado alta "in progress: downloading version $VERSION…"
+rm -rf "$ARBOL.nuevo"
+mkdir -p "$ARBOL.nuevo"
+if ! { git -C "$ARBOL.nuevo" init -q \
+	&& git -C "$ARBOL.nuevo" fetch -q --depth 1 "$REPO" "$COMMIT" \
+	&& git -C "$ARBOL.nuevo" -c advice.detachedHead=false checkout -q FETCH_HEAD; } >> "$LOG" 2>&1; then
+	rm -rf "$ARBOL.nuevo"
+	termina 10 "Cannot download Sugardaddy $VERSION from GitHub. Try again in a few minutes."
+fi
+[[ "$(git -C "$ARBOL.nuevo" rev-parse HEAD)" == "$COMMIT" ]] \
+	|| termina 20 "The downloaded code is not the signed commit. Nothing was installed."
+[[ "$(tr -d '[:space:]' < "$ARBOL.nuevo/despliegue/nodo/VERSION")" == "$VERSION" ]] \
+	|| termina 20 "The downloaded code is not version $VERSION. Nothing was installed."
+rm -rf "$ARBOL" && mv "$ARBOL.nuevo" "$ARBOL"
+NODO="$ARBOL/despliegue/nodo"
+
+# 4. Las imágenes de lo firmado, al lado del instalador.
+SD_FIRMADA="$T/ultima-community.json" SD_CLAVES="$CLAVES" SD_VERSION="$VERSION" SD_DESTINO="$NODO/imagenes.env" \
+	bash /usr/local/lib/sugardaddy/imagenes-firmadas.sh \
+	|| termina 20 "The images of version $VERSION could not be taken from the signed version. Nothing was installed."
+
+# 5. El instalador de esa versión. La dirección de la consola: la IP de la máquina
+# (en las nubes, la pública si tiene; la privada no se alcanza desde fuera).
+IP="$(ips_lan | awk '{print $1}' | cut -d/ -f1)"
+publica=""
+if [[ $PLATAFORMA == azure ]]; then
+	publica="$(curl -fsS --noproxy '*' --max-time 5 -H Metadata:true \
+		'http://169.254.169.254/metadata/instance/network/interface/0/ipv4/ipAddress/0/publicIpAddress?api-version=2021-02-01&format=text' 2>/dev/null || true)"
+elif [[ $PLATAFORMA == aws ]]; then
+	publica="$(imds_aws meta-data/public-ipv4)"
+fi
+[[ $publica =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && IP="$publica"
+[[ -n $IP ]] || termina 10 "This machine has no IP address. Check the network (option 2)."
+
+# En las nubes el SSH de administración está en el 22 hasta aquí; el 22 es de la trampa
+# de SSH, así que pasa al SD_SSH_PUERTO_NUBE. Las sesiones abiertas siguen; las nuevas,
+# a ese puerto (hay que abrirlo en el grupo de seguridad de red de Azure o en el grupo
+# de seguridad de AWS).
+if es_nube; then
+	printf '# Appliance de Sugardaddy en la nube: el 22 es de la trampa de SSH.\nPort %s\n' "$SD_SSH_PUERTO_NUBE" \
+		> /etc/ssh/sshd_config.d/04-sugardaddy-puerto.conf
+	chmod 0600 /etc/ssh/sshd_config.d/04-sugardaddy-puerto.conf
+	# Con ssh.socket, sshd no ha arrancado aún si nadie ha entrado: sin /run/sshd,
+	# «sshd -t» falla aunque la configuración esté bien.
+	mkdir -p -m 0755 /run/sshd
+	if sshd -t >> "$LOG" 2>&1; then
+		systemctl daemon-reload
+		systemctl restart ssh.socket >> "$LOG" 2>&1 || systemctl restart ssh.service >> "$LOG" 2>&1 || true
+		di "Administration SSH moved to port $SD_SSH_PUERTO_NUBE (port 22 is now for the SSH decoy)."
+	else
+		rm -f /etc/ssh/sshd_config.d/04-sugardaddy-puerto.conf
+		termina 20 "Could not move the administration SSH to port $SD_SSH_PUERTO_NUBE. Nothing was installed."
+	fi
+fi
+estado alta "in progress: installing the node (a few minutes)…"
+di "Installing the node: console at https://$IP"
+SALIDA="$SD_RUN/salida-alta"
+# En las nubes, la consola contesta a cualquier IP o nombre (ENTRAR_CUALQUIER_IP=1): el
+# IMDS de Azure no da la IP pública de las IP de tipo Standard, la pública de AWS cambia
+# al parar la instancia (salvo con una IP elástica) y el cliente puede entrar por un
+# nombre DNS de la nube o por la privada (VPN, Bastion, Session Manager).
+cualquier=""
+es_nube && cualquier=1
+# El instalador acaba enseñando la contraseña inicial y el código de emergencia: van a la
+# pantalla de quien instala, y nunca a un registro. Sin terminal (desatendido), la salida
+# de este guion es desatendido.log, que la pantalla enseña sin login: tachados también ahí.
+tachar() { sed -E 's/^(  (Initial password|Emergency code|Contraseña inicial|Código de emergencia): +)[^ ].*/\1(shown on screen only)/'; }
+a_la_salida() { if [[ -t 1 ]]; then cat; else tachar; fi; }
+ENTRAR_CUALQUIER_IP="$cualquier" LOGIN_LOCAL=1 TRAMPAS_DESPLAZAR=0 bash "$NODO/instalar.sh" /opt/sugardaddy "$(hostname -s)" "$EMPRESA" "$IP" < /dev/null 2>&1 | tee "$SALIDA" | a_la_salida
+rc=${PIPESTATUS[0]}
+tachar < "$SALIDA" >> "$LOG"
+if (( rc != 0 )); then
+	rm -f "$SALIDA"
+	termina 20 "The installation did not finish. The details are in \"View the log\"; you can try again."
+fi
+# El recuadro con la contraseña inicial y el código de emergencia: se ve al acabar y queda
+# en la opción 7 hasta que el cliente confirma que lo ha guardado (la máquina no tiene shell).
+awk '/^=+$/ {d = !d; next} d' "$SALIDA" >> "$SD_GUARDAR"
+consola="$(sed -n -E 's/^(Node running\. Console at|Nodo en marcha\. Consola en) //p' "$SALIDA" | tail -1)"
+raiz="$(sed -n -E 's/.*\((fingerprint|huella) (.*)\)$/\2/p' "$SALIDA" | tail -1)"
+rm -f "$SALIDA"
+{
+	echo "fecha=$(date -u +%FT%TZ)"
+	echo "edicion=community"
+	echo "version=$VERSION"
+	echo "consola=${consola:-https://$IP}"
+	echo "huella_ca=$raiz"
+} > "$SD_ESTADO/alta.tmp" && mv -f "$SD_ESTADO/alta.tmp" "$SD_ESTADO/alta"
+# En las nubes, el cortafuegos de la máquina lo hace el grupo de seguridad de red (NSG)
+# de Azure o el grupo de seguridad de AWS: el
+# modo estricto del nodo, que en un appliance va encendido de serie, cerraría el SSH de
+# administración (sin redes, cerrado; y la consola no admite «todo internet») y el
+# cliente no podría leer sus credenciales. Se deja apagado y con el puerto de SSH ya
+# puesto, para cuando lo encienda en Ajustes → Máquina con sus redes. Solo si no hay
+# ajuste (no pisa lo que haya decidido el cliente).
+if es_nube; then
+	pg="$(docker ps -qf label=com.docker.compose.project=sugardaddy -f label=com.docker.compose.service=postgres | head -1)"
+	ajuste="{\"estricto\": false, \"ssh\": {\"puerto\": $SD_SSH_PUERTO_NUBE, \"redes\": []}, \"salida\": {\"restringida\": false, \"destinos\": []}, \"por\": \"appliance-$PLATAFORMA\"}"
+	if [[ -n $pg ]] && docker exec -i -e AJUSTE="$ajuste" "$pg" sh -c \
+		'psql -q -v ON_ERROR_STOP=1 -v ajuste="$AJUSTE" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >> "$LOG" 2>&1 <<'SQL'
+insert into ajustes (clave, valor) values ('cortafuegos-anfitrion', :'ajuste'::jsonb) on conflict (clave) do nothing;
+SQL
+	then
+		di "$PLATAFORMA: the host's strict firewall is off ($SD_CORTAFUEGOS_NUBE does that job); SSH stays on port $SD_SSH_PUERTO_NUBE."
+	else
+		di "WARNING: could not turn off the strict host firewall: administration SSH may be closed until it is set in Settings."
+	fi
+fi
+[[ -x /usr/local/lib/sugardaddy/disco ]] && /usr/local/lib/sugardaddy/disco estado >> "$LOG" 2>&1
+if [[ -x /usr/local/lib/sugardaddy/integridad ]]; then
+	/usr/local/lib/sugardaddy/integridad estado >> "$LOG" 2>&1
+	systemd-run --no-block --collect --quiet --unit="sugardaddy-aide-base-$(date +%s)" \
+		/usr/local/lib/sugardaddy/integridad aceptar >> "$LOG" 2>&1 || true
+fi
+termina 0 "Sugardaddy Community $VERSION installed. Console: ${consola:-https://$IP}"

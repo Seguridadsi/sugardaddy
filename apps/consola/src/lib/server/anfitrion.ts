@@ -22,6 +22,7 @@
  * lo que pone el cliente; su consola, el registro y su proxy los añade su
  * actualizador.
  */
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db, schema as s } from './db';
@@ -36,6 +37,7 @@ export { PREFIJO_CAMBIO, PREFIJO_CORTAFUEGOS };
 
 const CLAVE_AJUSTE = 'cortafuegos-anfitrion';
 const CLAVE_HECHOS = 'anfitrion-hechos';
+const CLAVE_PIN = 'anfitrion-pantalla-pin';
 const CLAVE_ESTADO = 'anfitrion-cortafuegos';
 
 export const MAX_REDES = 64;
@@ -81,6 +83,18 @@ export type HechosAnfitrion = {
 	};
 	/* gVisor (runsc), el runtime de las trampas. Sin él, un actualizador de antes o una máquina que no lo tiene. */
 	gvisor?: { version: string; actualizacion: string | null; detalle: string | null } | null;
+	/*
+	 * La línea base del appliance (su endurecimiento y sus guiones): el número que tiene la
+	 * máquina y el que lleva la versión del nodo. Solo en el appliance, con un actualizador que la traiga.
+	 */
+	/* El PIN de la pantalla, como lo ha dejado el actualizador en la máquina. */
+	pantallaPin?: 'puesto' | 'sin' | 'fallo' | null;
+	lineaBase?: {
+		numero: number;
+		version: number;
+		actualizacion: string | null;
+		detalle: string | null;
+	} | null;
 	detalle: string | null;
 	recibido: string;
 };
@@ -121,6 +135,50 @@ async function escribirClave(clave: string, valor: unknown) {
 
 export async function ajusteAnfitrion(): Promise<AjusteAnfitrion> {
 	return { ...inicial(), ...((await leerClave<AjusteAnfitrion>(CLAVE_AJUSTE)) ?? {}) };
+}
+
+/*
+ * El PIN de la pantalla de la consola del appliance (revisión del 2026-12-02, D4). Quien ve
+ * esa pantalla no ha entrado en ningún sitio; con un PIN puesto, las opciones que cambian la
+ * máquina o enseñan secretos (red, proxy, hora, abrir la consola, disco e integridad, lo que
+ * hay que guardar) lo piden. Aquí solo se guarda su resumen (PBKDF2), que es lo que el
+ * actualizador deja en la máquina: ni la consola ni la máquina tienen el PIN.
+ */
+type PinPantalla = { resumen: string; por: string; cuando: string };
+const VUELTAS_PIN = 200_000;
+export const PIN_PANTALLA = /^[0-9]{6,12}$/;
+
+export function resumirPin(pin: string, sal = randomBytes(16)): string {
+	const r = pbkdf2Sync(pin, sal, VUELTAS_PIN, 32, 'sha256');
+	return `pbkdf2-sha256$${VUELTAS_PIN}$${sal.toString('hex')}$${r.toString('hex')}`;
+}
+
+export async function pinPantalla(): Promise<{ por: string; cuando: string } | null> {
+	const p = await leerClave<PinPantalla>(CLAVE_PIN);
+	return p?.resumen ? { por: p.por, cuando: p.cuando } : null;
+}
+
+/* Pone el PIN (6 a 12 cifras) o, con null, deja la máquina sin PIN. */
+export async function guardarPinPantalla(
+	quien: string,
+	pin: string | null
+): Promise<{ ok: true } | { ok: false; error: string }> {
+	if (pin !== null && !PIN_PANTALLA.test(pin))
+		return { ok: false, error: 'The PIN must be 6 to 12 digits.' };
+	const valor: PinPantalla | Record<string, never> =
+		pin === null ? {} : { resumen: resumirPin(pin), por: quien, cuando: new Date().toISOString() };
+	await db.transaction(async (tx) => {
+		await tx
+			.insert(s.ajustes)
+			.values({ clave: CLAVE_PIN, valor })
+			.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor } });
+		await tx.insert(s.auditoria).values({
+			quien,
+			accion: `host: appliance screen PIN ${pin === null ? 'cleared' : 'set'}`,
+			detalle: {}
+		});
+	});
+	return { ok: true };
 }
 
 export async function hechosAnfitrion(ambito: Ambito = NODO): Promise<HechosAnfitrion | null> {
@@ -263,6 +321,8 @@ export async function paraElActualizador(e: Record<string, string | undefined> =
 		salida = { restringida: true, destinos, comprobar, destinosUdp: udp };
 	}
 	return {
+		/* El resumen del PIN de la pantalla del appliance; vacío, sin PIN. Un actualizador de antes lo ignora. */
+		pantallaPin: (await leerClave<PinPantalla>(CLAVE_PIN))?.resumen ?? '',
 		estricto: activo,
 		emergencia: acceso.estado === 'abierta' && !!acceso.emergencia,
 		consola: { estado: consola.estado, redes: consola.redes },
@@ -419,9 +479,25 @@ export function leerHechos(b: unknown): Omit<HechosAnfitrion, 'recibido'> | null
 						detalle: texto(m.gvisor.detalle, 300)
 					}
 				: null,
+		pantallaPin:
+			m?.appliance === true && ['puesto', 'sin', 'fallo'].includes(m?.pantalla?.pin)
+				? m.pantalla.pin
+				: null,
+		lineaBase:
+			m?.appliance === true && entero(m?.lineaBase?.version) && m.lineaBase.version > 0
+				? {
+						numero: entero(m.lineaBase.numero) ? m.lineaBase.numero : 0,
+						version: m.lineaBase.version,
+						actualizacion: texto(m.lineaBase.actualizacion, 20),
+						detalle: texto(m.lineaBase.detalle, 300)
+					}
+				: null,
 		detalle: texto(x.detalle, 300)
 	};
 }
+
+const entero = (v: unknown): v is number =>
+	typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1_000_000;
 
 const clavesDe = (h: Pick<HechosAnfitrion, 'ssh'> | null) =>
 	(h?.ssh.usuarios ?? []).flatMap((u) => u.huellas.map((x) => `${u.usuario} ${x}`)).sort();
@@ -521,6 +597,7 @@ export async function recibirEstricto(b: unknown, ambito: Ambito = NODO): Promis
 export const CATEGORIAS_AUDITD = [
 	'docker',
 	'nodo',
+	'maquina',
 	'sudoers',
 	'ssh',
 	'usuarios',
@@ -529,6 +606,7 @@ export const CATEGORIAS_AUDITD = [
 const NOMBRE_CATEGORIA: Record<(typeof CATEGORIAS_AUDITD)[number], string> = {
 	docker: 'Docker',
 	nodo: 'node folder',
+	maquina: 'Sugardaddy settings and scripts on the machine',
 	sudoers: 'sudoers',
 	ssh: 'SSH configuration or keys',
 	usuarios: 'users and groups',

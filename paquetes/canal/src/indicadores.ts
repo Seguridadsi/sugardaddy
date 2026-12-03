@@ -61,7 +61,52 @@ export type IndicadorSubida = {
 	 * llama la consola. Opcional: los nodos anteriores no lo mandan.
 	 */
 	sensores?: SensorDeIndicador[];
+	/*
+	 * La infraestructura que esa IP dejó en las trampas (idea 7 de docs/diseno/honey-artex.md):
+	 * el host de su relé, proxy, webhook o callback, los dominios OAST de sus cargas y las IP
+	 * públicas a las que intentó salir. Solo hosts (nombre o IP pública), nunca URL, rutas ni
+	 * claves. Opcional: los nodos anteriores no lo mandan.
+	 */
+	infraestructura?: string[];
 };
+
+export const MAXIMO_INFRAESTRUCTURA = 10;
+/* Los TLD de redes internas: un nombre así es de la red del cliente, no del atacante. */
+const TLD_INTERNOS = new Set([
+	'local',
+	'lan',
+	'internal',
+	'intranet',
+	'corp',
+	'home',
+	'localdomain',
+	'private',
+	'test',
+	'example',
+	'invalid',
+	'localhost',
+	'arpa'
+]);
+const NOMBRE_HOST =
+	/^(?=.{4,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+([a-z][a-z0-9-]{1,62})$/;
+
+/* Los hosts de infraestructura que se aceptan: nombres con TLD público o IP públicas, sin repetir, como mucho 10. */
+export function infraestructuraValida(x: unknown): string[] {
+	if (!Array.isArray(x)) return [];
+	const r = new Set<string>();
+	for (const v of x) {
+		if (typeof v !== 'string') continue;
+		const h = v.trim().toLowerCase();
+		if (isIP(h)) {
+			if (esIpPublica(h)) r.add(h);
+		} else {
+			const m = NOMBRE_HOST.exec(h);
+			if (m && !TLD_INTERNOS.has(m[1])) r.add(h);
+		}
+		if (r.size >= MAXIMO_INFRAESTRUCTURA) break;
+	}
+	return [...r].sort();
+}
 
 export type SensorDeIndicador = { pais: string; eventos: number; modulos?: string[] };
 

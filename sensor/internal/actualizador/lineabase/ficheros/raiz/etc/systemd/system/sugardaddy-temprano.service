@@ -1,0 +1,23 @@
+# Appliance de Sugardaddy: nombre neutro de la máquina y, si quien creó la VM
+# lo pidió (ISO cidata, propiedades OVF o desatendido.conf), IP fija. Antes de
+# que arranque la red, para que el DHCP ya use el nombre nuevo.
+#
+# Sin dependencias por defecto: la red de cloud-init va antes de sysinit.target
+# y espera a systemd-networkd, que a su vez espera a esta unidad; con ellas
+# habría un ciclo.
+[Unit]
+Description=Sugardaddy: nombre de la maquina y red desatendida
+DefaultDependencies=no
+Wants=network-pre.target
+After=local-fs.target systemd-remount-fs.service systemd-udev-trigger.service
+Before=network-pre.target systemd-networkd.service sugardaddy-preparar.service sugardaddy-desatendido.service shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=!/var/lib/sugardaddy/temprano-hecho
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/sugardaddy/temprano
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,4 @@
+// After every dpkg run (unattended-upgrades, the node's Docker updates), the next
+// daily AIDE check accepts the changes that installed packages explain
+// (/usr/local/lib/sugardaddy/integridad).
+DPkg::Post-Invoke { "if [ -x /usr/local/lib/sugardaddy/integridad ]; then /usr/local/lib/sugardaddy/integridad marcar apt || true; fi"; };

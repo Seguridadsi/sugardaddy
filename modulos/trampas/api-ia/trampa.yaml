@@ -18,12 +18,13 @@ alerta:
   fidelidad: interno
 ficha:
   detecta: >-
-    Anyone looking for unprotected AI models on the internal network (shadow
-    AI): the prompts they send to use the model for free (LLMjacking), the AI
-    keys they try against the API (with the provider they seem to belong to),
-    and the attempts to download, upload, create, copy or delete models: names
-    and digests with path traversal and downloads from the attacker's registry
-    for the Ollama CVEs.
+    Anyone looking for unprotected AI models (shadow AI): the prompts they send
+    to use the model for free (LLMjacking), the AI keys they try, and attempts
+    to download, upload, create or delete models (path traversal, foreign
+    registries: the Ollama CVEs). When the model runs out of credit, whoever
+    pastes their own AI key, endpoint or proxy in its connection settings
+    leaves the full key and their relay address. Optionally, a fresh Open
+    WebUI lets each visitor create the admin account and keeps the password.
   donde: >-
     Where a developer's Ollama or an inference server would live: the
     workstation network, a development VLAN or a machine with a GPU. With port
@@ -46,8 +47,8 @@ contenedor:
   # Imagen propia, construida con imagen/preparar.sh (código propio en Go, base
   # scratch, usuario no root). La construye y deja aquí su digest
   # herramientas/publicar-trampa.sh api-ia; el banco de pruebas usa la local.
-  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.8@sha256:5e3fbc9f53356b9693b6faf3fceb384704b08fc73d912d33591aca01496821be
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.8@sha256:5e3fbc9f53356b9693b6faf3fceb384704b08fc73d912d33591aca01496821be
+  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.10@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.10@sha256:0000000000000000000000000000000000000000000000000000000000000000
   puertos:
     - { interno: 11434, expuesto: '${puerto}', protocolo: tcp }
   entorno:
@@ -69,6 +70,12 @@ contenedor:
     # una al azar junto al registro la primera vez y la mantiene entre reinicios
     # (la imagen es la misma para todos; lo que cambia es el dato de arranque).
     SD_IA_SEMILLA: ''
+    # Primera instalación abierta (si/no): delante del Ollama, la API de un Open
+    # WebUI recién instalado que cada IP ve sin reclamar hasta que crea la
+    # cuenta de administrador (imagen/fuente/alta.go). Apagada: esas rutas dan
+    # el 404 de Ollama. Los ajustes de conexión (/openai/config, /openai/verify,
+    # saldo.go) se sirven siempre: el error de saldo manda ahí.
+    SD_IA_PRIMERA_INSTALACION: ${primeraInstalacion}
     # Topes fijos (no los toca el cliente): acotan memoria, CPU y disco aunque
     # miles de atacantes escriban. El cuerpo de cada petición tiene tope, y
     # solo se leen SD_IA_MAX_CUERPOS a la vez (los demás esperan y, si no hay
@@ -159,6 +166,20 @@ parametros:
       pattern: '^[\x21-\x7e]{0,256}$'
       maxLength: 256
       default: ''
+    primeraInstalacion:
+      type: string
+      title: Open first-run setup
+      description: >-
+        The console pretends to be freshly installed (an Open WebUI in front of
+        the Ollama) and lets each visitor create the administrator account. The
+        password they choose is stored in full: it helps recognize the same
+        operator across several IP addresses. Off by default because an
+        unconfigured console draws more attention.
+      enum: ['si', 'no']
+      x-opciones:
+        'si': On
+        'no': Off
+      default: 'no'
 
 eventos:
   fuente: { tipo: fichero, ruta: ia.json }
@@ -190,6 +211,15 @@ eventos:
       ia.model.copy: escritura
       ia.model.delete: escritura
       ia.model.blob: escritura
+      # Se acabó el saldo (saldo.go): el error que manda a los ajustes, y
+      # guardar o probar en ellos una clave o un endpoint propios.
+      ia.llm.quota: otra
+      ia.llm.settings: escritura
+      ia.llm.test: autenticacion
+      # Primera instalación abierta (alta.go).
+      ia.console.takeover: autenticacion
+      ia.setup.denied: autenticacion
+      ia.console.login: autenticacion
     porDefecto: otra
   severidad:
     porDefecto: media
@@ -229,6 +259,15 @@ eventos:
       ia.log.tope: alta
       ia.log.omitidos: alta
       ia.log.error: alta
+      # Sin saldo: aún no ha hecho nada nuevo, pero ya va camino de los ajustes.
+      ia.llm.quota: media
+      # Pega su propia clave o su relé: la clave completa y la URL (IOC).
+      ia.llm.settings: critica
+      ia.llm.test: critica
+      # Crea la primera cuenta de administrador de una consola sin reclamar.
+      ia.console.takeover: critica
+      ia.setup.denied: alta
+      ia.console.login: alta
   # HTTP sobre TCP, y la IP es la del socket (no una cabecera): el origen no está falseado.
   conexionEstablecida: true
   detalle:
@@ -278,6 +317,12 @@ eventos:
     - error
     - aviso
     - tope_bytes
+    # Ajustes de conexión del modelo (saldo.go): urls son IOC de clase url
+    # (base_url y proxy que no son de un proveedor oficial); destino, su host.
+    - base_url
+    - proxy
+    - urls
+    - usos
   # La clave probada se guarda completa, como en Cowrie (decisión de SeguridadSI).
   contrasena: password
   # Una sesión por conexión TCP: junta lo que hace un atacante en una visita.
@@ -329,6 +374,10 @@ eventos:
     error: Log error
     aviso: Alert
     tope_bytes: Daily limit (bytes)
+    base_url: Model endpoint (base URL)
+    proxy: Proxy
+    urls: Attacker endpoints (relay)
+    usos: Model uses from this IP
     ia.discovery: Discovery (looks at what is there)
     ia.traversal: Path traversal (tries to read files)
     ia.chat: Uses the model (chat)
@@ -347,3 +396,9 @@ eventos:
     ia.log.tope: Today's log is full; nothing more is recorded until tomorrow
     ia.log.omitidos: Events that do not fit (summary)
     ia.log.error: Failed to write the log
+    ia.llm.quota: Out of credit (sent to the connection settings)
+    ia.llm.settings: Pastes their own AI key / relay in the settings
+    ia.llm.test: Tests a connection with their own AI key / relay
+    ia.console.takeover: Takes over the console (creates the first admin)
+    ia.setup.denied: First admin account denied
+    ia.console.login: Signs in to the console

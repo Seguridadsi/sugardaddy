@@ -1,0 +1,74 @@
+#!/bin/bash
+#
+# Servidores de hora (NTP) del appliance (F24). Lo llama la opción T de la pantalla:
+#
+#   hora poner <servidor> [servidor…]   los de la empresa, en vez de los de Ubuntu
+#   hora quitar                          vuelve a los de serie (y los del DHCP)
+#   hora ver                             qué usa y si está sincronizada
+#
+# La cadena de custodia necesita una hora fiable, y un banco suele exigir la suya:
+# con servidores puestos, solo se usan esos (sin los de Ubuntu de reserva). Va en
+# su propio fichero, después del de la línea base CIS (60-sugardaddy-cis.conf),
+# que así no se toca.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+FICHERO=/etc/systemd/timesyncd.conf.d/70-sugardaddy-ntp.conf
+MAX=8
+
+aplicar() {
+	systemctl restart systemd-timesyncd 2>/dev/null || { echo "Could not restart the time service (systemd-timesyncd)."; return 1; }
+	echo "Time servers: $(servidores)."
+}
+
+# Los que hay en el fichero propio, o «Ubuntu's» si no hay.
+servidores() {
+	local v
+	v="$(sed -n 's/^NTP=//p' "$FICHERO" 2>/dev/null | head -1)"
+	[[ -n $v ]] && echo "$v" || echo "Ubuntu's (ntp.ubuntu.com) and those from the DHCP"
+}
+
+# Un nombre o una IP (v4 o v6), nada más: se escribe en un fichero de systemd.
+valido() {
+	[[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] && return 0
+	[[ $1 =~ ^[0-9A-Fa-f:]{2,39}$ && $1 == *:* ]] && return 0
+	return 1
+}
+
+case "${1:-}" in
+	poner)
+		shift
+		lista=()
+		# Sin comodines: un «*» no se expande a ficheros.
+		set -f
+		for s in $(printf '%s ' "$@" | tr ',;' '  '); do
+			valido "$s" || { echo "\"$s\" is not a server name or IP address."; exit 2; }
+			lista+=("$s")
+		done
+		(( ${#lista[@]} )) || { echo "Usage: hora poner <server> [server…]"; exit 2; }
+		(( ${#lista[@]} <= MAX )) || { echo "At most $MAX servers."; exit 2; }
+		mkdir -p "$(dirname "$FICHERO")"
+		tmp="$(mktemp "$FICHERO.XXXXXX")"
+		{
+			echo "# Servidores de hora de la empresa (los pone la pantalla del appliance: hora poner)."
+			echo "[Time]"
+			echo "NTP=${lista[*]}"
+			echo "FallbackNTP="
+		} > "$tmp"
+		chmod 644 "$tmp" && mv -f "$tmp" "$FICHERO"
+		aplicar
+		;;
+	quitar)
+		rm -f "$FICHERO"
+		aplicar
+		;;
+	ver)
+		echo "Servers:      $(servidores)"
+		echo "Synchronized: $(timedatectl show -p NTPSynchronized --value 2>/dev/null | sed 's/^no$/NO/')"
+		timedatectl timesync-status 2>/dev/null | sed -n 's/^ *\(Server\|Offset\|Poll interval\): */  \1: /p'
+		;;
+	*)
+		echo "Usage: hora poner <server> [server…] | hora quitar | hora ver" >&2
+		exit 2
+		;;
+esac

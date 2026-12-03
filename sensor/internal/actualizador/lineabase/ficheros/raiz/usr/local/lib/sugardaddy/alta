@@ -1,0 +1,210 @@
+#!/bin/bash
+#
+# Da de alta este appliance en el panel de SeguridadSI.
+#
+#   alta [--desatendido] '<línea, enlace o código de alta>'
+#
+# Acepta lo que da el panel en la ficha del cliente («Generar la línea de
+# instalación»), entero o en parte:
+#   curl -fsSL https://<panel>/instalar/<código> | sudo bash
+#   https://<panel>/instalar/<código>
+#   <código>                      (32 caracteres; panel: PANEL_POR_DEFECTO)
+#
+# No repite nada del instalador: comprueba antes lo que se puede comprobar
+# sin gastar el código (formato, Docker listo, DNS, conexión con el panel) y
+# lanza la primera etapa del instalador que esta imagen lleva dentro
+# (etapa1.sh, copia exacta de despliegue/nodo/etapa1.sh, con las claves de
+# publicación grabadas). Del panel solo se bajan datos: la versión firmada,
+# que la primera etapa comprueba con esas claves, y los del cliente. Nada de
+# lo que mande el panel se ejecuta sin que su huella esté en lo firmado
+# (docs/diseno/instalador-verificado.md). Las imágenes anteriores a la 0.3.0
+# descargaban un script del panel y lo ejecutaban tal cual.
+#
+# Sale con:
+#   0  alta hecha
+#   2  lo escrito no es una línea ni un código de alta (no se ha gastado nada)
+#   10 no se llega al panel, o no se ha gastado nada y lo dice la primera
+#      etapa (salida 75); se puede reintentar con el mismo código
+#   20 el panel no aceptó el código o la instalación falló: hace falta uno nuevo
+#   30 la máquina aún no está lista (Docker); no se ha gastado el código
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+
+DESATENDIDO=no
+[[ ${1:-} == --desatendido ]] && { DESATENDIDO=si; shift; }
+ENTRADA="${1:-}"
+LOG="$SD_LOG/alta.log"
+
+# Lo que se dice va a la pantalla (o al diario, en desatendido), al registro
+# y a la línea de estado que enseña la consola.
+di() { printf '%s\n' "$*"; printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG"; }
+termina() {
+	local rc=$1; shift
+	di "$*"
+	case $rc in
+		0) estado alta "done" ;;
+		*) estado alta "failed: $*" ;;
+	esac
+	exit "$rc"
+}
+
+# 1. Qué ha escrito: panel y código. El formato del código es el que acepta
+# el panel (apps/central, instalador.ts); aquí solo sirve para avisar antes.
+ENTRADA="$(printf '%s' "$ENTRADA" | tr -d '\r')"
+url="$(printf '%s' "$ENTRADA" | grep -oE 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/instalar/[A-Za-z0-9_-]+' | head -1)"
+if [[ -n $url ]]; then
+	[[ $url == https://* ]] || termina 2 "Central must use HTTPS: the line starts with https://. Check what you typed."
+	PANEL="${url%%/instalar/*}"
+	CODIGO="${url##*/instalar/}"
+else
+	CODIGO="$(printf '%s' "$ENTRADA" | tr -d '[:space:]')"
+	PANEL="$PANEL_POR_DEFECTO"
+	[[ -n $CODIGO ]] || termina 2 "You have not typed anything."
+	[[ $CODIGO =~ ^[A-Za-z0-9_-]+$ ]] \
+		|| termina 2 "That is not recognized. Type the enrollment code (32 letters, numbers, - and _) or paste the whole line from Central."
+	[[ -n $PANEL ]] || termina 2 "This image has no default Central: paste the whole line from Central (https://…/instalar/…)."
+fi
+(( ${#CODIGO} == 32 )) \
+	|| termina 2 "The code has ${#CODIGO} characters and it must have 32. Check it letter by letter (upper and lower case matter)."
+HOST="${PANEL#https://}"
+HOST="${HOST%%:*}"
+
+# Una sola alta a la vez (la pantalla de tty1, la de la consola serie y la desatendida).
+if alta_hecha; then
+	echo "This appliance is already enrolled (console: $(valor_alta consola))."
+	exit 0
+fi
+exec 9> "$SD_RUN/alta.lock"
+if ! flock -n 9; then
+	echo "An enrollment is already in progress (maybe the automatic one). Wait for it to finish and check the status."
+	exit 10
+fi
+# El proxy de salida, si se puso (opción 8): lo usan curl, la primera etapa e instalar.sh.
+cargar_proxy
+di "Enrolling with Central $PANEL ($( [[ $DESATENDIDO == si ]] && echo unattended || echo from the console ))$( [[ $SUGARDADDY_PROXY != none ]] && echo ", through the proxy $(proxy_visible)")"
+estado alta "in progress: checking…"
+
+# 2. Lo que no gasta el código: el panel al alcance (se dice enseguida, sin
+# esperar a Docker), los sitios de los que el nodo descarga sus imágenes y la
+# máquina lista.
+
+# Se llega por HTTPS a $1 (vale cualquier respuesta)? Si no, termina con 10:
+# $2 es cómo se llama en el mensaje y $3, si hace falta, para qué se necesita.
+llega() {
+	local url=$1 quien=$2 para=${3:+ $3} rc motivo
+	local salir="This machine must be able to reach the Internet over HTTPS (port 443), directly or through a proxy (option 8): check the firewall or proxy."
+	curl -sS -o /dev/null --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 25 "$url" 2> "$SD_RUN/curl.err" && return 0
+	rc=$?
+	motivo="$(tail -1 "$SD_RUN/curl.err" | sed 's/^curl: ([0-9]*) //')"
+	case $rc in
+		6) termina 10 "Cannot find $quien: the DNS of this machine does not resolve that name.$para Check the network and DNS (Network option). The code has not been used." ;;
+		7) termina 10 "Cannot connect to $quien (connection refused or no route).$para $salir The code has not been used." ;;
+		28) termina 10 "${quien^} is not responding (timed out).$para $salir The code has not been used." ;;
+		5) termina 10 "Cannot find the proxy: the DNS of this machine does not resolve its name. Check it in option 8. The code has not been used." ;;
+		56)
+			if [[ $motivo == *407* ]]; then
+				termina 10 "The proxy asks for a user and password, or does not accept the ones given. Set them in option 8. The code has not been used."
+			fi
+			termina 10 "The proxy did not let the connection to $quien through ($motivo).$para Ask whoever runs the proxy to allow it. The code has not been used." ;;
+		35 | 51 | 53 | 54 | 58 | 59 | 60 | 66 | 77 | 80 | 82 | 83 | 90 | 91)
+			termina 10 "The secure connection to $quien failed ($motivo).$para Is there a proxy that inspects HTTPS? Is the time of this machine correct ($(date '+%F %R') UTC)? The code has not been used." ;;
+		*) termina 10 "Cannot reach $quien: $motivo.$para The code has not been used." ;;
+	esac
+}
+
+getent ahosts "$HOST" >/dev/null \
+	|| termina 10 "Cannot find Central \"$HOST\": the DNS of this machine does not resolve that name. Check the network and DNS (Network option) or the Central name. The code has not been used."
+llega "$PANEL/entrar" "Central \"$HOST\""
+
+# Las imágenes del nodo se descargan cuando el código ya está gastado: si el
+# cortafuegos no deja llegar a esos sitios, cada intento costaría un código y
+# fallaría igual. La lista la fija construir.sh (ALTA_DESTINOS).
+for destino in ${ALTA_DESTINOS:-}; do
+	llega "https://$destino/" "\"$destino\"" "The node downloads its images from there (the list of required outbound destinations is in the README)."
+done
+
+if ! preparada; then
+	estado alta "in progress: waiting for the preparation to finish (Docker)…"
+	di "Central responds. Waiting for the machine to finish preparing (Docker)…"
+	for _ in $(seq 1 180); do
+		preparada && break
+		sleep 5
+	done
+	preparada || termina 30 "The machine is not ready yet: $(leer_estado preparar). The code has not been used: try again when the preparation says \"ready\"."
+fi
+
+# 3. La primera etapa del instalador, la de esta imagen: nada que venga del
+# panel. Lo que ella baja (con credenciales del cliente) vive en un temporal
+# suyo, que borra al acabar.
+ETAPA1=/usr/local/lib/sugardaddy/etapa1.sh
+[[ "$(head -c 19 "$ETAPA1" 2> /dev/null)" == '#!/usr/bin/env bash' ]] \
+	|| termina 30 "This image is incomplete (its installer is missing). Download the virtual machine again."
+trap 'rm -f "$SD_RUN/curl.err"' EXIT
+
+# 4. Ejecutarla. Si el panel rechazó el código, o lo que manda no es lo
+# firmado, lo dice y sale con error. A partir del PIN bueno, el código queda
+# gastado (vale una sola vez).
+estado alta "in progress: verifying and installing the node (a few minutes)…"
+di "Installing the node: checking the signed release from Central…"
+SALIDA="$SD_RUN/salida-alta"
+# El instalador acaba enseñando lo que el cliente tiene que guardar (la
+# contraseña inicial y el código de emergencia): va a la pantalla, pero ni al
+# registro ni, en desatendido, al diario. En los dos idiomas: si el panel
+# volviera a una versión anterior a la 0.23.0, su instalador hablaría español.
+tachar() { sed -E 's/^(  (Initial password|Emergency code|Contraseña inicial|Código de emergencia): +)[^ ].*/\1(shown on screen only)/'; }
+if [[ $DESATENDIDO == si ]]; then
+	SUGARDADDY_DIR=/opt/sugardaddy bash "$ETAPA1" "$PANEL/instalar/$CODIGO" 2>&1 | tee "$SALIDA" | tachar
+else
+	SUGARDADDY_DIR=/opt/sugardaddy bash "$ETAPA1" "$PANEL/instalar/$CODIGO" 2>&1 | tee "$SALIDA"
+fi
+rc=${PIPESTATUS[0]}
+# En desatendido nadie está delante de la pantalla mientras se instala y esta
+# máquina no tiene shell: el recuadro del instalador se perdería. Se queda en el
+# estado (solo root) hasta que alguien lo vea con la opción 7 de la pantalla y
+# diga que lo ha guardado. Antes de escribir $SD_ESTADO/alta, para que la
+# pantalla lo ofrezca desde que da el alta por hecha.
+if [[ $DESATENDIDO == si ]] && (( rc == 0 )); then
+	# Detrás de lo que ya hubiera (la clave de recuperación del disco, ver «disco»).
+	awk '/^=+$/ {d = !d; next} d' "$SALIDA" >> "$SD_GUARDAR"
+fi
+tachar < "$SALIDA" > "$SALIDA.t" && mv -f "$SALIDA.t" "$SALIDA"
+cat "$SALIDA" >> "$LOG"
+# 75: no se ha gastado nada (el panel no ha podido preparar la instalación,
+# aún no tiene versión, falta el PIN) y el código sigue valiendo. Lo dice la
+# primera etapa, que nunca sale así si es la instalación la que acaba con 75.
+devuelto=no
+(( rc == 75 )) && devuelto=si
+if [[ $devuelto == si ]]; then
+	ultimo="$(grep -m1 '^Sugardaddy:' "$SALIDA" | sed 's/^Sugardaddy: //')"
+	[[ -n $ultimo ]] || ultimo="Central could not prepare the installation. The code is still valid: try again in a few minutes."
+	termina 10 "${ultimo^}"
+fi
+if (( rc != 0 )); then
+	ultimo="$(grep -m1 '^Sugardaddy:' "$SALIDA" | sed 's/^Sugardaddy: //')"
+	termina 20 "Enrollment was not completed${ultimo:+: $ultimo}. Request a new code in Central (this one is no longer valid) and try again. The details are in \"View the log\"."
+fi
+
+consola="$(sed -n -E 's/^(Node running\. Console at|Nodo en marcha\. Consola en) //p' "$SALIDA" | tail -1)"
+huella="$(sed -n -E 's/.*(the Central fingerprint is|la huella del panel central es): //p' "$SALIDA" | tail -1)"
+raiz="$(sed -n -E 's/.*\((fingerprint|huella) (.*)\)$/\2/p' "$SALIDA" | tail -1)"
+{
+	echo "fecha=$(date -u +%FT%TZ)"
+	echo "panel=$PANEL"
+	echo "consola=$consola"
+	echo "huella_panel=$huella"
+	echo "huella_ca=$raiz"
+} > "$SD_ESTADO/alta.tmp" && mv -f "$SD_ESTADO/alta.tmp" "$SD_ESTADO/alta"
+rm -f "$SALIDA"
+# El estado del disco cifrado, ya para el sensor recién instalado (disco.cifrado y
+# disco.tpm en su latido); en cada arranque lo vuelve a medir preparar.
+[[ -x /usr/local/lib/sugardaddy/disco ]] && /usr/local/lib/sugardaddy/disco estado >> "$LOG" 2>&1
+# La base de AIDE con el nodo ya instalado (lo que pone en la máquina: perfil de
+# AppArmor, unidades, reglas de auditd), aparte y sin hacer esperar; mientras, el
+# sensor ya sabe cómo fue la última comprobación.
+if [[ -x /usr/local/lib/sugardaddy/integridad ]]; then
+	/usr/local/lib/sugardaddy/integridad estado >> "$LOG" 2>&1
+	systemd-run --no-block --collect --quiet --unit="sugardaddy-aide-base-$(date +%s)" \
+		/usr/local/lib/sugardaddy/integridad aceptar >> "$LOG" 2>&1 || true
+fi
+termina 0 "Enrollment done. Console: ${consola:-check the log}"

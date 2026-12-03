@@ -178,6 +178,43 @@ describe.skipIf(!hayBase)('credenciales capturadas cifradas', () => {
 		expect(await c.buscarContrasena(QUIEN, 'zz-cred-no-la-probo-nadie')).toHaveLength(0);
 	});
 
+	it('la contraseña elegida al quedarse con una consola desde dos IP marca el mismo operador', async () => {
+		const ELEGIDA = 'ZzCredElegidaPorElOperador!';
+		const toma = async (ip: string, eventid: string) => {
+			n++;
+			const l = JSON.parse(linea('api-ia', { eventid, password: 'Z*****…r!' }));
+			l.origen.ip = ip;
+			await db.insert(s.eventos).values({
+				id: `ffffffff-0000-4000-8000-${String(n).padStart(12, '0')}`,
+				sensor: SENSOR,
+				linea: JSON.stringify(l),
+				hash: `zz-cred-${n}`,
+				cuando: new Date('2026-11-15T10:00:00Z'),
+				trampa: 'zz-cred-api-ia',
+				modulo: 'api-ia',
+				tipo: 'contenedor',
+				accion: 'autenticacion',
+				severidad: 'critica',
+				ip,
+				conexionEstablecida: true,
+				contrasenaHuella: huella(ELEGIDA),
+				contrasenaMascara: 'Z*****…r!'
+			});
+		};
+		await toma('203.0.113.81', 'ia.console.takeover');
+		const [una] = await c.contrasenas(huella(ELEGIDA));
+		expect(una.tomaIps).toBe(1);
+		/* La misma IP otra vez, o probarla en un login normal desde otra, no suman. */
+		await toma('203.0.113.81', 'ia.console.takeover');
+		await toma('203.0.113.82', 'ia.auth');
+		expect((await c.contrasenas(huella(ELEGIDA)))[0]).toMatchObject({ tomaIps: 1, ips: 2 });
+		/* Elegida al quedarse con otra consola desde otra IP: el mismo operador. */
+		await toma('198.51.100.9', 'hipervisor.console.takeover');
+		expect((await c.contrasenas(huella(ELEGIDA)))[0]).toMatchObject({ tomaIps: 2, ips: 3 });
+		/* Las de Cowrie, solo probadas, no se marcan. */
+		expect((await c.contrasenas(huella(CLARA)))[0].tomaIps).toBe(0);
+	});
+
 	it('revelar devuelve los valores y lo apunta en la auditoría sin ellos', async () => {
 		const r = await c.revelarDeEvento(QUIEN, ids.smb);
 		expect(r).toEqual({ ok: true, contrasena: null, campos: { ntlm_hash: NTLM } });

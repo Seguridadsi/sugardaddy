@@ -10,6 +10,7 @@
 	import Pestanas from '$lib/components/Pestanas.svelte';
 	import PeliculaAtaque from '$lib/components/PeliculaAtaque.svelte';
 	import { pestanaDe } from '$lib/pestanas';
+	import InfraestructuraAtacante from '$lib/components/InfraestructuraAtacante.svelte';
 
 	/* Los datos de la IP, y su película (lib/pelicula.ts) aparte. */
 	const PESTANAS = [
@@ -153,6 +154,10 @@
 			</ul>
 		</section>
 	</div>
+
+	{#if data.infraestructura.length}
+		<InfraestructuraAtacante filas={data.infraestructura} ahora={data.ahora} />
+	{/if}
 
 	<section class="panel">
 		<h2 class="conborde">

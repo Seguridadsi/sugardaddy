@@ -694,24 +694,18 @@ async function contarEventos() {
 const total = calculoEnFondo('total-eventos', 5 * 60_000, contarEventos, 0);
 export const totalEventos = () => total.leerEsperando();
 
-export async function resumen() {
-	const ahora = Date.now();
-	/*
-	 * Inicio cuenta lo que ha tocado las trampas: una visita de un escáner no lo es.
-	 * Ni el canario (canario.ts), que comprueba las trampas cada pocas horas.
-	 *
-	 * Los recuentos, en SQL; a memoria solo los 8 últimos. Antes se leían y parseaban
-	 * todos los eventos del día, con el texto del atacante (hasta 64 KB cada uno), en
-	 * cada carga de Inicio: un atacante con líneas largas tumbaba la consola (V07).
-	 */
+/*
+ * Los recuentos del día de Inicio (cifras, peor severidad por trampa y los 5 orígenes
+ * con más eventos). Con miles de orígenes al día son 2 s de base en cada carga; en
+ * Inicio valen los de hace un minuto (resumen con enFondo). Los 8 últimos eventos
+ * siguen saliendo al momento.
+ */
+async function cifrasDelDia(ahora: number) {
 	const delDia = and(
 		gte(s.eventos.cuando, new Date(ahora - DIA)),
 		isNull(s.eventos.escaner),
 		eq(s.eventos.canario, false)
 	);
-	const ultimos = (
-		await db.select(COLUMNAS).from(s.eventos).where(delDia).orderBy(desc(s.eventos.cuando)).limit(8)
-	).map((f) => conAlerta(f));
 	const [cuenta] = await db
 		.select({
 			eventos: sql<number>`count(*)::int`,
@@ -771,6 +765,42 @@ export async function resumen() {
 			return { ip: o.ip!, eventos: o.eventos, peor: peorDe(o.severidades), oculta: !!f?.oculta };
 		})
 	);
+
+	return { cuenta, peorPorTrampa, top };
+}
+const cifrasInicio = calculoEnFondo<Awaited<ReturnType<typeof cifrasDelDia>> | null>(
+	'inicio-dia',
+	60_000,
+	() => cifrasDelDia(Date.now()),
+	null
+);
+
+export async function resumen({ enFondo = false } = {}) {
+	const ahora = Date.now();
+	/*
+	 * Inicio cuenta lo que ha tocado las trampas: una visita de un escáner no lo es.
+	 * Ni el canario (canario.ts), que comprueba las trampas cada pocas horas.
+	 *
+	 * Los recuentos, en SQL; a memoria solo los 8 últimos. Antes se leían y parseaban
+	 * todos los eventos del día, con el texto del atacante (hasta 64 KB cada uno), en
+	 * cada carga de Inicio: un atacante con líneas largas tumbaba la consola (V07).
+	 */
+	const ultimos = (
+		await db
+			.select(COLUMNAS)
+			.from(s.eventos)
+			.where(
+				and(
+					gte(s.eventos.cuando, new Date(ahora - DIA)),
+					isNull(s.eventos.escaner),
+					eq(s.eventos.canario, false)
+				)
+			)
+			.orderBy(desc(s.eventos.cuando))
+			.limit(8)
+	).map((f) => conAlerta(f));
+	const { cuenta, peorPorTrampa, top } =
+		(enFondo ? await cifrasInicio.leerEsperando() : null) ?? (await cifrasDelDia(ahora));
 
 	/* Sin los retirados: no tienen trampas ni van a latir, y en Inicio saldrían como caídos. */
 	const sensores = await db

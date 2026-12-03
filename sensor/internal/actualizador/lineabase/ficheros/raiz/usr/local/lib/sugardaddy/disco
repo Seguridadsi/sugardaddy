@@ -1,0 +1,467 @@
+#!/bin/bash
+#
+# El disco de datos del appliance, cifrado (docs/diseno/disco-cifrado.md):
+#
+#   disco cifrar    primer arranque: parte el disco en sistema (SD_RAIZ_GIB) y
+#                   datos (el resto), cifra los datos con LUKS2 y sella la clave
+#                   al TPM 2.0 de esa VM (systemd-cryptenroll). Sin TPM, la clave va
+#                   en el disco del sistema (sin-tpm: se dice, no se esconde).
+#                   Si no se puede, no cifra, agranda el sistema como antes y
+#                   apunta el motivo. Una sola vez: lo decidido queda en
+#                   /etc/sugardaddy/disco.env.
+#   disco crecer    cada arranque: si el cliente ha ampliado el disco en el
+#                   hipervisor, crece la última partición (datos o sistema).
+#   disco estado    cada arranque y tras el alta: mide lo que hay de verdad
+#                   (montado, dm-crypt, token TPM en la cabecera, si el TPM lo
+#                   abrió al arrancar) y lo deja en disco.env y en los hechos
+#                   del sensor (disco.cifrado, disco.tpm), que llegan a la
+#                   consola y al panel con su latido.
+#   disco resellar  desde la pantalla, tras arrancar con la clave de
+#                   recuperación (el TPM ya no abría: VM movida, vTPM nuevo):
+#                   con esa clave por la entrada estándar, quita el token TPM
+#                   viejo y sella la clave al TPM de ahora (systemd-cryptenroll).
+#
+# En los datos van /var/lib/docker, /var/lib/containerd (imágenes, la base de
+# datos de la consola) y /opt/sugardaddy (la carpeta del nodo, con su .env y
+# CLAVE_SECRETOS), y lo que el cliente tiene que guardar. El sistema, no: es la
+# imagen pública, igual para todos.
+#
+# Entorno (para las pruebas: despliegue/appliance/pruebas/probar-disco.sh):
+#   SD_DISCO_RAIZ    partición del sistema (por defecto, la montada en /)
+#   SD_TPM2_DEVICE   dispositivo TPM para systemd-cryptenroll (por defecto auto;
+#                    en las pruebas, swtpm:host=…,port=…)
+#   SD_RAIZ_GIB      tamaño del sistema (por defecto 12)
+#   SD_DATOS_MIN_GIB lo mínimo para que merezca la pena cifrar (por defecto 8)
+#   SD_HECHOS        dónde dejar los hechos del sensor (por defecto, en la
+#                    carpeta de datos del sensor del nodo, si está instalado)
+#   SD_DIARIO_CRYPTSETUP  fichero con lo que dijo systemd-cryptsetup al
+#                    arrancar (por defecto, su diario de este arranque)
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+
+DISCO_ENV=$SD_ETC/disco.env
+DATOS=/var/lib/sugardaddy-datos
+MAPA=sd-datos
+CLAVE_SIN_TPM=$SD_ETC/datos.clave
+RAIZ_GIB=${SD_RAIZ_GIB:-12}
+DATOS_MIN_GIB=${SD_DATOS_MIN_GIB:-8}
+TPM_DEV=${SD_TPM2_DEVICE:-auto}
+# A qué PCR se ata la clave. Por defecto a ninguno: al TPM de la VM, que no viaja
+# con el disco ni con sus copias. Atada al PCR 7 (arranque seguro), la prueba de
+# arranque en QEMU con OVMF y arranque seguro no abrió los datos tras el primer
+# reinicio: shim cambia el PCR 7 (SbatLevel) en el primer arranque y con sus
+# actualizaciones, y cada máquina se pararía a pedir la clave de recuperación.
+# Atar a la cadena de arranque de forma estable es la opción B del diseño (UKI y
+# política firmada de PCR 11): docs/diseno/disco-cifrado.md.
+PCRS=${SD_TPM2_PCRS-}
+# El complemento systemd-tpm2 de cryptsetup (cryptsetup resize --token-only) lo
+# busca aquí; en una máquina de verdad no hace falta (/dev/tpmrm0).
+[[ -n ${SD_TPM2_DEVICE:-} ]] && export SYSTEMD_TPM2_DEVICE=$SD_TPM2_DEVICE
+# Lo que vive en los datos: carpeta dentro del volumen -> dónde se monta.
+ENLACES=("docker:/var/lib/docker" "containerd:/var/lib/containerd" "nodo:/opt/sugardaddy")
+HECHOS=${SD_HECHOS:-/opt/sugardaddy/datos/anfitrion/hechos.json}
+
+log() { echo "disco: $*"; }
+
+valor_disco() { sed -n "s/^$1=//p" "$DISCO_ENV" 2>/dev/null | head -1; }
+
+# disco.env: tres líneas, escritas de golpe.
+apuntar() { # cifrado(si|no) tpm(si|no) motivo
+	printf 'DISCO_CIFRADO=%s\nDISCO_TPM=%s\nDISCO_MOTIVO=%s\n' "$1" "$2" "$3" > "$DISCO_ENV.tmp" \
+		&& chmod 0644 "$DISCO_ENV.tmp" && mv -f "$DISCO_ENV.tmp" "$DISCO_ENV"
+}
+
+# El disco y el número de partición de una partición (/dev/sda1 -> /dev/sda 1).
+disco_de() { echo "/dev/$(lsblk -ndo PKNAME "$1")"; }
+numero_de() { cat "/sys/class/block/$(basename "$(readlink -f "$1")")/partition"; }
+particion() { # disco número
+	case "$1" in
+		*[0-9]) echo "${1}p$2" ;;
+		*) echo "$1$2" ;;
+	esac
+}
+raiz() { echo "${SD_DISCO_RAIZ:-$(findmnt -no SOURCE /)}"; }
+
+# Sectores: tamaño del disco y fin de cada partición (sfdisk -d).
+sectores_disco() { blockdev --getsz "$1"; }
+fin_particion() { # disco número -> último sector
+	sfdisk -d "$1" 2>/dev/null | awk -v p="$(particion "$1" "$2")" '
+		$1 == p { for (i = 1; i <= NF; i++) { if ($i ~ /^start=/) { s = $(i+1) } if ($i ~ /^size=/) { z = $(i+1) } }
+			gsub(/,/, "", s); gsub(/,/, "", z); print s + z - 1 }'
+}
+# La partición que empieza justo detrás de la del sistema (la de datos), si hay.
+siguiente() { # disco número
+	local fin
+	fin="$(fin_particion "$1" "$2")"
+	sfdisk -d "$1" 2>/dev/null | awk -v f="$fin" '
+		/^\/dev\// { for (i = 1; i <= NF; i++) if ($i ~ /^start=/) { s = $(i+1); gsub(/,/, "", s) }
+			if (s > f && (m == "" || s < m)) { m = s; d = $1 } }
+		END { if (d != "") print d }'
+}
+
+# Crece la partición número $2 hasta el final del disco (o hasta $3 GiB) y avisa
+# al núcleo, con el sistema montado (lo mismo que growpart).
+crecer_particion() { # disco número [GiB]
+	local tam=+ salida
+	[[ -n ${3:-} ]] && tam="${3}GiB"
+	sfdisk --relocate gpt-bak-std "$1" >/dev/null 2>&1 || true
+	salida="$(echo ",$tam" | sfdisk --force --no-reread --no-tell-kernel -N "$2" "$1" 2>&1)" \
+		|| { log "sfdisk -N $2: $salida"; return 1; }
+	partx -u -n "$2" "$1"
+}
+
+# Sin cifrar: el sistema se queda con todo el disco, como en las imágenes anteriores.
+sin_cifrar() { # motivo
+	local r d n
+	log "sin cifrar: $1"
+	r="$(raiz)" d="$(disco_de "$r")" n="$(numero_de "$r")"
+	if [[ -z "$(siguiente "$d" "$n")" ]]; then
+		crecer_particion "$d" "$n" && resize2fs "$r" >/dev/null 2>&1 || log "no se pudo agrandar el sistema"
+	fi
+	apuntar no no "$1"
+	return 0
+}
+
+# El volumen de datos montado, con sus carpetas en su sitio.
+montar() {
+	local e
+	mkdir -p "$DATOS"
+	mountpoint -q "$DATOS" || mount -o nodev,nosuid "/dev/mapper/$MAPA" "$DATOS" || return 1
+	chmod 0711 "$DATOS"
+	for e in "${ENLACES[@]}"; do
+		mkdir -p "$DATOS/${e%%:*}" "${e#*:}"
+		mountpoint -q "${e#*:}" || mount --bind -o nodev,nosuid "$DATOS/${e%%:*}" "${e#*:}" || return 1
+	done
+}
+
+# fstab y crypttab, sin repetir líneas (cada una lleva «sugardaddy-datos»).
+escribir_tablas() { # uuid-luks opciones-crypttab clave
+	local e
+	sed -i '/# sugardaddy-datos$/d' /etc/fstab /etc/crypttab 2>/dev/null || true
+	echo "$MAPA UUID=$1 $3 luks,discard,$2 # sugardaddy-datos" >> /etc/crypttab
+	chmod 0600 /etc/crypttab
+	{
+		echo "/dev/mapper/$MAPA $DATOS ext4 defaults,nodev,nosuid 0 2 # sugardaddy-datos"
+		for e in "${ENLACES[@]}"; do
+			echo "$DATOS/${e%%:*} ${e#*:} none bind,nodev,nosuid,x-systemd.requires-mounts-for=$DATOS 0 0 # sugardaddy-datos"
+		done
+	} >> /etc/fstab
+	systemctl daemon-reload 2>/dev/null || true
+}
+
+tpm_presente() {
+	[[ -n ${SD_TPM2_DEVICE:-} ]] && return 0
+	[[ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)" == 2 ]]
+}
+
+systemd_cryptsetup() {
+	local b
+	for b in /usr/bin/systemd-cryptsetup /usr/lib/systemd/systemd-cryptsetup /lib/systemd/systemd-cryptsetup; do
+		[[ -x $b ]] && { "$b" "$@"; return; }
+	done
+	return 127
+}
+
+cifrar() {
+	local r d n libres raiz_fin parte p clave uuid recuperacion tpm=no motivo=""
+	if [[ -s $DISCO_ENV ]]; then
+		log "ya decidido: $(paste -sd' ' "$DISCO_ENV")"
+		return 0
+	fi
+	r="$(raiz)"
+	[[ -b $r ]] || { sin_cifrar disco.raiz-desconocida; return; }
+	d="$(disco_de "$r")" n="$(numero_de "$r")"
+	[[ -b $d && -n $n ]] || { sin_cifrar disco.raiz-desconocida; return; }
+	# Solo sobre una máquina recién nacida: nada de Docker ni del nodo todavía.
+	if [[ -n "$(ls -A /var/lib/docker /var/lib/containerd /opt/sugardaddy 2>/dev/null)" ]]; then
+		sin_cifrar disco.datos-previos
+		return
+	fi
+	if [[ -n "$(siguiente "$d" "$n")" ]]; then
+		sin_cifrar disco.particion-ocupada
+		return
+	fi
+	for p in cryptsetup sfdisk partx resize2fs mkfs.ext4 systemd-cryptenroll; do
+		command -v "$p" >/dev/null || { sin_cifrar "disco.falta-$p"; return; }
+	done
+	libres=$(( $(sectores_disco "$d") * 512 / 1024 / 1024 / 1024 ))
+	if (( libres < RAIZ_GIB + DATOS_MIN_GIB )); then
+		sin_cifrar disco.pequeno
+		return
+	fi
+	raiz_fin="$(fin_particion "$d" "$n")"
+	if (( (raiz_fin + 1) * 512 > RAIZ_GIB * 1024 * 1024 * 1024 )); then
+		sin_cifrar disco.raiz-grande
+		return
+	fi
+
+	estado preparar "encrypting the data disk…"
+	# 1. El sistema, a su tamaño; el resto, una partición nueva para los datos.
+	crecer_particion "$d" "$n" "$RAIZ_GIB" || { sin_cifrar disco.particion; return; }
+	resize2fs "$r" >/dev/null 2>&1 || log "resize2fs del sistema falló (sigue con su tamaño anterior)"
+	echo ',,L' | sfdisk --force --no-reread --no-tell-kernel --append "$d" >/dev/null 2>&1 \
+		|| { sin_cifrar disco.particion; return; }
+	parte="$(siguiente "$d" "$n")"
+	[[ -n $parte ]] || { sin_cifrar disco.particion; return; }
+	partx -a -n "$(numero_de_nombre "$parte")" "$d" 2>/dev/null || partx -u "$d" 2>/dev/null || true
+	udevadm settle 2>/dev/null || true
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -b $parte ]] && break; sleep 1; done
+	[[ -b $parte ]] || { deshacer "$d" "$parte"; sin_cifrar disco.particion; return; }
+	sfdisk --part-label "$d" "$(numero_de_nombre "$parte")" sd-datos >/dev/null 2>&1 || true
+
+	# 2. LUKS2 con una clave al azar que no sale de /run (memoria). PBKDF2 mínimo:
+	# es una clave de 512 bits, no una contraseña; se borra si el TPM la sustituye.
+	clave="$SD_RUN/datos.clave"
+	(umask 077 && head -c 64 /dev/urandom > "$clave")
+	if ! cryptsetup luksFormat --batch-mode --type luks2 --label sd-datos \
+		--pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file "$clave" "$parte" >/dev/null 2>&1; then
+		rm -f "$clave"
+		deshacer "$d" "$parte"
+		sin_cifrar disco.luks
+		return
+	fi
+	uuid="$(cryptsetup luksUUID "$parte")"
+
+	# 3. Sellada al TPM, si hay, y comprobado que el TPM la abre solo (como en el
+	# arranque) antes de quitar la clave del disco (PCRS: ver arriba). Si el TPM no
+	# la abre, se queda la clave en el sistema (sin-tpm).
+	if tpm_presente; then
+		if systemd-cryptenroll --unlock-key-file="$clave" --tpm2-device="$TPM_DEV" --tpm2-pcrs="$PCRS" "$parte" >/dev/null 2>&1 \
+			&& systemd_cryptsetup attach "$MAPA" "$parte" - "tpm2-device=$TPM_DEV,headless=1" >/dev/null 2>&1; then
+			tpm=si
+		else
+			motivo=tpm.no-abre
+			systemd-cryptenroll --wipe-slot=tpm2 "$parte" >/dev/null 2>&1 || true
+		fi
+	else
+		motivo=tpm.ausente
+	fi
+	if [[ $tpm == si ]]; then
+		# La clave de recuperación (por si un día el TPM no la abre: otro
+		# hipervisor, arranque seguro cambiado). Se enseña una vez, con la opción 7.
+		recuperacion="$(systemd-cryptenroll --unlock-key-file="$clave" --recovery-key "$parte" 2>/dev/null \
+			| grep -oE '([cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}' | head -1)"
+		if [[ -z $recuperacion ]]; then
+			log "sin clave de recuperación: se queda la del sistema"
+			tpm=no motivo=tpm.sin-recuperacion
+			systemd_cryptsetup detach "$MAPA" >/dev/null 2>&1 || true
+			systemd-cryptenroll --wipe-slot=tpm2 "$parte" >/dev/null 2>&1 || true
+		else
+			systemd-cryptenroll --wipe-slot=password "$parte" >/dev/null 2>&1 \
+				|| log "AVISO: no se pudo quitar la clave inicial (sigue solo en memoria)"
+			rm -f "$clave"
+		fi
+	fi
+	if [[ $tpm == no ]]; then
+		install -m 0400 -o root -g root "$clave" "$CLAVE_SIN_TPM"
+		rm -f "$clave"
+		cryptsetup open --key-file "$CLAVE_SIN_TPM" "$parte" "$MAPA" >/dev/null 2>&1 \
+			|| { deshacer "$d" "$parte"; rm -f "$CLAVE_SIN_TPM"; sin_cifrar disco.luks-abrir; return; }
+	fi
+
+	# 4. El sistema de ficheros y las carpetas, montadas donde las buscan Docker y el nodo.
+	if ! mkfs.ext4 -q -L sd-datos -m 1 "/dev/mapper/$MAPA" || ! montar; then
+		cryptsetup close "$MAPA" 2>/dev/null || true
+		deshacer "$d" "$parte"
+		rm -f "$CLAVE_SIN_TPM"
+		sin_cifrar disco.formato
+		return
+	fi
+	if [[ $tpm == si ]]; then
+		# En crypttab, siempre «auto»: SD_TPM2_DEVICE es solo para las pruebas.
+		escribir_tablas "$uuid" "tpm2-device=auto" none
+		{
+			echo "Data disk recovery key. Type it only if this machine ever stops at start-up"
+			echo "asking for the passphrase of sd-datos (for example, after moving it to another"
+			echo "hypervisor):"
+			echo "  $recuperacion"
+			echo
+		} >> "$DATOS/para-guardar"
+		chmod 0600 "$DATOS/para-guardar"
+		apuntar si si ""
+	else
+		escribir_tablas "$uuid" "" "$CLAVE_SIN_TPM"
+		apuntar si no "$motivo"
+	fi
+	log "cifrado: $(paste -sd' ' "$DISCO_ENV")"
+}
+
+numero_de_nombre() { [[ $1 =~ ([0-9]+)$ ]] && echo "${BASH_REMATCH[1]}"; }
+
+# Quita la partición de datos a medio hacer, para que el sistema pueda crecer.
+deshacer() { # disco partición
+	wipefs -aq "$2" 2>/dev/null || true
+	sfdisk --force --no-reread --no-tell-kernel --delete "$1" "$(numero_de_nombre "$2")" >/dev/null 2>&1 || true
+	partx -d -n "$(numero_de_nombre "$2")" "$1" 2>/dev/null || true
+}
+
+# El volumen abierto, al tamaño nuevo de su partición. Sin contraseña si la clave
+# del volumen está en el llavero del núcleo (LUKS2 abierto por systemd); si no,
+# con el token del TPM o con la clave del sistema (sin-tpm).
+redimensionar() {
+	local e
+	e="$(cryptsetup resize "$MAPA" 2>&1 </dev/null)" && return 0
+	if [[ -r $CLAVE_SIN_TPM ]]; then
+		e="$(cryptsetup resize --key-file "$CLAVE_SIN_TPM" "$MAPA" 2>&1)" && return 0
+	else
+		e="$(cryptsetup resize --token-only "$MAPA" 2>&1 </dev/null)" && return 0
+	fi
+	log "cryptsetup resize: $e"
+	return 1
+}
+
+# Si el cliente ha ampliado el disco: la última partición se queda el sitio nuevo.
+crecer() {
+	local r d n parte libres fin
+	r="$(raiz)" d="$(disco_de "$r")" n="$(numero_de "$r")"
+	[[ -b $d && -n $n ]] || return 0
+	parte="$(siguiente "$d" "$n")"
+	if [[ -z $parte ]]; then
+		# Sin datos aparte: el sistema, como hacía cloud-init (growpart).
+		[[ "$(valor_disco DISCO_CIFRADO)" == si ]] && return 0
+		fin="$(fin_particion "$d" "$n")"
+	else
+		fin="$(fin_particion "$d" "$(numero_de_nombre "$parte")")"
+	fi
+	# Más de 64 MiB libres al final (las 34 del GPT de respaldo no cuentan).
+	libres=$(( $(sectores_disco "$d") - fin - 1 ))
+	(( libres > 131072 )) || return 0
+	if [[ -z $parte ]]; then
+		log "el disco ha crecido: el sistema se queda el sitio nuevo"
+		crecer_particion "$d" "$n" && resize2fs "$r" >/dev/null 2>&1
+	elif [[ "$(blkid -o value -s TYPE "$parte" 2>/dev/null)" == crypto_LUKS ]]; then
+		log "el disco ha crecido: los datos se quedan el sitio nuevo"
+		crecer_particion "$d" "$(numero_de_nombre "$parte")" \
+			&& redimensionar \
+			&& resize2fs "/dev/mapper/$MAPA" >/dev/null 2>&1 \
+			|| log "no se pudieron agrandar los datos (siguen con su tamaño anterior)"
+	fi
+	return 0
+}
+
+# La partición LUKS bajo el volumen abierto.
+dispositivo_datos() {
+	local d
+	d="$(cryptsetup status "$MAPA" 2>/dev/null | awk '$1 == "device:" {print $2}')"
+	[[ -n $d ]] && echo "$d"
+}
+
+# Si en este arranque el TPM no abrió los datos y hubo que escribir la clave de
+# recuperación (systemd-cryptsetup lo dice en su diario). Tras volver a sellar
+# (marca en /run, que se va al reiniciar) ya no cuenta.
+arranque_sin_tpm() {
+	local t
+	[[ -e $SD_RUN/tpm-resellado ]] && return 1
+	if [[ -n ${SD_DIARIO_CRYPTSETUP:-} ]]; then
+		t="$(cat "$SD_DIARIO_CRYPTSETUP" 2>/dev/null)"
+	else
+		t="$(journalctl -b -q -o cat -u "systemd-cryptsetup@$MAPA.service" 2>/dev/null)"
+	fi
+	grep -qiE 'failed to unseal|tpm2 operation failed|falling back to traditional' <<< "$t"
+}
+
+# Volver a sellar al TPM, con la clave de recuperación por la entrada estándar
+# (la pide la pantalla, sin eco). Primero se comprueba que la clave abre el
+# volumen; luego se borra el token viejo y se enrola uno nuevo, sin PCR, como al
+# cifrar. En dos órdenes: con un token TPM del mismo juego de PCR ya puesto,
+# systemd-cryptenroll no enrola otro («already enrolled, executing no
+# operation»), aunque sea de otro TPM. Si enrolar falla, la clave de
+# recuperación sigue abriendo (el token viejo ya no lo hacía). Salida: 0
+# sellado, 2 clave mala, 3 no hay nada que sellar, 4 sin TPM, 5 falló el sellado.
+resellar() {
+	local dispositivo clave fichero salida
+	if [[ "$(valor_disco DISCO_CIFRADO)" != si ]] || ! dispositivo="$(dispositivo_datos)"; then
+		echo "The data disk is not encrypted or not open: there is nothing to seal."
+		return 3
+	fi
+	if ! cryptsetup luksDump "$dispositivo" 2>/dev/null | grep -q 'systemd-recovery'; then
+		echo "This data disk has no recovery key (its key is on the system disk): there is nothing to seal."
+		return 3
+	fi
+	tpm_presente || { echo "This machine has no TPM 2.0: add a virtual TPM to the VM and try again."; return 4; }
+	IFS= read -r clave || true
+	clave="$(printf '%s' "$clave" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+	if [[ ! $clave =~ ^([cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}$ ]]; then
+		echo "That is not a recovery key: 8 groups of 8 letters separated by '-'."
+		return 2
+	fi
+	fichero="$SD_RUN/recuperacion.clave"
+	(umask 077 && printf '%s' "$clave" > "$fichero")
+	clave=""
+	if ! cryptsetup open --test-passphrase --key-file "$fichero" "$dispositivo" >/dev/null 2>&1; then
+		rm -f "$fichero"
+		echo "That recovery key does not open this data disk."
+		return 2
+	fi
+	salida="$(systemd-cryptenroll --wipe-slot=tpm2 "$dispositivo" 2>&1 \
+		&& systemd-cryptenroll --unlock-key-file="$fichero" --tpm2-device="$TPM_DEV" --tpm2-pcrs="$PCRS" "$dispositivo" 2>&1)"
+	local rc=$?
+	rm -f "$fichero"
+	if (( rc != 0 )); then
+		log "systemd-cryptenroll: $salida" >&2
+		echo "Sealing to the TPM failed: $(tail -n 1 <<< "$salida")"
+		return 5
+	fi
+	touch "$SD_RUN/tpm-resellado"
+	log "sellado de nuevo al TPM ($(cryptsetup luksDump "$dispositivo" | grep -c 'systemd-tpm2') token)" >&2
+	# El TPM de ahora, probado como lo usa el arranque (el complemento de cryptsetup).
+	if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$dispositivo" >/dev/null 2>&1 </dev/null; then
+		echo "Done: the TPM of this machine opens the data disk again."
+	else
+		echo "Done: the key is sealed to the TPM. It is checked at the next restart."
+	fi
+	estado_disco >/dev/null
+	return 0
+}
+
+# Lo que hay de verdad, no lo que se decidió: volumen montado sobre dm-crypt y,
+# en su cabecera LUKS, un token systemd-tpm2 que el TPM abrió al arrancar.
+estado_disco() {
+	local cifrado=no tpm=no motivo origen dispositivo
+	motivo="$(valor_disco DISCO_MOTIVO)"
+	if mountpoint -q "$DATOS"; then
+		origen="$(findmnt -no SOURCE "$DATOS")"
+		if [[ "$(lsblk -ndo TYPE "$origen" 2>/dev/null)" == crypt ]]; then
+			cifrado=si
+			dispositivo="$(dispositivo_datos)"
+			if [[ -n $dispositivo ]] && cryptsetup luksDump "$dispositivo" 2>/dev/null | grep -q 'systemd-tpm2'; then
+				if arranque_sin_tpm; then
+					# El token está, pero no es de este TPM: hasta volver a sellar,
+					# cada arranque pide la clave de recuperación.
+					motivo=tpm.no-abrio
+				else
+					tpm=si
+					motivo=""
+				fi
+			fi
+		fi
+	elif [[ "$(valor_disco DISCO_CIFRADO)" == si ]]; then
+		motivo=disco.sin-montar
+	fi
+	[[ -z $motivo && $cifrado == no ]] && motivo=disco.sin-cifrar
+	[[ -z $motivo && $tpm == no ]] && motivo=tpm.ausente
+	[[ -s $DISCO_ENV ]] && apuntar "$cifrado" "$tpm" "$motivo"
+	# Los hechos del sensor: solo si el nodo ya está instalado (su carpeta de datos).
+	if [[ -d "$(dirname "$(dirname "$HECHOS")")" ]]; then
+		# Carpeta de root fuera de la del sensor (C11): el compose se la monta de solo lectura.
+		[[ -L "$(dirname "$HECHOS")" ]] && rm -f "$(dirname "$HECHOS")"
+		mkdir -p "$(dirname "$HECHOS")" && chown root:root "$(dirname "$HECHOS")" && chmod 0755 "$(dirname "$HECHOS")"
+		local mc="" mt=""
+		[[ $cifrado == no ]] && mc=",\"motivo\":\"$motivo\""
+		[[ $tpm == no ]] && mt=",\"motivo\":\"$motivo\""
+		printf '{"disco.cifrado":{"valor":%s%s},"disco.tpm":{"valor":%s%s}}\n' \
+			"$([[ $cifrado == si ]] && echo true || echo false)" "$mc" \
+			"$([[ $tpm == si ]] && echo true || echo false)" "$mt" > "$HECHOS.tmp" \
+			&& chmod 0644 "$HECHOS.tmp" && mv -f "$HECHOS.tmp" "$HECHOS"
+	fi
+	echo "cifrado=$cifrado tpm=$tpm${motivo:+ motivo=$motivo}"
+}
+
+case "${1:-}" in
+	cifrar) cifrar ;;
+	crecer) crecer ;;
+	estado) estado_disco ;;
+	resellar) resellar ;;
+	*) echo "Uso: disco cifrar|crecer|estado|resellar" >&2; exit 2 ;;
+esac

@@ -252,3 +252,28 @@ describe('sensoresValidos', () => {
 		expect(sensoresValidos(muchos, 100)).toHaveLength(MAXIMO_PAISES_SENSOR);
 	});
 });
+
+describe('infraestructuraValida', () => {
+	it('solo hosts públicos, sin URL, rutas, redes internas ni repetidos, con tope', async () => {
+		const { infraestructuraValida, MAXIMO_INFRAESTRUCTURA } = await import('./indicadores.ts');
+		expect(
+			infraestructuraValida([
+				'Relay.Evil.Example.com',
+				'relay.evil.example.com',
+				'x1.oast.fun',
+				'198.51.100.7',
+				'8.8.8.8',
+				'10.0.0.5',
+				'fileserver.corp',
+				'nas.local',
+				'https://a.example.com/x',
+				'sk-proj-abcdef',
+				42
+			])
+		).toEqual(['8.8.8.8', 'relay.evil.example.com', 'x1.oast.fun']);
+		expect(infraestructuraValida('x')).toEqual([]);
+		expect(
+			infraestructuraValida(Array.from({ length: 50 }, (_, i) => `h${i}.atacante.com`))
+		).toHaveLength(MAXIMO_INFRAESTRUCTURA);
+	});
+});

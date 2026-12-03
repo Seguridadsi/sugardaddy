@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func escribirAnfitrion(t *testing.T, contenido string) string {
@@ -90,5 +91,37 @@ func TestHechosDelAnfitrionSoloAide(t *testing.T) {
 	quiero := map[string]any{"integridad.aide": map[string]any{"valor": true}}
 	if got := hechosDelAnfitrion(d); !reflect.DeepEqual(got, quiero) {
 		t.Fatalf("hechosDelAnfitrion = %#v, quiero %#v", got, quiero)
+	}
+}
+
+// Un «sin cambios» de AIDE que lleva días sin renovarse ya no vale: la comprobación diaria
+// reescribe el fichero cada vez, así que uno viejo es que ya no se comprueba.
+func TestHechosDelAnfitrionAideCaducado(t *testing.T) {
+	d := escribirAnfitrion(t, `{"disco.cifrado":{"valor":true}}`)
+	aide := filepath.Join(d, "anfitrion", "aide.json")
+	if err := os.WriteFile(aide, []byte(`{"integridad.aide":{"valor":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if h := hechosDelAnfitrion(d); !reflect.DeepEqual(h["integridad.aide"], map[string]any{"valor": true}) {
+		t.Fatalf("%v", h)
+	}
+	viejo := time.Now().Add(-5 * 24 * time.Hour)
+	if err := os.Chtimes(aide, viejo, viejo); err != nil {
+		t.Fatal(err)
+	}
+	h := hechosDelAnfitrion(d)
+	if !reflect.DeepEqual(h["integridad.aide"], map[string]any{"valor": false, "motivo": "aide.sin-comprobar"}) {
+		t.Fatalf("%v", h)
+	}
+	// Lo demás no caduca, y un «con cambios» viejo sigue diciendo su motivo.
+	if !reflect.DeepEqual(h["disco.cifrado"], map[string]any{"valor": true}) {
+		t.Fatalf("%v", h)
+	}
+	if err := os.WriteFile(aide, []byte(`{"integridad.aide":{"valor":false,"motivo":"aide.cambios"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(aide, viejo, viejo)
+	if h := hechosDelAnfitrion(d); !reflect.DeepEqual(h["integridad.aide"], map[string]any{"valor": false, "motivo": "aide.cambios"}) {
+		t.Fatalf("%v", h)
 	}
 }

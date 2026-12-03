@@ -36,7 +36,9 @@
 # descifrar usa age de la imagen del actualizador (versiones.env) o, en una
 # máquina nueva sin ella, el age de la máquina (apt install age).
 # Las copias de antes (.tar.enc: AES-CBC con clave-copias, sin autenticar) se
-# siguen leyendo, avisando de que su integridad no se puede comprobar.
+# siguen leyendo. Las que el actualizador reescribió al cambiar de CA llevan la
+# firma del nodo y se comprueban igual; sin ella, se avisa de que su integridad
+# no se puede comprobar.
 set -euo pipefail
 cd "$(dirname "$0")"
 USO="Usage: restaurar.sh [--comprobar] [-i private-key] [-k recovery-kit] [--unsigned] <backup>"
@@ -188,7 +190,13 @@ if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 	fi
 elif [[ "$CABECERA" == Salted__* ]]; then
 	[[ -f clave-copias ]] || { echo "clave-copias is missing: without it this backup (old format) cannot be decrypted"; exit 1; }
-	echo "WARNING: backup in the old format (AES-CBC without authentication): its integrity cannot be checked. New backups use age."
+	# El formato viejo no se autentica solo; la firma del nodo (la pone el actualizador
+	# al reescribirla) sí: con ella, nadie la cambió.
+	if [[ -n "$FIRMADA" ]]; then
+		echo "Backup in the old format (AES-CBC), authenticated by your node's signature. New backups use age."
+	else
+		echo "WARNING: backup in the old format (AES-CBC without authentication): its integrity cannot be checked. New backups use age."
+	fi
 	openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:clave-copias -in "$COPIA" -out "$TMP/copia.tar" \
 		|| { echo "The backup cannot be decrypted with clave-copias. Nothing was touched."; exit 1; }
 else

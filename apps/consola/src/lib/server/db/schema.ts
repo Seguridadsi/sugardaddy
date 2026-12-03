@@ -2427,3 +2427,33 @@ export const ejecucionesFuente = pgTable(
 		index('ejecuciones_fuente_objetivo').on(t.modulo, t.objetivo, t.estado)
 	]
 );
+
+/*
+ * La infraestructura que el atacante dejó en un evento (infraestructura-atacante.ts,
+ * idea 7 de docs/diseno/honey-artex.md): endpoints, proxies, webhooks, callbacks, el
+ * destino al que intenta salir, dominios OAST y sus claves. Copia para buscar y
+ * enseñar: manda la línea del evento. Las claves van solo enmascaradas, con su
+ * huella para reconocerlas en otra IP; nunca en claro. Se va con su evento.
+ */
+export const infraestructuraAtacante = pgTable(
+	'infraestructura_atacante',
+	{
+		evento: uuid('evento')
+			.notNull()
+			.references(() => eventos.id, { onDelete: 'cascade' }),
+		clase: text('clase').notNull(),
+		campo: text('campo').notNull(),
+		valor: text('valor').notNull(),
+		host: text('host'),
+		huella: text('huella'),
+		/* Copias del evento, para buscar por IP o usuario sin unir. */
+		ip: text('ip'),
+		cuando: timestamp('cuando', { withTimezone: true }).notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.evento, t.clase, t.valor] }),
+		index('infraestructura_atacante_ip').on(t.ip, t.cuando),
+		index('infraestructura_atacante_host').on(t.host),
+		index('infraestructura_atacante_huella').on(t.huella)
+	]
+);

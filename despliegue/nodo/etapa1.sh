@@ -44,7 +44,7 @@ SD_LEGADO='MCowBQYDK2VwAyEA+mhA3YHVr2fHVfTPf9Xik4haX9NglBXS27t7rQx+bwA='
 # --- end of publication keys ---
 
 # --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
-SD_VERSION_MINIMA='0.33.12'
+SD_VERSION_MINIMA='0.33.16'
 # --- end of oldest release ---
 
 SD_EDICION=cloud
@@ -156,10 +156,16 @@ sd_firma_valida() {
 # value is base64 and nothing is evaluated.
 #   release <b64> | firma <b64> | firmas <key fingerprint> <b64>
 #   fichero <name> <b64> | dato <NAME> <b64>
+# With "datos" as $2 (the answer that comes after the signature has been checked) only
+# dato and archivo are accepted: a release, a signature or a file there would replace
+# what was already verified, so the whole answer is refused.
 sd_leer() {
-	local tipo a b resto
+	local tipo a b resto solo_datos=${2:-}
 	while IFS=' ' read -r tipo a b resto || [[ -n $tipo ]]; do
 		[[ -z ${resto:-} ]] || return 1
+		if [[ $solo_datos == datos ]]; then
+			case $tipo in release | firma | firmas | fichero) return 1 ;; esac
+		fi
 		case $tipo in
 			release) sd_decodifica "$a" "$SD_TMP/release" || return 1 ;;
 			firma)
@@ -491,7 +497,7 @@ sd_instalar() {
 	done
 	[[ "$primera ${v:-}" == "sugardaddy-datos 1" ]] || return $SD_SIGUE
 	local usada="This line has already been used: ask for a new one."
-	if ! sd_leer "$t/cliente"; then
+	if ! sd_leer "$t/cliente" datos; then
 		sd_di "what Central returned is malformed. $usada"
 		return 1
 	fi
@@ -614,7 +620,7 @@ sd_instalar_sensor() {
 			;;
 	esac
 	local usada="This line has already been used: generate a new one in Sensors in the console."
-	sd_leer "$t/sensor" || { sd_di "what the console returned is malformed. $usada"; return 1; }
+	sd_leer "$t/sensor" datos || { sd_di "what the console returned is malformed. $usada"; return 1; }
 	# Every value, checked one by one. Paths, edition and keys are not the console's to say.
 	local d=$t/datos-sensor dominio sensor
 	mkdir -p "$d" || return 1

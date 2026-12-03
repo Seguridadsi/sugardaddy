@@ -130,6 +130,7 @@ const SERVICIOS: Readonly<Record<string, string>> = {
 	'memcached:puertoMemcached': 'Memcached',
 	'oracle:puertoOracle': 'Oracle',
 	'pasarela-openclaw:puerto': 'HTTP',
+	'consola-ataque:puerto': 'HTTP',
 	'plc-ab:puertoPlcAb': 'ENIP',
 	'portal-vpn:puerto': 'HTTPS',
 	'log4shell:puertoWeb': 'HTTP',

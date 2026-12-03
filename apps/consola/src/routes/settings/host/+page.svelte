@@ -102,6 +102,77 @@
 			</section>
 		{/if}
 
+		{#if data.hechos.pantallaPin}
+			<section class="panel bloque">
+				<h2>Appliance screen PIN</h2>
+				<p class:mal={data.hechos.pantallaPin === 'fallo'}>
+					{#if data.pin}
+						Set by {data.pin.por} on {fechaHora(data.pin.cuando)}
+						{#if data.hechos.pantallaPin === 'puesto'}· applied on the machine{:else}· not on the
+							machine yet{/if}
+					{:else}
+						No PIN{#if data.hechos.pantallaPin === 'puesto'}
+							· still on the machine, it goes within half an hour{/if}
+					{/if}
+				</p>
+				<p class="ayuda">
+					The screen of the virtual machine needs no sign-in: whoever sees it in the hypervisor can
+					use it. With a PIN, the options that change the machine or show secrets (network, proxy,
+					time, opening this console, disk and integrity, and what you have to keep) ask for it.
+					After five wrong PINs it waits five minutes. Only its checksum is stored, here and on the
+					machine. If you forget it, set a new one here.
+				</p>
+				<form method="POST" action="?/pin" use:enhance class="formulario">
+					<label>
+						New PIN (6 to 12 digits)
+						<input
+							name="pin"
+							type="password"
+							inputmode="numeric"
+							pattern={'[0-9]{6,12}'}
+							autocomplete="off"
+							required
+						/>
+					</label>
+					<label>
+						Repeat it
+						<input
+							name="repetido"
+							type="password"
+							inputmode="numeric"
+							pattern={'[0-9]{6,12}'}
+							autocomplete="off"
+							required
+						/>
+					</label>
+					<button type="submit">{data.pin ? 'Change the PIN' : 'Set the PIN'}</button>
+					{#if data.pin}
+						<button type="submit" formaction="?/sinPin" formnovalidate>Use no PIN</button>
+					{/if}
+				</form>
+			</section>
+		{/if}
+
+		{#if data.hechos.lineaBase}
+			<section class="panel bloque">
+				<h2>Appliance baseline</h2>
+				<p class:mal={data.hechos.lineaBase.actualizacion === 'fallo'}>
+					{data.hechos.lineaBase.numero}
+					{#if data.hechos.lineaBase.actualizacion === 'al-dia'}
+						· up to date with this release
+					{:else}
+						· this release carries {data.hechos.lineaBase.version}
+					{/if}
+				</p>
+				<p class="ayuda">
+					The hardening settings and system scripts of the appliance. The node brings them to the
+					ones in its signed release, so a machine deployed from an older image gets the same
+					hardening as a new one. What only counts at boot takes effect on the next restart.
+					{#if data.hechos.lineaBase.detalle}{data.hechos.lineaBase.detalle}{/if}
+				</p>
+			</section>
+		{/if}
+
 		<section class="panel bloque">
 			<h2>SSH</h2>
 			<p class:mal={data.hechos.ssh.activo}>

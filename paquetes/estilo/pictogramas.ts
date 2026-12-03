@@ -166,6 +166,8 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	mcp: 'ia',
 	'api-ia': 'ia',
 	'pasarela-openclaw': 'ia',
+	/* Consola de ataque expuesta (H132): consola web de agente ofensivo, para sensores de internet */
+	'consola-ataque': 'ia',
 	/* Configuración MCP sembrada (H34): no corre servicio, apunta a una trampa MCP */
 	'configuracion-mcp': 'ia',
 	/* Chatbot interno falso (H95): asistente de IA con base RAG cebo y cadena canario */

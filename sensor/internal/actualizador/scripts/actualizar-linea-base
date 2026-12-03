@@ -1,0 +1,215 @@
+#!/bin/bash
+#
+# Pone en la máquina virtual la línea base de la versión firmada del nodo: el
+# endurecimiento y los guiones que lleva la imagen (despliegue/appliance/raiz*), para
+# que lo que cambie en una imagen nueva llegue también a las ya desplegadas
+# (docs/diseno/cortafuegos-anfitrion.md). Solo en el appliance: lo lanza el auxiliar
+# «anfitrion» del actualizador con systemd-run, fuera de Docker.
+#
+#   actualizar-linea-base <número>
+#
+# El auxiliar deja antes, en /var/lib/sugardaddy/linea-base/, los ficheros (ficheros/<ruta>)
+# y su lista (lista: «<modo> <ruta>»), sacados de la imagen firmada del actualizador.
+# Aquí se comparan con los de la máquina y se cambia solo lo que difiere, cada fichero
+# de golpe (nunca a medias). sudoers se valida antes de ponerlo; con SSH en marcha, si
+# sshd no acepta la configuración nueva se deja la de antes. Después se recarga lo que
+# toca. Lo que solo cuenta al arrancar (módulos, GRUB, unidades de arranque) queda para
+# el siguiente reinicio, que el appliance hace solo cuando un parche lo pide.
+#
+# AIDE: antes de tocar nada se comprueba; si estaba limpio, al acabar se acepta la base
+# nueva. Si ya tenía cambios sin explicar, no se acepta nada: siguen a la vista.
+#
+# Lo que pasa queda en /var/log/sugardaddy/linea-base.log y el resultado en
+# /var/lib/sugardaddy/linea-base.json, que lee el auxiliar en su próxima vuelta.
+#
+# Entorno (para las pruebas: despliegue/appliance/pruebas/probar-linea-base.sh):
+#   SD_LB_RAIZ  raíz en la que se escribe (por defecto, /)
+set -uo pipefail
+umask 077
+RAIZ="${SD_LB_RAIZ:-}"
+ESTADO=/var/lib/sugardaddy/linea-base.json
+ORIGEN=/var/lib/sugardaddy/linea-base
+ANTES=/var/lib/sugardaddy/linea-base-anterior
+# Lo que una pasada ha cambiado ya, por si se corta a medias (un reinicio, el disco lleno):
+# la siguiente sigue desde ahí, con lo de antes guardado y lo que toca recargar apuntado.
+PENDIENTE=/var/lib/sugardaddy/linea-base-pendiente
+INTEGRIDAD=/usr/local/lib/sugardaddy/integridad
+MARCA_SSHD="# Appliance de Sugardaddy: copia de sshd_config.d/05-sugardaddy-cis.conf (CIS 5.1)."
+mkdir -p /var/lib/sugardaddy /var/log/sugardaddy
+exec >> /var/log/sugardaddy/linea-base.log 2>&1
+echo "== $(date '+%F %T') actualizar-linea-base ${1:-}"
+
+numero="${1:-}"
+estado() { # estado detalle
+	local d
+	d="$(printf '%s' "$2" | tr -d '"\\\000-\037')"
+	printf '{"estado":"%s","numero":%s,"detalle":"%s","cuando":"%s"}\n' "$1" "${numero:-0}" "$d" "$(date -u +%FT%TZ)" > "$ESTADO.tmp"
+	mv -f "$ESTADO.tmp" "$ESTADO"
+}
+fallo() {
+	echo "ERROR: $1"
+	estado fallo "$1"
+	exit 1
+}
+avisos=()
+pendiente=""
+aviso() {
+	echo "AVISO: $1"
+	avisos+=("$1")
+}
+
+(($# == 1)) && [[ $numero =~ ^[1-9][0-9]{0,5}$ ]] || { numero=0; fallo "expected the baseline number"; }
+[[ -r /etc/sugardaddy/appliance.env || -n $RAIZ ]] || fallo "this machine is not a Sugardaddy appliance"
+[[ -s $ORIGEN/lista && -d $ORIGEN/ficheros ]] || fallo "the baseline files are missing"
+
+# 1. La lista, entera y bien formada, antes de tocar nada.
+rutas=() modos=()
+while read -r modo ruta resto; do
+	[[ -z $resto && $modo =~ ^0(755|750|700|644|640|600|440|400)$ && $ruta =~ ^/(etc|usr/local|usr/share/pam-configs)/[A-Za-z0-9@._/-]+$ \
+		&& $ruta != *..* && $ruta != *//* && $ruta != */./* && $ruta != */ ]] \
+		|| fallo "malformed baseline list"
+	[[ -f $ORIGEN/ficheros$ruta && ! -L $ORIGEN/ficheros$ruta ]] || fallo "the baseline does not carry $ruta"
+	rutas+=("$ruta") modos+=("$modo")
+done < "$ORIGEN/lista"
+((${#rutas[@]} > 0 && ${#rutas[@]} < 500)) || fallo "malformed baseline list"
+
+# 2. sudoers: lo que no entienda visudo no entra.
+for ruta in "${rutas[@]}"; do
+	if [[ $ruta == /etc/sudoers.d/* ]] && command -v visudo > /dev/null; then
+		visudo -cf "$ORIGEN/ficheros$ruta" > /dev/null || fallo "visudo rejects $ruta"
+	fi
+done
+
+# 3. AIDE, antes: ¿estaba limpio? Si se sigue una pasada cortada, vale lo que vio aquella:
+# lo que ella cambió ya no lo explica nadie.
+cambiados=()
+aide_limpio=no
+if [[ -s $PENDIENTE/numero && "$(cat "$PENDIENTE/numero")" == "$numero" ]]; then
+	echo "resuming an interrupted run"
+	[[ -e $PENDIENTE/aide-limpio ]] && aide_limpio=si
+	while read -r ruta; do
+		[[ $ruta =~ ^/[A-Za-z0-9@._/-]+$ ]] && cambiados+=("$ruta")
+	done < <(sort -u "$PENDIENTE/cambiados" 2> /dev/null)
+else
+	rm -rf "$ANTES" "$PENDIENTE"
+	mkdir -p "$ANTES" "$PENDIENTE"
+	if [[ -z $RAIZ && -x $INTEGRIDAD ]] && command -v aide > /dev/null; then
+		"$INTEGRIDAD" comprobar > /dev/null 2>&1 || true
+		[[ "$(sed -n 's/^AIDE_OK=//p' /var/lib/sugardaddy/aide.env 2> /dev/null | head -1)" == si ]] && aide_limpio=si
+	fi
+	[[ $aide_limpio == si ]] && : > "$PENDIENTE/aide-limpio"
+	echo "$numero" > "$PENDIENTE/numero"
+fi
+
+# 4. Cambiar lo que difiere, guardando lo de antes.
+mkdir -p "$ANTES"
+poner() { # origen destino modo
+	local d="$RAIZ$2"
+	mkdir -p "$(dirname "$d")" || return 1
+	# Lo que haya en su lugar (un enlace, por ejemplo) se sustituye, nunca se sigue.
+	install -o 0 -g 0 -m "$3" -T "$1" "$d.sd-nuevo" && mv -fT "$d.sd-nuevo" "$d"
+}
+for i in "${!rutas[@]}"; do
+	ruta="${rutas[$i]}" modo="${modos[$i]}"
+	d="$RAIZ$ruta"
+	if [[ -f $d && ! -L $d ]] && cmp -s "$ORIGEN/ficheros$ruta" "$d" && [[ "0$(stat -c %a "$d")" == "$modo" ]]; then
+		continue
+	fi
+	# Lo de antes se guarda una sola vez: en una pasada que sigue a otra, ya está.
+	if [[ ! -e $ANTES$ruta ]] && ! grep -qxF "$ruta" "$ANTES/nuevos" 2> /dev/null; then
+		if [[ -f $d && ! -L $d ]]; then
+			mkdir -p "$ANTES$(dirname "$ruta")" && cp -p "$d" "$ANTES$ruta" || fallo "cannot keep the previous $ruta"
+		else
+			echo "$ruta" >> "$ANTES/nuevos"
+		fi
+	fi
+	echo "$ruta" >> "$PENDIENTE/cambiados"
+	poner "$ORIGEN/ficheros$ruta" "$ruta" "$modo" || fallo "cannot write $ruta"
+	cambiados+=("$ruta")
+	echo "  $ruta"
+done
+deshacer() { # rutas…
+	local r
+	for r in "$@"; do
+		if [[ -f $ANTES$r ]]; then
+			cp -p "$ANTES$r" "$RAIZ$r.sd-nuevo" && mv -fT "$RAIZ$r.sd-nuevo" "$RAIZ$r"
+		elif grep -qxF "$r" "$ANTES/nuevos" 2> /dev/null; then
+			rm -f "$RAIZ$r"
+		fi
+	done
+}
+toca() { # patrón: ¿ha cambiado algo que case?
+	local r
+	for r in ${cambiados[@]+"${cambiados[@]}"}; do
+		[[ $r =~ $1 ]] && return 0
+	done
+	return 1
+}
+
+if ((${#cambiados[@]} == 0)); then
+	rm -rf "$ANTES" "$ORIGEN" "$PENDIENTE"
+	estado aplicada "baseline $numero: nothing to change"
+	echo "== $(date '+%F %T') baseline $numero, nothing to change"
+	exit 0
+fi
+
+# 5. SSH: el fichero principal repite el de sshd_config.d (lo miran los escáneres). Con
+# sshd en uso, lo que no acepte se deshace.
+if toca '^/etc/ssh/sshd_config\.d/'; then
+	principal="$RAIZ/etc/ssh/sshd_config" cis="$RAIZ/etc/ssh/sshd_config.d/05-sugardaddy-cis.conf"
+	if [[ -f $principal && -f $cis ]] && grep -qxF "$MARCA_SSHD" "$principal"; then
+		cp -p "$principal" "$ANTES/sshd_config"
+		{
+			awk -v m="$MARCA_SSHD" '$0 == m { exit } { print }' "$principal"
+			echo "$MARCA_SSHD"
+			grep -vE '^\s*(#|$)' "$cis"
+		} > "$principal.sd-nuevo" && chmod 0600 "$principal.sd-nuevo" && mv -fT "$principal.sd-nuevo" "$principal"
+	fi
+	if [[ -z $RAIZ ]] && systemctl is-active ssh.service ssh.socket 2> /dev/null | grep -qx active; then
+		# Con ssh.socket, /run/sshd no existe hasta la primera conexión, y sin él sshd -t
+		# rechaza cualquier configuración.
+		mkdir -p -m 0755 /run/sshd
+		if sshd -t; then
+			systemctl try-reload-or-restart ssh.service || aviso "ssh.service did not reload"
+		else
+			ssh_cambiados=()
+			for r in "${cambiados[@]}"; do [[ $r == /etc/ssh/sshd_config.d/* ]] && ssh_cambiados+=("$r"); done
+			deshacer "${ssh_cambiados[@]}"
+			[[ -f $ANTES/sshd_config ]] && cp -p "$ANTES/sshd_config" "$principal"
+			echo "ERROR: sshd rejects the new configuration: the previous one is back"
+			pendiente="sshd rejects the new SSH configuration; the previous one is back"
+		fi
+	fi
+fi
+
+# 6. Recargar lo que toca. Un fallo aquí se avisa y no deshace: el fichero ya es el bueno.
+if [[ -z $RAIZ ]]; then
+	if toca '^/etc/sysctl\.d/'; then sysctl --system > /dev/null || aviso "sysctl --system failed"; fi
+	if toca '^/etc/systemd/system/'; then systemctl daemon-reload || aviso "systemctl daemon-reload failed"; fi
+	if toca '^/etc/systemd/journald\.conf\.d/'; then systemctl try-restart systemd-journald.service || aviso "journald did not restart"; fi
+	if toca '^/etc/systemd/timesyncd\.conf\.d/'; then systemctl try-restart systemd-timesyncd.service || aviso "timesyncd did not restart"; fi
+	if toca '^/etc/systemd/resolved\.conf\.d/'; then systemctl try-restart systemd-resolved.service || aviso "resolved did not restart"; fi
+	if toca '^/etc/systemd/system/sugardaddy-aide\.timer$'; then systemctl try-restart sugardaddy-aide.timer || aviso "sugardaddy-aide.timer did not restart"; fi
+	if toca '^/etc/tmpfiles\.d/'; then systemd-tmpfiles --create > /dev/null 2>&1 || true; fi
+	if toca '^/usr/share/pam-configs/' && command -v pam-auth-update > /dev/null; then
+		DEBIAN_FRONTEND=noninteractive pam-auth-update --package || aviso "pam-auth-update failed"
+	fi
+	if toca '^/etc/(default/)?grub\.d/' && command -v update-grub > /dev/null; then
+		update-grub > /dev/null 2>&1 || aviso "update-grub failed"
+		chmod 0600 /boot/grub/grub.cfg 2> /dev/null || true
+	fi
+	# 7. AIDE, después: base nueva solo si antes no había nada sin explicar.
+	if [[ $aide_limpio == si ]]; then
+		"$INTEGRIDAD" aceptar > /dev/null 2>&1 || aviso "AIDE could not take the new baseline"
+	elif [[ -x $INTEGRIDAD ]] && command -v aide > /dev/null; then
+		aviso "AIDE already had unexplained changes: its baseline is left as it was"
+	fi
+fi
+
+rm -rf "$ANTES" "$ORIGEN" "$PENDIENTE"
+# Lo demás queda puesto; lo que no entró se vuelve a intentar.
+[[ -z $pendiente ]] || fallo "$pendiente"
+detalle="baseline $numero: ${#cambiados[@]} files changed"
+if ((${#avisos[@]})); then detalle="$detalle; $(printf '%s; ' "${avisos[@]}")"; fi
+estado aplicada "${detalle%; }"
+echo "== $(date '+%F %T') $detalle"

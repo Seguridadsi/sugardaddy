@@ -61,6 +61,12 @@ type evento struct {
 	SHA256  string `json:"sha256,omitempty"` // huella de lo recibido
 	Grave   string `json:"grave,omitempty"`  // por qué es grave
 
+	// Ajustes de conexión del modelo (idea 2): lo que pegó el atacante.
+	BaseURL string   `json:"base_url,omitempty"`
+	Proxy   string   `json:"proxy,omitempty"`
+	URLs    []string `json:"urls,omitempty"` // base_url y proxy que no son de un proveedor oficial: IOC
+	Usos    int      `json:"usos,omitempty"` // usos del modelo de esa IP (error de saldo)
+
 	// Resúmenes de lo que se calla (rechazos y eventos omitidos) y avisos del
 	// propio registro.
 	Motivo         string `json:"motivo,omitempty"`
@@ -174,11 +180,11 @@ const (
 // bolsaDe dice de qué bolsa gasta cada tipo de evento.
 func bolsaDe(id string) bolsa {
 	switch id {
-	case evPull, evPush, evCreate, evDelete, evCopy, evBlob, evTraversal:
+	case evPull, evPush, evCreate, evDelete, evCopy, evBlob, evTraversal, evLLMSettings, evLLMTest:
 		return bolsaGrave
-	case evAuth, evAuthOK:
+	case evAuth, evAuthOK, evTakeover, evSetupDenied, evConsoleLogin:
 		return bolsaAuth
-	case evChat, evGenerate, evEmbed:
+	case evChat, evGenerate, evEmbed, evLLMQuota:
 		return bolsaPrompt
 	case evLogOmitidos, evLogTope, evLogError, evRechazos:
 		return bolsaAvisos

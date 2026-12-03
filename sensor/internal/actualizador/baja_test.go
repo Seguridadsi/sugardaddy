@@ -106,14 +106,16 @@ func TestVerificarAvisoBaja(t *testing.T) {
 // Un nodo Cloud de prueba: su .env, las claves de Community que le dejó una versión y una
 // consola de mentira que contesta lo que se le diga y apunta lo que le cuentan.
 type nodoBaja struct {
-	dir      string
-	panel    string
-	privada  ed25519.PrivateKey
-	canal    map[string]any
-	aviso    *AvisoBajaFirmado
-	caida    bool
-	recibido []map[string]any
-	b        *Baja
+	dir     string
+	panel   string
+	privada ed25519.PrivateKey
+	canal   map[string]any
+	aviso   *AvisoBajaFirmado
+	caida   bool
+	// noAutorizado: la consola contesta 401 (token malo, otra consola).
+	noAutorizado bool
+	recibido     []map[string]any
+	b            *Baja
 }
 
 func nuevoNodoBaja(t *testing.T, env string) *nodoBaja {
@@ -125,7 +127,7 @@ func nuevoNodoBaja(t *testing.T, env string) *nodoBaja {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer tok" || r.URL.Path != "/api/actualizador/baja" {
+		if r.Header.Get("Authorization") != "Bearer tok" || r.URL.Path != n.b.ruta() || n.noAutorizado {
 			http.Error(w, "no", http.StatusUnauthorized)
 			return
 		}

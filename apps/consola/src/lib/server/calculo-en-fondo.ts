@@ -21,6 +21,23 @@ export type CalculoEnFondo<T> = {
 	actualizar: () => Promise<T>;
 };
 
+/*
+ * Todos los cálculos creados, para precalentarlos al arrancar: tras una
+ * actualización la caché está vacía, y la primera persona que entraba pedía a la
+ * vez Inicio, Passwords, Compliance… En un nodo de 2 CPU esos cálculos juntos
+ * tardaban 15–30 s cada uno; de uno en uno, al arrancar, nadie los espera.
+ */
+const todos: { nombre: string; actualizar: () => Promise<unknown> }[] = [];
+
+/* Calcula uno detrás de otro todos los cálculos que aún no tienen resultado. */
+export async function precalentar(): Promise<void> {
+	for (const c of todos) {
+		const t = Date.now();
+		await c.actualizar();
+		console.log(`[precalentar] ${c.nombre}: ${Date.now() - t} ms`);
+	}
+}
+
 export function calculoEnFondo<T>(
 	nombre: string,
 	vidaMs: number,
@@ -55,6 +72,7 @@ export function calculoEnFondo<T>(
 		if (reloj() >= hasta) void actualizar();
 		return valor;
 	};
+	todos.push({ nombre, actualizar });
 	return {
 		leer,
 		leerEsperando: async () => (calculado ? leer() : actualizar()),

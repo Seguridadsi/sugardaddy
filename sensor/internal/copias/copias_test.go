@@ -59,6 +59,7 @@ func TestValidar(t *testing.T) {
 		{Tipo: "ftp"},
 		{Tipo: TipoS3, S3: &S3Config{Region: "us-east-1", Bucket: "Mayus", ClaveID: "a", ClaveSecreta: "b"}},
 		{Tipo: TipoS3, S3: &S3Config{Region: "us-east-1", Bucket: "ok-bucket", ClaveID: "a", ClaveSecreta: "b", Endpoint: "https://x/ruta"}},
+		{Tipo: TipoS3, S3: &S3Config{Region: "us-east-1", Bucket: "ok-bucket", ClaveID: "a", ClaveSecreta: "b", Endpoint: "http://10.0.0.5:2375"}},
 		{Tipo: TipoS3, S3: &S3Config{Region: "us-east-1", Bucket: "ok-bucket", ClaveID: "a"}},
 		{Tipo: TipoS3, S3: &S3Config{Region: "us-east-1", Bucket: "ok-bucket", ClaveID: "a", ClaveSecreta: "b"}, Inmutable: &Inmutable{Dias: 5, Modo: "otro"}},
 		{Tipo: TipoAzure, Azure: &AzConfig{URL: "http://cuenta.blob.core.windows.net/copias?sv=1&sig=a"}},

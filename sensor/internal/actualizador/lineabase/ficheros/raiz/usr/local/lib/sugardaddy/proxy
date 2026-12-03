@@ -1,0 +1,80 @@
+#!/bin/bash
+#
+# Proxy de salida del appliance (docs/diseno/proxy-salida.md). Lo llama la
+# opción 8 de la pantalla:
+#
+#   proxy poner <http://[usuario:contraseña@]proxy:puerto> [excepciones] [fichero CA|none]
+#   proxy quitar
+#   proxy probar
+#
+# Guarda lo dicho en /etc/sugardaddy/proxy.env (y la CA en proxy-ca.crt) y lo
+# aplica con el mismo bloque que instalar.sh del nodo (proxy.sh): apt, el
+# almacén de CA del sistema y el motor de Docker. Si la máquina ya está dada de
+# alta, también al nodo: su .env y sus contenedores.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+# shellcheck source=proxy.sh
+. /usr/local/lib/sugardaddy/proxy.sh
+NODO=/opt/sugardaddy
+
+aplicar() {
+	local dir="$SD_ESTADO/proxy" red=""
+	[[ -f $NODO/.env ]] && dir="$NODO"
+	mkdir -p "$dir"
+	red="$(sed -n 's/^SENSOR_LOCAL_RED=//p' "$NODO/.env" 2>/dev/null | head -1)"
+	cargar_proxy
+	sd_proxy_preparar "$dir" "$(sed -n 's/^CONSOLA_DOMINIO=//p' "$NODO/.env" 2>/dev/null | head -1)" "$red" || return 1
+	sd_proxy_sistema "$dir"
+	sd_proxy_docker
+	if [[ $dir == "$NODO" ]]; then
+		sd_proxy_env "$NODO/.env"
+		echo "==> Restarting the node with the new settings"
+		(cd "$NODO" && docker compose --env-file .env --env-file versiones.env up -d --wait >/dev/null) \
+			|| { echo "The node did not come back healthy: check the log."; return 1; }
+	fi
+	return 0
+}
+
+case "${1:-}" in
+	poner)
+		url="${2:-}" excepciones="${3:-}" ca="${4:-}"
+		forma='^https?://([A-Za-z0-9._~%!*+,;=:-]+@)?[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'
+		[[ $url =~ $forma ]] || { echo "The proxy must look like http://proxy.example.com:3128"; exit 2; }
+		tmp="$(mktemp "$SD_ETC/proxy.env.XXXXXX")"
+		{
+			echo "SUGARDADDY_PROXY=${url%/}"
+			echo "SUGARDADDY_NO_PROXY=$(printf '%s' "$excepciones" | tr ' ;' ',,' | tr -cd 'A-Za-z0-9.,:/*_-')"
+		} > "$tmp"
+		chmod 600 "$tmp" && mv -f "$tmp" "$SD_PROXY_ENV"
+		if [[ $ca == none ]]; then
+			rm -f "$SD_PROXY_CA_FICHERO"
+		elif [[ -n $ca ]]; then
+			pem="$(openssl crl2pkcs7 -nocrl -certfile "$ca" 2>/dev/null | openssl pkcs7 -print_certs 2>/dev/null | sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p')"
+			[[ -n $pem ]] || { echo "That is not a PEM certificate: the proxy was saved without a company CA."; exit 2; }
+			printf '%s\n' "$pem" > "$SD_PROXY_CA_FICHERO" && chmod 644 "$SD_PROXY_CA_FICHERO"
+		fi
+		aplicar
+		;;
+	quitar)
+		rm -f "$SD_PROXY_ENV" "$SD_PROXY_CA_FICHERO"
+		aplicar
+		;;
+	probar)
+		cargar_proxy
+		rc=0
+		for destino in ${PANEL_POR_DEFECTO#https://} ${ALTA_DESTINOS:-}; do
+			if salida="$(curl -sS -o /dev/null -w '%{http_code}' --proto '=https' --connect-timeout 10 --max-time 20 "https://$destino/" 2>&1)"; then
+				echo "  [ok]  $destino"
+			else
+				echo "  [x]   $destino: $(printf '%s' "$salida" | tail -1 | sed 's/^curl: ([0-9]*) //')"
+				rc=1
+			fi
+		done
+		exit $rc
+		;;
+	*)
+		echo "Usage: proxy poner <url> [exceptions] [CA file|none] | proxy quitar | proxy probar" >&2
+		exit 2
+		;;
+esac

@@ -7,6 +7,15 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.16 — 2026-12-03
+
+- The console is quicker after a restart: the heavy summaries behind Passwords, Compliance, Settings and Home are built once when the console starts, instead of all at once on the first screens you open, and Home counts the day in the background.
+- New **attacker infrastructure**, collected from every event: the endpoints, proxies, webhooks, callback addresses, out-of-band domains and keys an attacker uses. It shows on each IP's page and on each incident. Keys are kept masked, with a fingerprint, so the same key is recognized when it comes from another IP.
+- The AI API honeypot (api-ia) "runs out of credit" after a few uses and sends the attacker to the model settings. Whatever they paste there (their own API key, base URL or proxy) is recorded as a critical event; the key is never used and the address is never contacted. A new option, off by default, leaves its first-run setup open: any IP can take over the honeypot's console by creating the admin account, and the password it chooses is recorded.
+- **Captured passwords** marks as "same operator" a password chosen to take over a honeypot's console from two or more IPs.
+- Backups: an S3 destination must now use https. Old-format backups that the updater rewrites are now signed with the node's key, and restoring one checks that signature.
+- Installer: the first stage now only accepts data after checking the installer's signature, so a crafted reply can no longer replace the verified script. In an unattended install, the initial password and the emergency code are no longer written to the log.
+
 ## 0.33.14 — 2026-12-02
 
 - Signed-in sessions now stay open for two hours without activity, instead of half an hour. A session still ends eight hours after signing in.

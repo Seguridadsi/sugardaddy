@@ -1,0 +1,108 @@
+#!/bin/bash
+#
+# La parte de la línea base CIS (Ubuntu 24.04, nivel 1 servidor) que no se puede
+# escribir al construir la imagen, porque construir.sh no ejecuta nada del
+# invitado: instalar y quitar paquetes, activar perfiles de PAM y regenerar la
+# configuración de GRUB. La lanza preparar en el primer arranque, antes que
+# Docker; es idempotente. Si algo falla lo apunta en preparar.log y deja seguir:
+# el alta no depende de ello.
+#
+# Lo demás (sysctl, módulos, montajes, SSH, journald, permisos, login.defs…) va
+# en raiz/ o lo escribe constructor/dentro.sh. Lo que se deja fuera a propósito,
+# y por qué: docs/seguridad/appliance-cis.md.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+
+HECHO=$SD_ESTADO/endurecido
+[[ -f $HECHO ]] && exit 0
+estado preparar "applying the CIS security baseline…"
+APT=(apt-get -q -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold)
+export DEBIAN_FRONTEND=noninteractive
+fallos=0
+mal() { echo "endurecer: $*"; fallos=1; }
+
+# 1. Paquetes que hacen falta: auditd (registro de auditoría del núcleo; sus
+# reglas las pone el nodo), libpam-pwquality (calidad de contraseñas, aunque
+# aquí no entre nadie con contraseña; con su diccionario, cracklib-runtime, o
+# dictcheck rechazaría toda contraseña), apparmor-utils (aa-status) y AIDE
+# (integridad de ficheros, CIS 1.3.1; aide-common trae su configuración).
+"${APT[@]}" install -y --no-install-recommends auditd libpam-pwquality cracklib-runtime apparmor-utils aide aide-common \
+	|| mal "could not install auditd, libpam-pwquality, apparmor-utils and AIDE"
+
+# 2. Paquetes que sobran (CIS 2.2 y 1.5): clientes sin cifrar, el informe de
+# fallos de Ubuntu y rsyslog (el registro del sistema es journald, persistente).
+quitar=()
+for p in telnet inetutils-telnet ftp tnftp rsh-client talk nis ldap-utils apport apport-symptoms rsyslog; do
+	dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' && quitar+=("$p")
+done
+if (( ${#quitar[@]} )); then
+	"${APT[@]}" purge -y "${quitar[@]}" || mal "could not remove ${quitar[*]}"
+fi
+
+# 3. PAM: bloqueo tras 5 fallos (faillock) e historial de contraseñas
+# (pwhistory), con los perfiles de /usr/share/pam-configs/sugardaddy-*; sin
+# «nullok» (CIS 5.3.3.4: nadie entra con la contraseña vacía); su solo para el
+# grupo sugroup, vacío (CIS 5.2.7).
+sed -i -E 's/[[:space:]]+nullok\b//g' /usr/share/pam-configs/unix
+getent group sugroup >/dev/null || groupadd -r sugroup || mal "could not create the sugroup group"
+if ! grep -qE '^auth\s+required\s+pam_wheel.so.*group=sugroup' /etc/pam.d/su; then
+	sed -i -E '0,/^#?\s*auth\s+required\s+pam_wheel.so.*$/s//auth       required   pam_wheel.so use_uid group=sugroup/' /etc/pam.d/su
+	grep -qE '^auth\s+required\s+pam_wheel.so.*group=sugroup' /etc/pam.d/su \
+		|| echo 'auth       required   pam_wheel.so use_uid group=sugroup' >> /etc/pam.d/su
+fi
+pam-auth-update --package --enable sugardaddy-faillock sugardaddy-faillock-aviso sugardaddy-pwhistory \
+	|| mal "pam-auth-update failed"
+grep -q 'pam_faillock.so' /etc/pam.d/common-auth || mal "pam_faillock is not in common-auth"
+grep -q 'pam_pwquality.so' /etc/pam.d/common-password || mal "pam_pwquality is not in common-password"
+grep -q 'nullok' /etc/pam.d/common-auth && mal "common-auth still allows empty passwords (nullok)"
+
+# 4. auditd: registros con tope y que no paren la máquina si el disco se llena
+# (CIS 6.2.2 pide parar o pasar a monousuario: excepción, una trampa parada no
+# detecta). Las reglas, no: son del nodo.
+if [[ -f /etc/audit/auditd.conf ]]; then
+	ajustar() { # clave valor
+		if grep -qE "^\s*$1\s*=" /etc/audit/auditd.conf; then
+			sed -i -E "s|^\s*$1\s*=.*|$1 = $2|" /etc/audit/auditd.conf
+		else
+			echo "$1 = $2" >> /etc/audit/auditd.conf
+		fi
+	}
+	ajustar max_log_file 32
+	ajustar num_logs 8
+	ajustar max_log_file_action ROTATE
+	ajustar space_left_action SYSLOG
+	ajustar admin_space_left_action SYSLOG
+	ajustar disk_full_action ROTATE
+	ajustar disk_error_action SYSLOG
+	chmod 0640 /etc/audit/auditd.conf
+	systemctl enable --now auditd.service || mal "auditd does not start"
+fi
+
+# 5. GRUB: auditoría desde el arranque (audit=1, con cola suficiente) y AppArmor
+# explícito; raiz/etc/default/grub.d/60-sugardaddy-cis.cfg. grub.cfg solo para root.
+# Y el candado (CIS 1.4.1): editar el arranque pide un usuario cuya contraseña no
+# tiene nadie; arrancar no pide nada (raiz/etc/grub.d/09_sugardaddy).
+if ! grep -q 'audit=1' /proc/cmdline || ! grep -q 'audit=1' /boot/grub/grub.cfg 2>/dev/null \
+	|| ! grep -q '^set superusers=' /boot/grub/grub.cfg 2>/dev/null; then
+	update-grub || mal "update-grub failed"
+fi
+grep -q '^set superusers=' /boot/grub/grub.cfg 2>/dev/null || mal "the boot menu has no edit lock"
+chmod 0600 /boot/grub/grub.cfg 2>/dev/null || true
+
+# 6. AppArmor activo (CIS 1.3.1): lo trae Ubuntu; aquí solo se comprueba.
+aa-status --enabled 2>/dev/null || mal "AppArmor is not enabled"
+
+# 7. AIDE (CIS 1.3.1 y 1.3.2): la base inicial, antes que Docker y el nodo, y la
+# comprobación diaria con sugardaddy-aide.timer (no la de Ubuntu, que manda
+# correo). Qué no vigila y cómo acepta las actualizaciones: ver «integridad».
+systemctl mask dailyaidecheck.timer >/dev/null 2>&1 || true
+/usr/local/lib/sugardaddy/integridad iniciar || mal "AIDE has no baseline"
+systemctl enable sugardaddy-aide.timer >/dev/null 2>&1 || mal "could not enable sugardaddy-aide.timer"
+
+if (( fallos == 0 )); then
+	touch "$HECHO"
+	echo "endurecer: CIS baseline applied"
+	exit 0
+fi
+exit 1

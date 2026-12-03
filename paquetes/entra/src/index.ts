@@ -135,6 +135,8 @@ async function pedirTokens(c: Config, cuerpo: Record<string, string>) {
 	const { payload } = await jwtVerify(d.id_token, claves(c.tenant), {
 		issuer: `${AUTORIDAD}/${c.tenant}/v2.0`,
 		audience: c.clientId,
+		/* Entra firma los id_token con RS256: no se acepta otro algoritmo. */
+		algorithms: ['RS256'],
 		clockTolerance: 60
 	});
 	return { payload, renovacion: d.refresh_token ?? null };

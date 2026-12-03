@@ -1,0 +1,43 @@
+#!/bin/bash
+#
+# Appliance de Sugardaddy en las nubes (Azure, AWS): lo que el cliente tiene que guardar fuera de la
+# máquina (contraseña inicial y código de emergencia del usuario admin de la consola,
+# y la clave de recuperación del disco de datos). En los hipervisores se ve con la
+# opción 7 de la pantalla; en las nubes, por SSH:
+#
+#   sudo sugardaddy-credenciales          lo enseña
+#   sudo sugardaddy-credenciales --borrar lo borra de la máquina, ya guardado
+#
+# Nunca sale por la consola serie: solo a quien entra por SSH y es root.
+set -uo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run it with sudo: sudo sugardaddy-credenciales"; exit 1; }
+# shellcheck source=/dev/null
+. /usr/local/lib/sugardaddy/comun.sh
+
+if ! alta_hecha; then
+	echo "Preparation: $(leer_estado preparar)"
+	echo "Sugardaddy Community is not installed yet ($(leer_estado alta))."
+	echo "Install it with: sudo sugardaddy-instalar '<company name>'"
+	exit 1
+fi
+if [[ $PLATAFORMA == aws ]]; then
+	echo "Console: https://<public IP or DNS name of this instance>  (also $(valor_alta consola) inside the VPC; user: admin)"
+	echo "  It answers on any address of the instance. Allow port 443 only from your networks in $SD_CORTAFUEGOS_NUBE."
+else
+	echo "Console: https://<public IP or DNS name of this VM>  (also $(valor_alta consola) inside the VNet; user: admin)"
+	echo "  It answers on any address of the VM. Allow port 443 only from your networks in $SD_CORTAFUEGOS_NUBE."
+fi
+if [[ ! -s $SD_GUARDAR ]]; then
+	echo "There is nothing left to save: it was already deleted from this machine."
+	exit 0
+fi
+if [[ ${1:-} == --borrar ]]; then
+	rm -f "$SD_GUARDAR"
+	echo "Deleted from this machine."
+	exit 0
+fi
+echo
+echo "Save this outside this machine (a password manager). Then delete it with:"
+echo "  sudo sugardaddy-credenciales --borrar"
+echo
+cat "$SD_GUARDAR"

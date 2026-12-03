@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -55,6 +56,38 @@ type MaquinaNodo struct {
 	Version func(ctx context.Context) (string, error)
 
 	ultima time.Time
+	// pin: el PIN de la pantalla que quiere la consola, de la última vez que contestó.
+	pin *string
+}
+
+// pedirPin pregunta a la consola qué PIN de pantalla quiere (GET de su ruta de la
+// máquina, campo pantallaPin). nil si no contesta o no lo dice (una consola de antes, o
+// un sensor remoto): entonces la máquina no se toca.
+func (m *MaquinaNodo) pedirPin(ctx context.Context) *string {
+	if m.HTTP == nil || m.Consola == "" {
+		return nil
+	}
+	ruta := m.Ruta
+	if ruta == "" {
+		ruta = RutaAnfitrionNodo
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, m.Consola+ruta, nil)
+	req.Header.Set("Authorization", "Bearer "+m.Token)
+	resp, err := m.HTTP.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var v struct {
+		PantallaPin *string `json:"pantallaPin"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&v) != nil || v.PantallaPin == nil || !PinPantallaValido(*v.PantallaPin) {
+		return nil
+	}
+	return v.PantallaPin
 }
 
 // MotorDeLaFirmada devuelve el Docker que fija la versión firmada instalada (nil si
@@ -103,6 +136,7 @@ func (m *MaquinaNodo) Vuelta(ctx context.Context) error {
 	} else {
 		lanzar := m.Lanzar
 		if lanzar == nil {
+			m.pin = m.pedirPin(ctx)
 			lanzar = m.lanzar
 		}
 		versiones, _ := LeerEnv(filepath.Join(m.Local, "versiones.env"))
@@ -127,7 +161,7 @@ func (m *MaquinaNodo) lanzar(ctx context.Context, imagen, nodo string, motor *Mo
 	if err := m.Docker.AsegurarImagen(ctx, imagen); err != nil {
 		return HechosMaquina{}, err
 	}
-	_, salida, err := ejecutarUnInstante(ctx, m.Docker, NombreMaquina, ConfigMaquina(imagen, nodo, motor), 5*time.Minute)
+	_, salida, err := ejecutarUnInstante(ctx, m.Docker, NombreMaquina, ConfigMaquina(imagen, nodo, motor, m.pin), 5*time.Minute)
 	if err != nil {
 		return HechosMaquina{}, err
 	}

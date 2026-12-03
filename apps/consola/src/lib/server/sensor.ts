@@ -55,6 +55,7 @@ import {
 } from './pruebas';
 import { normalizarIp } from './buscar-ip';
 import { alertaMarca, marcaDeTrampa, prepararMarcas } from './marca-secretos-nodo';
+import { guardarInfraestructura } from './infraestructura-atacante-db';
 import { columnasAtacante } from '$lib/atacante';
 import { aplicarTriajeAuto } from './triaje-auto';
 
@@ -1164,6 +1165,24 @@ async function guardarEntrega(
 								});
 							} catch (err) {
 								console.error('could not record the seeded credential use', evento.id, err);
+							}
+						}
+						/*
+						 * La infraestructura que dejó el atacante (endpoints, proxies, webhooks, el
+						 * destino, dominios OAST y sus claves enmascaradas): a la ficha y a la
+						 * respuesta por IOC. En su propio punto de guardado: si falla, el evento ya está.
+						 */
+						if (recibido && !prueba) {
+							try {
+								await lt.transaction((sp) =>
+									guardarInfraestructura(
+										sp,
+										evento,
+										normalizarIp(evento.origen.ip) ?? evento.origen.ip ?? null
+									)
+								);
+							} catch (err) {
+								console.error('could not record the attacker infrastructure', evento.id, err);
 							}
 						}
 						/*

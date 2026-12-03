@@ -177,7 +177,7 @@ func TestTablaDePrivilegios(t *testing.T) {
 	anadir("strict host firewall helper («cortafuegos-anfitrion»)", "updater (node and remote sensor)", "up to 90 s (dead-man wait), on change and every 5 minutes while on",
 		actualizador.ConfigCortafuegosAnfitrion("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", []string{"ESTRICTO=<estado>"}, "<NODO>/cortafuegos-anfitrion"))
 	anadir("host facts and audit rules helper («anfitrion»)", "updater (node and remote sensor)", "seconds, on start and every 30 minutes",
-		actualizador.ConfigMaquina("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<NODO>", nil))
+		actualizador.ConfigMaquina("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<NODO>", nil, nil))
 	anadir("SMB backups helper («copias-smb»), upload, list or delete", "updater", "seconds, after each nightly backup (cifs volume mounted by Docker, removed after)",
 		copias.ConfigAuxiliarSMB("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", "<VOLUMEN-CIFS>", "<NODO>/copias", "", "subir", "<COPIA>", nil))
 	anadir("SMB backups helper («copias-smb»), download for the restore test", "updater", "seconds, once a month or when asked",

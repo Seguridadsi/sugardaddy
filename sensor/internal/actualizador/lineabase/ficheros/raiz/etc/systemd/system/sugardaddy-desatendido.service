@@ -1,0 +1,18 @@
+# Appliance de Sugardaddy: alta sin tocar la consola, si quien creó la VM dejó
+# el código (ISO cidata, propiedades OVF, KVP de Hyper-V o desatendido.conf).
+# Si no hay código, no hace nada: el alta se hace desde la pantalla de la VM.
+#
+# Type=exec: mientras no llegue al panel reintenta sin fin, y eso no puede
+# retener el arranque. El alta misma espera a que preparar termine.
+[Unit]
+Description=Sugardaddy: alta desatendida
+Wants=network-online.target
+After=network-online.target sugardaddy-preparar.service hv-kvp-daemon.service open-vm-tools.service
+ConditionPathExists=!/var/lib/sugardaddy/alta
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/sugardaddy/desatendido
+
+[Install]
+WantedBy=multi-user.target

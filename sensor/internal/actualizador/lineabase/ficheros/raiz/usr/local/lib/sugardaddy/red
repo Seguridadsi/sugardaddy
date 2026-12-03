@@ -1,0 +1,97 @@
+#!/bin/bash
+#
+# Red del appliance (netplan). La usan la pantalla y el alta desatendida.
+#
+#   red dhcp
+#   red fija <ip/prefijo o ip/máscara> <puerta> <dns[,dns…]>
+#
+# Escribe /etc/netplan/60-sugardaddy.yaml para la primera tarjeta de red y lo
+# aplica. Comprueba los datos antes de tocar nada.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+FICHERO=/etc/netplan/60-sugardaddy.yaml
+
+# Con SD_SIN_APLICAR=1 (arranque temprano, antes de la red) solo se genera la
+# configuración de systemd-networkd, que la toma al arrancar.
+aplicar() {
+	local tmp="$FICHERO.tmp"
+	printf '%s\n' "$1" > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$FICHERO"
+	if [[ ${SD_SIN_APLICAR:-} == 1 ]]; then
+		netplan generate
+	else
+		netplan apply 2>&1 | grep -v -i 'warning' || true
+	fi
+	echo "$2" > "$SD_ESTADO/red"
+}
+
+case "${1:-}" in
+	dhcp)
+		aplicar "# Red del appliance de Sugardaddy (escrito por la pantalla de la consola): DHCP.
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    lan:
+      match:
+        name: \"e*\"
+      dhcp4: true
+      dhcp-identifier: mac" "dhcp"
+		echo "Network set to DHCP."
+		;;
+	fija)
+		[[ $# -eq 4 ]] || { echo "Usage: red fija <ip/prefix> <gateway> <dns[,dns…]>"; exit 2; }
+		# Se valida con el módulo ipaddress de Python: una IP mal escrita deja la VM sin red.
+		datos="$(python3 -I - "$2" "$3" "$4" <<'PY'
+import ipaddress, sys
+ip, puerta, dns = sys.argv[1:4]
+if "/" not in ip:
+    sys.exit("The mask is missing: type, for example, 192.168.1.50/24 or 192.168.1.50/255.255.255.0.")
+try:
+    i = ipaddress.IPv4Interface(ip)
+except ValueError:
+    sys.exit(f"The IP \"{ip}\" is not valid (example: 192.168.1.50/24).")
+if i.network.prefixlen < 8 or i.network.prefixlen > 30 or i.ip in (i.network.network_address, i.network.broadcast_address):
+    sys.exit(f"The IP \"{ip}\" cannot be used by a host with that mask.")
+try:
+    p = ipaddress.IPv4Address(puerta)
+except ValueError:
+    sys.exit(f"The gateway \"{puerta}\" is not a valid IP.")
+if p not in i.network or p == i.ip:
+    sys.exit(f"The gateway {p} is not on the network {i.network}.")
+servidores = []
+for d in filter(None, (x.strip() for x in dns.replace(" ", ",").split(","))):
+    try:
+        servidores.append(str(ipaddress.ip_address(d)))
+    except ValueError:
+        sys.exit(f"The DNS \"{d}\" is not a valid IP.")
+if not servidores:
+    sys.exit("At least one DNS server is required.")
+print(i.with_prefixlen, p, ",".join(servidores))
+PY
+)" || exit 2
+		read -r ipp puerta dns <<< "$datos"
+		dnsq="\"${dns//,/\",\"}\""
+		lan="$(interfaz_lan)" || { echo "No network card found."; exit 1; }
+		aplicar "# Red del appliance de Sugardaddy (escrito por la pantalla de la consola): IP fija.
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    lan:
+      match:
+        name: \"$lan\"
+      dhcp4: false
+      addresses: [\"$ipp\"]
+      routes:
+        - to: default
+          via: $puerta
+      nameservers:
+        addresses: [$dnsq]" "fija $ipp $puerta $dns"
+		echo "Static network on $lan: $ipp, gateway $puerta, DNS $dns."
+		;;
+	*)
+		echo "Usage: red dhcp | red fija <ip/prefix> <gateway> <dns[,dns…]>"
+		exit 2
+		;;
+esac

@@ -1,0 +1,20 @@
+# Appliance de Sugardaddy: deja la máquina lista para el alta (Docker CE y el
+# agente del hipervisor). Se reintenta sola cada 30 s hasta que lo consigue.
+#
+# Type=exec y no oneshot: puede tardar (o no acabar nunca si no hay salida a
+# internet) y no debe retener multi-user.target, tras el que va la etapa final
+# de cloud-init.
+[Unit]
+Description=Sugardaddy: preparar la maquina para el alta
+Wants=network-online.target
+After=network-online.target cloud-config.service sugardaddy-temprano.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/sugardaddy/preparar
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

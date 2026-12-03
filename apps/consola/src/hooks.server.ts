@@ -15,6 +15,7 @@ import { confianza } from '$lib/server/claves';
 import { purgar } from '$lib/server/conservacion';
 import { sellar } from '$lib/server/auditoria-cadena';
 import { rellenarSiHaceFalta } from '$lib/server/credenciales';
+import { precalentarPantallas } from '$lib/server/precalentar';
 import { reclasificarRepetidosRotos } from '$lib/server/repetidos-rotos';
 import { comprobarVersiones } from '$lib/server/actualizaciones';
 import { enviarWebhookPendientes } from '$lib/server/webhook';
@@ -129,6 +130,8 @@ export const init: ServerInit = () => {
 	if (col.__colocaciones) clearInterval(col.__colocaciones);
 	col.__colocaciones = setInterval(colocaciones, 60_000);
 	col.__colocaciones.unref?.();
+	/* Las cifras caras de las pantallas, calculadas antes de que entre nadie (precalentar.ts). */
+	setTimeout(() => void precalentarPantallas(), 10_000).unref?.();
 	/* Ventanas de mantenimiento: cada minuto, el aviso de las que empiezan y el resumen de las que acaban. */
 	const mant = tarea('mantenimiento', 60_000, vigilarMantenimiento);
 	const mt = globalThis as { __mantenimiento?: ReturnType<typeof setInterval> };

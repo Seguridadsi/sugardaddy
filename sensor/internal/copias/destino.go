@@ -77,6 +77,11 @@ var ErrBloqueada = errors.New("the backup is still locked by the storage's immut
 // nada más del destino se toca nunca.
 var NombreCopia = regexp.MustCompile(`^sugardaddy-[0-9]{8}-[0-9]{6}\.tar\.age$`)
 
+// NombreCopiaVieja: las copias de antes de age (.tar.enc). No salen del nodo; se
+// firman cuando el actualizador las reescribe (LimpiarCopias), para que restaurar.sh
+// pueda comprobar que nadie las cambió.
+var NombreCopiaVieja = regexp.MustCompile(`^sugardaddy-[0-9]{8}-[0-9]{6}\.tar\.enc$`)
+
 // Prefijo normaliza la carpeta dentro del destino: sin barras al principio, con
 // una al final, sin «..» ni caracteres raros.
 func Prefijo(p string) (string, error) {

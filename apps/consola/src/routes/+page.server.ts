@@ -3,7 +3,8 @@ import { agentesIaDeInicio, DIAS_AGENTES } from '$lib/server/agentes-vistos';
 import { etiquetasModulos, geoDe, resumen } from '$lib/server/consultas';
 
 export const load = async () => {
-	const r = await resumen();
+	/* Los recuentos del día, del último minuto: con miles de orígenes al día eran 2 s por carga. */
+	const r = await resumen({ enFondo: true });
 	return {
 		...r,
 		modulos: etiquetasModulos(),

@@ -1,0 +1,394 @@
+#!/bin/bash
+#
+# Integridad de los ficheros del sistema del appliance con AIDE (CIS 1.3.2;
+# docs/seguridad/appliance-cis.md):
+#
+#   integridad iniciar    primer arranque (lo lanza endurecer): la base inicial,
+#                         si no la hay.
+#   integridad comprobar  cada día (sugardaddy-aide.timer): compara con la base.
+#   integridad aceptar    base nueva con lo que hay ahora: al terminar preparar y
+#                         el alta (lo que instala Sugardaddy) y desde la pantalla.
+#   integridad estado     vuelve a escribir el hecho para el sensor (cada
+#                         arranque y tras el alta).
+#   integridad marcar R   apunta que algo legítimo va a cambiar ficheros: «apt»
+#                         (lo llama apt tras cada dpkg) o «pantalla» (red, proxy,
+#                         teclado y hora desde la pantalla). La siguiente comprobación
+#                         acepta lo que eso explica y nada más.
+#
+# Lo que no se vigila (aide.conf.d/99_sugardaddy): Docker y containerd, los datos
+# cifrados y la carpeta del nodo (cambian sin parar; el nodo comprueba sus
+# imágenes firmadas), los registros, el estado de estos scripts y los ficheros
+# de la máquina que escribe el actualizador del nodo desde la versión firmada.
+#
+# El resultado va a la pantalla, a $SD_ESTADO/aide.env y al sensor como hecho
+# integridad.aide (en <datos del sensor>/anfitrion/aide.json, por el mismo camino
+# que disco.cifrado y disco.tpm): true si la última comprobación no encontró
+# nada; false con su motivo:
+#   aide.cambios         hay ficheros cambiados que nada explica (el detalle, en
+#                        «View the log» de la pantalla);
+#   aide.sin-base        AIDE no tiene base todavía;
+#   aide.sin-comprobar   la última comprobación tiene más de 3 días;
+#   aide.fallo           AIDE no pudo comprobar (su error, en el registro).
+#
+# Entorno (para las pruebas: despliegue/appliance/pruebas/probar-endurecer.sh):
+#   SD_HECHOS_AIDE  dónde dejar el hecho (por defecto, en la carpeta de datos del
+#                   sensor del nodo, si está instalado)
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+
+CONF=/etc/aide/aide.conf
+BASE=/var/lib/aide/aide.db
+NUEVA=/var/lib/aide/aide.db.new
+AIDE_ENV=$SD_ESTADO/aide.env
+MARCA=$SD_ESTADO/aide-pendiente
+INFORME=$SD_LOG/integridad.log
+HECHOS=${SD_HECHOS_AIDE:-/opt/sugardaddy/datos/anfitrion/aide.json}
+# Más de esto sin comprobar es que el temporizador no va.
+CADUCA=$((3 * 86400))
+
+log() { echo "$(date -u '+%F %T') integridad: $*" | tee -a "$INFORME"; }
+
+valor_aide() { sed -n "s/^$1=//p" "$AIDE_ENV" 2>/dev/null | head -1; }
+
+# El hecho para el sensor: solo si el nodo ya está instalado (su carpeta de datos).
+hecho() { # true|false motivo
+	local dir
+	dir="$(dirname "$HECHOS")"
+	[[ -d "$(dirname "$dir")" ]] || return 0
+	# Una carpeta de root junto a la del sensor, no dentro: root no sigue nada que ponga el
+	# sensor (C11, auditoría 2026-11-27). El compose la monta de solo lectura en el sensor,
+	# en <datos>/sensor/anfitrion.
+	[[ -L $dir ]] && rm -f "$dir"
+	mkdir -p "$dir" && chown root:root "$dir" && chmod 0755 "$dir"
+	if [[ $1 == true ]]; then
+		printf '{"integridad.aide":{"valor":true}}\n' > "$HECHOS.tmp"
+	else
+		printf '{"integridad.aide":{"valor":false,"motivo":"%s"}}\n' "$2" > "$HECHOS.tmp"
+	fi
+	chmod 0644 "$HECHOS.tmp" && mv -f "$HECHOS.tmp" "$HECHOS"
+}
+
+# aide.env (lo lee la pantalla) y el hecho, de golpe.
+apuntar() { # si|no motivo
+	printf 'AIDE_OK=%s\nAIDE_MOTIVO=%s\nAIDE_CUANDO=%s\n' "$1" "$2" "$(date +%s)" > "$AIDE_ENV.tmp" \
+		&& chmod 0644 "$AIDE_ENV.tmp" && mv -f "$AIDE_ENV.tmp" "$AIDE_ENV"
+	if [[ $1 == si ]]; then hecho true ""; else hecho false "$2"; fi
+}
+
+aide_() { aide --config "$CONF" "$@"; }
+
+# Una sola cosa a la vez (el temporizador, la pantalla, preparar, el alta).
+exec 9> "$SD_RUN/integridad.lock"
+bloquear() { flock 9; }
+
+instalado() { command -v aide >/dev/null && [[ -r $CONF ]]; }
+
+aceptar() {
+	instalado || { log "AIDE is not installed"; return 1; }
+	bloquear
+	log "building the baseline (a few minutes)…"
+	local salida rc ahora
+	ahora="$(date '+%F %T')"
+	salida="$(aide_ --init 2>&1)"
+	rc=$?
+	if (( rc != 0 )) || [[ ! -s $NUEVA ]]; then
+		log "aide --init failed ($rc): $(tail -n 5 <<< "$salida" | tr '\n' ' ')"
+		apuntar no aide.fallo
+		return 1
+	fi
+	mv -f "$NUEVA" "$BASE" && chmod 0600 "$BASE"
+	rm -f "$MARCA"
+	guardar_cuentas
+	echo "$ahora" > "$DESDE"
+	log "baseline ready ($(grep -m1 -oE 'Number of entries:[[:space:]]*[0-9]+' <<< "$salida" | grep -oE '[0-9]+$') entries)"
+	apuntar si ""
+}
+
+iniciar() {
+	[[ -s $BASE ]] && { estado_aide; return 0; }
+	aceptar
+}
+
+# Las rutas del informe de «aide --check» con su sección, su tipo y lo que cambió:
+#   añadida|quitada|cambiada <tipo> <atributos> <ruta>
+# (las líneas del resumen son «f++++++++++++++++: /ruta», «d   ...    mc.. .. : /ruta»:
+# tras el tipo, una letra por atributo cambiado, como en el manual de aide.conf).
+entradas() {
+	awk '
+		/^Added entries:/ { s = "añadida"; next }
+		/^Removed entries:/ { s = "quitada"; next }
+		/^Changed entries:/ { s = "cambiada"; next }
+		/^(Detailed information|The attributes of the)/ { s = "" }
+		s != "" && /^[a-z!?][^:]*: \// {
+			t = substr($0, 1, 1); a = $0; sub(/: \/.*/, "", a); a = substr(a, 2); gsub(/[ ]/, "", a)
+			r = $0; sub(/^[^:]*: /, "", r); print s, t, (a == "" ? "-" : a), r
+		}
+	'
+}
+
+# Un directorio al que solo le cambian las fechas, el tamaño o el número de
+# enlaces: se ha añadido o quitado algo dentro, y eso ya sale por su lado. Si le
+# cambian permisos, dueño, ACL o atributos, cuenta.
+solo_fechas() { # sección tipo atributos
+	[[ $1 == cambiada && $2 == d && ! $3 =~ [lpugAXSE] ]]
+}
+
+# Lo que hacen los scripts de los paquetes sin que el fichero sea de ningún
+# paquete: cachés, enlaces de unidades y alternativas, initrd, CA. Las cuentas y lo
+# que guarda dpkg de cada paquete no van aquí: se miran aparte (cuentas_bien, de_dpkg).
+SOLO_APT='^/etc/(subuid|subgid)-?$|^/etc/ld\.so\.cache$|^/etc/alternatives(/|$)|^/etc/systemd/system/[^/]+\.(wants|requires)(/|$)|^/etc/ssl/certs(/|$)|^/etc/ca-certificates\.conf$|^/boot(/|$)|^/usr/lib/modules(/|$)|^/var/(lib|cache)(/|$)|^/usr/(lib|share)/(.*/)?__pycache__(/|$)|^/usr/lib/locale/locale-archive$|^/etc/apparmor\.d/cache(/|$)'
+CUENTAS='^/etc/(passwd|group|shadow|gshadow)-?$'
+# Lo que cambian la red, el proxy, el teclado y la hora desde la pantalla. Los ficheros
+# del proxy, además, tienen que decir solo lo que la pantalla escribe (proxy_bien).
+SOLO_PANTALLA='^/etc/netplan(/|$)|^/etc/systemd/timesyncd\.conf\.d/70-sugardaddy-ntp\.conf$|^/etc/apt/apt\.conf\.d/95sugardaddy-proxy$|^/etc/systemd/system/docker\.service\.d/sugardaddy-proxy\.(conf|env)$|^/usr/local/share/ca-certificates/sugardaddy-proxy\.crt$|^/etc/ssl/certs(/|$)|^/etc/default/keyboard$|^/etc/console-setup(/|$)'
+PROXY_APT=/etc/apt/apt.conf.d/95sugardaddy-proxy
+PROXY_DOCKER=/etc/systemd/system/docker.service.d/sugardaddy-proxy
+CUENTAS_BASE=$SD_ESTADO/aide-cuentas
+DESDE=$SD_ESTADO/aide-desde
+
+# Los ficheros del proxy dicen solo lo que escribe proxy.sh: ni una orden de apt
+# (DPkg::Pre-Invoke) ni un ExecStartPre de Docker caben en ellos.
+proxy_bien() { # ruta
+	case $1 in
+		"$PROXY_APT") ! grep -qvE '^Acquire::https?::Proxy "[^"]*";$' "$1" 2>/dev/null ;;
+		"$PROXY_DOCKER.conf") [[ ! -e $1 || "$(cat "$1")" == "$(printf '[Service]\nEnvironmentFile=%s.env' "$PROXY_DOCKER")" ]] ;;
+		"$PROXY_DOCKER.env") ! grep -qvE '^(HTTP_PROXY|HTTPS_PROXY|NO_PROXY)="([^"\\]|\\.)*"$' "$1" 2>/dev/null ;;
+		*) return 0 ;;
+	esac
+}
+
+# Las cuentas que cuentan, en una línea cada una: quién tiene uid 0, quién puede abrir
+# sesión (y si tiene contraseña), qué cuentas de servicio tienen contraseña y quién está
+# en los grupos que dan privilegios. Un paquete crea cuentas de servicio sin sesión ni
+# contraseña: eso no cambia nada de esto.
+cuentas() {
+	awk -F: '$3 == 0 { print "uid0 " $1 }' /etc/passwd
+	awk -F: 'NR == FNR { c[$1] = ($2 ~ /^[!*]/ || $2 == "") ? "sin" : "con"; next }
+		{ s = ($7 !~ /(nologin|false|sync|shutdown|halt)$/) }
+		s { print "sesion " $1 " " $3 " " c[$1] }
+		!s && c[$1] == "con" { print "servicio-con-clave " $1 }
+		$2 == "" { print "passwd-sin-x " $1 }' /etc/shadow /etc/passwd
+	awk -F: '$2 == "" { print "clave-vacia " $1 }' /etc/shadow
+	awk -F: '$1 ~ /^(root|sudo|adm|admin|wheel|docker|lxd|shadow|disk|sugroup)$/ { print "grupo " $1 " " $3 " " $4 }' /etc/group
+}
+cuentas_bien() {
+	[[ -s $CUENTAS_BASE ]] || return 0 # una máquina de antes: se apunta con la base siguiente
+	[[ "$(cuentas | LC_ALL=C sort)" == "$(cat "$CUENTAS_BASE")" ]]
+}
+guardar_cuentas() { (umask 077 && cuentas | LC_ALL=C sort > "$CUENTAS_BASE.tmp" && mv -f "$CUENTAS_BASE.tmp" "$CUENTAS_BASE"); }
+
+# Los paquetes que dpkg ha tocado desde que se empezó a mirar la base de ahora (su
+# registro, /var/log/dpkg.log). Un fichero de un paquete que no está aquí no lo ha
+# cambiado una actualización, aunque sus sumas digan que casa.
+paquetes_tocados() {
+	local desde
+	desde="$(cat "$DESDE" 2>/dev/null)"
+	[[ $desde =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9:]{8}$ ]] || desde="$(date -r "$BASE" '+%F %T' 2>/dev/null)"
+	cat /var/log/dpkg.log.1 /var/log/dpkg.log 2>/dev/null \
+		| awk -v d="$desde" '($1 " " $2) >= d && $3 ~ /^(install|upgrade|remove|purge|configure|trigproc)$/ { sub(/:.*/, "", $4); print $4 }' \
+		| LC_ALL=C sort -u
+}
+
+# ¿Lo explica todo lo apuntado en la marca? Escribe lo que no se explica.
+# Con «pantalla»: solo los ficheros que tocan esas opciones, y con lo que ella escribe.
+# Con «apt»:
+#  - los efectos de los scripts de los paquetes (SOLO_APT);
+#  - las cuentas, si no cambia quién es root, quién abre sesión ni quién tiene contraseña;
+#  - lo que dpkg guarda de un paquete, si ese paquete se ha tocado;
+#  - un fichero de un paquete tocado que casa con sus sumas (dpkg --verify) y al que no le
+#    han cambiado permisos, dueño, ACL ni capacidades; uno nuevo, además, sin setuid;
+#  - lo quitado, salvo en /etc y /usr/local, que ningún paquete vacía al actualizarse.
+# Un directorio cambiado no dice nada por sí solo (cambia su fecha al añadir o quitar
+# algo dentro, y eso ya se mira).
+explicadas() { # fichero-de-entradas
+	local razones patron="" seccion tipo ruta atributos con_apt="" tocados paquete
+	razones="$(sort -u "$MARCA" 2>/dev/null)"
+	grep -qx pantalla <<< "$razones" && patron="$SOLO_PANTALLA"
+	grep -qx apt <<< "$razones" && con_apt=si
+	local con_paquete=() cuentas_vistas=()
+	tocados="$(paquetes_tocados)"
+	while read -r seccion tipo atributos ruta; do
+		solo_fechas "$seccion" "$tipo" "$atributos" && continue
+		if [[ -n $patron && $ruta =~ $patron ]]; then
+			proxy_bien "$ruta" || echo "$ruta"
+			continue
+		fi
+		if [[ -z $con_apt ]]; then
+			echo "$ruta"
+			continue
+		fi
+		if [[ $ruta =~ $CUENTAS ]]; then
+			cuentas_vistas+=("$ruta")
+			continue
+		fi
+		# Lo que dpkg guarda de cada paquete (sumas, scripts): solo si ese paquete se ha tocado.
+		if [[ $ruta =~ ^/var/lib/dpkg/info/([^/.:]+)[.:][^/]*$ ]]; then
+			paquete="${BASH_REMATCH[1]}"
+			grep -qxF "$paquete" <<< "$tocados" || echo "$ruta"
+			continue
+		fi
+		[[ $ruta =~ $SOLO_APT ]] && continue
+		if [[ $seccion == quitada ]]; then
+			[[ $ruta =~ ^/(etc|usr/local)/ ]] && echo "$ruta"
+			continue
+		fi
+		# Permisos, dueño, grupo, ACL, atributos o capacidades cambiados: no es una actualización.
+		if [[ $seccion == cambiada && $atributos =~ [pugAXEC] ]]; then
+			echo "$ruta"
+			continue
+		fi
+		# Uno nuevo con setuid, setgid o capacidades no entra solo.
+		if [[ $seccion == añadida && $tipo == f ]] && { [[ -u $ruta || -g $ruta ]] || [[ -n "$(getcap "$ruta" 2>/dev/null)" ]]; }; then
+			echo "$ruta"
+			continue
+		fi
+		# Un nombre con comodines no se le pregunta a dpkg (los tomaría por un patrón).
+		if [[ $ruta == *[\*\?\[\]\\]* ]]; then
+			echo "$ruta"
+			continue
+		fi
+		con_paquete+=("$ruta")
+	done < "$1"
+	if (( ${#cuentas_vistas[@]} )) && ! cuentas_bien; then
+		printf '%s\n' "${cuentas_vistas[@]}"
+	fi
+	(( ${#con_paquete[@]} )) || return 0
+	# De quién es cada uno: «paquete[, paquete]: /ruta», la ruta entera. Con /usr fusionado,
+	# dpkg puede tenerlo sin /usr: se le pregunta también así, y se apunta con las dos.
+	local duenos sin_usr=()
+	for ruta in "${con_paquete[@]}"; do
+		[[ $ruta =~ ^/usr/(bin|sbin|lib|lib64)/ ]] && sin_usr+=("${ruta#/usr}")
+	done
+	duenos="$(printf '%s\n' "${con_paquete[@]}" ${sin_usr[@]+"${sin_usr[@]}"} | xargs -r -d '\n' dpkg-query -S -- 2>/dev/null | grep -v '^diversion by' || true)"
+	local verificar="" de linea
+	for ruta in "${con_paquete[@]}"; do
+		linea="$(awk -v r="$ruta" -v s="${ruta#/usr}" '{ i = index($0, ": /"); p = substr($0, i + 2) } i && (p == r || (r ~ /^\/usr\/(bin|sbin|lib|lib64)\// && p == s)) { print substr($0, 1, i - 1); exit }' <<< "$duenos")"
+		if [[ -z $linea ]]; then
+			echo "$ruta"
+			continue
+		fi
+		# De alguno de sus paquetes tiene que haber una actualización.
+		de=""
+		while read -r paquete; do
+			paquete="${paquete%%:*}"
+			[[ -n $paquete ]] || continue
+			if grep -qxF "$paquete" <<< "$tocados"; then de=si; fi
+			verificar+="$paquete"$'\n'
+		done < <(tr ',' '\n' <<< "$linea" | sed 's/^ *//; s/ *$//')
+		[[ -n $de ]] || echo "$ruta"
+	done
+	# Los que tienen dueño, comprobados con las sumas de dpkg: uno que no casa con su
+	# paquete no lo explica una actualización. dpkg lo dice con su ruta, con /usr o sin él.
+	verificar="$(LC_ALL=C sort -u <<< "$verificar" | grep -v '^$' || true)"
+	[[ -n $verificar ]] || return 0
+	# shellcheck disable=SC2086
+	dpkg --verify $verificar 2>/dev/null | awk '{print $NF}' | while read -r ruta; do
+		if printf '%s\n' "${con_paquete[@]}" | grep -qxF -e "$ruta" -e "/usr$ruta"; then echo "$ruta"; fi
+	done
+	return 0
+}
+
+# Una máquina endurecida (endurecer instala AIDE) en la que AIDE ya no está o no se puede
+# leer su configuración: no es «sin cambios», es que no se puede comprobar.
+sin_aide() {
+	[[ -f $SD_ESTADO/endurecido || -s $BASE ]] || return 0
+	log "AIDE is missing or its configuration cannot be read: nothing can be checked"
+	apuntar no aide.fallo
+}
+
+comprobar() {
+	instalado || { sin_aide; return 0; }
+	bloquear
+	[[ -s $BASE ]] || { log "no baseline"; apuntar no aide.sin-base; return 0; }
+	local salida rc lista sueltas n ahora
+	# Un solo recorrido: --update compara con la base y deja la nueva. Si lo cambiado se
+	# explica, la base nueva es la de este recorrido, no otro hecho después (lo que
+	# alguien colase entre los dos entraría sin verse).
+	ahora="$(date '+%F %T')"
+	rm -f "$NUEVA"
+	salida="$(nice -n 19 ionice -c 3 aide --config "$CONF" --update 2>&1)"
+	rc=$?
+	# El último informe entero, solo para root (va en «View the log»).
+	(umask 077 && printf '%s\n' "$salida" > "$SD_LOG/aide-ultimo.txt")
+	if (( rc == 0 )); then
+		rm -f "$MARCA" "$NUEVA"
+		[[ -s $CUENTAS_BASE ]] || guardar_cuentas
+		log "no changes"
+		apuntar si ""
+		return 0
+	fi
+	if (( rc > 7 )); then
+		rm -f "$NUEVA"
+		log "aide --update failed ($rc): $(tail -n 5 <<< "$salida" | tr '\n' ' ')"
+		apuntar no aide.fallo
+		return 0
+	fi
+	lista="$(mktemp "$SD_RUN/aide.XXXXXX")"
+	entradas <<< "$salida" > "$lista"
+	n="$(wc -l < "$lista" | tr -d ' ')"
+	if [[ -s $MARCA ]]; then
+		sueltas="$(explicadas "$lista")"
+		if [[ -z $sueltas ]]; then
+			# Todo lo explica lo apuntado: la base nueva es la de este recorrido.
+			if [[ -s $NUEVA ]]; then
+				mv -f "$NUEVA" "$BASE" && chmod 0600 "$BASE"
+				guardar_cuentas
+				echo "$ahora" > "$DESDE"
+				log "$n changes explained by $(sort -u "$MARCA" | paste -sd, -) (package updates, console settings): new baseline"
+				rm -f "$MARCA" "$lista"
+				apuntar si ""
+				return 0
+			fi
+			rm -f "$lista"
+			log "could not build the new baseline"
+			apuntar no aide.fallo
+			return 0
+		fi
+	else
+		local seccion tipo atributos ruta
+		sueltas="$(while read -r seccion tipo atributos ruta; do
+			solo_fechas "$seccion" "$tipo" "$atributos" || echo "$ruta"
+		done < "$lista")"
+	fi
+	rm -f "$lista" "$NUEVA"
+	if [[ -z $sueltas ]]; then
+		log "only directory times changed ($n entries): no changes"
+		apuntar si ""
+		return 0
+	fi
+	log "CHANGED FILES that nothing explains ($n entries in the report):"
+	head -n 50 <<< "$sueltas" | sed 's/^/  /' | tee -a "$INFORME"
+	apuntar no aide.cambios
+}
+
+# El hecho desde lo último apuntado (cada arranque y tras el alta).
+estado_aide() {
+	instalado || { sin_aide; return 0; }
+	local ok motivo cuando
+	ok="$(valor_aide AIDE_OK)" motivo="$(valor_aide AIDE_MOTIVO)" cuando="$(valor_aide AIDE_CUANDO)"
+	if [[ ! -s $BASE ]]; then
+		ok=no motivo=aide.sin-base
+	elif [[ -z $ok ]]; then
+		ok=no motivo=aide.sin-comprobar
+	elif [[ $ok == si ]] && (( $(date +%s) - ${cuando:-0} > CADUCA )); then
+		ok=no motivo=aide.sin-comprobar
+	fi
+	if [[ $ok == si ]]; then hecho true ""; else hecho false "$motivo"; fi
+	echo "aide=$ok${motivo:+ motivo=$motivo}"
+}
+
+marcar() {
+	[[ $1 == apt || $1 == pantalla ]] || { echo "Uso: integridad marcar apt|pantalla" >&2; return 2; }
+	[[ -s $BASE ]] || return 0
+	grep -qx "$1" "$MARCA" 2>/dev/null || echo "$1" >> "$MARCA"
+}
+
+case "${1:-}" in
+	iniciar) iniciar ;;
+	comprobar) comprobar ;;
+	aceptar) aceptar ;;
+	estado) estado_aide ;;
+	marcar) marcar "${2:-}" ;;
+	*) echo "Uso: integridad iniciar|comprobar|aceptar|estado|marcar apt|pantalla" >&2; exit 2 ;;
+esac

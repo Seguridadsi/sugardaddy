@@ -1,0 +1,71 @@
+#!/bin/sh
+#
+# Appliance de Sugardaddy: nadie edita el arranque desde la consola (CIS 1.4.1).
+#
+# GRUB queda con un superusuario cuya contraseña no tiene nadie: se saca al azar
+# en cada máquina y solo se guarda su resumen. Con eso, la «e» (editar la línea
+# del núcleo, init=/bin/bash) y la «c» (línea de órdenes) piden un usuario que
+# no existe para nadie. El arranque normal no pide nada: las entradas de Linux
+# salen marcadas --unrestricted.
+#
+# Esas entradas las sigue escribiendo el 10_linux de Ubuntu, sin tocarlo: este
+# guion lo ejecuta, marca lo que escribe y le quita el permiso de ejecución
+# para que update-grub no lo repita detrás sin marcar. Si un paquete se lo
+# devuelve, la siguiente pasada se lo vuelve a quitar.
+#
+# Lo que no puede pasar es una máquina que pida contraseña al arrancar. Por eso
+# el superusuario y las entradas marcadas salen juntos de aquí o no sale nada:
+# ante cualquier duda, 10_linux recupera su permiso y GRUB queda como el de
+# Ubuntu, sin candado. Las entradas de recuperación sí quedan cerradas.
+set -u
+LINUX="${SD_GRUB_LINUX:-/etc/grub.d/10_linux}"
+RESUMEN="${SD_GRUB_RESUMEN:-/etc/sugardaddy/grub.hash}"
+FORMA='^grub\.pbkdf2\.sha512\.[0-9]+\.[0-9A-F]+\.[0-9A-F]+$'
+
+sin_candado() {
+	echo "Sugardaddy: boot menu left without the edit lock: $1" >&2
+	chmod +x "$LINUX" 2> /dev/null || true
+	exit 0
+}
+
+[ -f "$LINUX" ] || sin_candado "$LINUX is missing"
+
+# El resumen, una vez por máquina.
+if ! grep -Eqx "$FORMA" "$RESUMEN" 2> /dev/null; then
+	command -v grub-mkpasswd-pbkdf2 > /dev/null || sin_candado "grub-mkpasswd-pbkdf2 is missing"
+	clave="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+	[ ${#clave} -eq 64 ] || sin_candado "no random password"
+	nuevo="$(printf '%s\n%s\n' "$clave" "$clave" | LC_ALL=C grub-mkpasswd-pbkdf2 2> /dev/null \
+		| grep -Eo 'grub\.pbkdf2\.sha512\.[0-9]+\.[0-9A-F]+\.[0-9A-F]+' | head -n 1)"
+	clave=
+	printf '%s\n' "$nuevo" | grep -Eqx "$FORMA" || sin_candado "grub-mkpasswd-pbkdf2 gave no hash"
+	mkdir -p "$(dirname "$RESUMEN")" || sin_candado "cannot write $RESUMEN"
+	(umask 077 && printf '%s\n' "$nuevo" > "$RESUMEN.nuevo") && mv -f "$RESUMEN.nuevo" "$RESUMEN" \
+		|| sin_candado "cannot write $RESUMEN"
+fi
+resumen="$(head -n 1 "$RESUMEN")"
+printf '%s\n' "$resumen" | grep -Eqx "$FORMA" || sin_candado "$RESUMEN is not a hash"
+
+# Lo que escribe 10_linux, con las entradas y el submenú marcados.
+entradas="$(sh "$LINUX")" || sin_candado "10_linux failed"
+marcadas="$(printf '%s\n' "$entradas" \
+	| sed -e '/recovery/!s/^\([[:space:]]*menuentry .*\) {$/\1 --unrestricted {/' \
+		-e '/recovery/!s/^\([[:space:]]*submenu .*\) {$/\1 --unrestricted {/')"
+
+# La primera entrada, la que arranca sola, tiene que estar marcada.
+primera="$(printf '%s\n' "$marcadas" | grep -E '^[[:space:]]*menuentry ' | head -n 1)"
+case "$primera" in
+	*" --unrestricted {") ;;
+	*) sin_candado "10_linux wrote no boot entry this script understands" ;;
+esac
+# Y ninguna de las que no son de recuperación puede haberse quedado sin marcar.
+if printf '%s\n' "$marcadas" | grep -E '^[[:space:]]*(menuentry|submenu) ' | grep -v recovery | grep -qv ' --unrestricted {$'; then
+	sin_candado "a boot entry could not be marked"
+fi
+
+chmod -x "$LINUX" || sin_candado "cannot take 10_linux out of the way"
+cat << FIN
+set superusers="sugardaddy-nobody"
+password_pbkdf2 sugardaddy-nobody $resumen
+FIN
+printf '%s\n' "$marcadas"

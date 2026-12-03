@@ -1,0 +1,4 @@
+# Appliance de Sugardaddy: sudo con su propio registro y volviendo a pedir la
+# contraseña a los 15 minutos (CIS 5.2.3 y 5.2.6). Nadie tiene sudo en el appliance.
+Defaults logfile="/var/log/sudo.log"
+Defaults timestamp_timeout=15

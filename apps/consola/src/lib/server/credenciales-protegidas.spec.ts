@@ -119,6 +119,13 @@ describe('proteger una línea', () => {
 		expect(a.ok && a.credencial.detalle.credencial).toEqual(['a', 'b']);
 	});
 
+	it('la api_key que pega el atacante también va al sobre y se enmascara en la línea', () => {
+		const p = proteger(linea({ api_key: 'sk-proj-ABCDEFGHIJKL' }), HASH, 'password');
+		expect(p.linea).not.toContain('sk-proj-ABCDEFGHIJKL');
+		const a = abrir(p.credencial!, HASH);
+		expect(a.ok && a.credencial.detalle.api_key).toBe('sk-proj-ABCDEFGHIJKL');
+	});
+
 	it('una fila de antes con la columna puesta y sin el campo en la línea también se cifra', () => {
 		const p = proteger(linea({}), HASH, 'password', 'Vieja-123');
 		expect(p.protegida).toBe(true);

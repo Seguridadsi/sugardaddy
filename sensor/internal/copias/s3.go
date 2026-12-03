@@ -66,7 +66,7 @@ func (c *S3Config) validar() error {
 		if err != nil || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
 			return errors.New("s3: the endpoint must be just https://server[:port]")
 		}
-		if u.Scheme != "https" && u.Scheme != "http" {
+		if u.Scheme != "https" {
 			return errors.New("s3: the endpoint must start with https://")
 		}
 	}

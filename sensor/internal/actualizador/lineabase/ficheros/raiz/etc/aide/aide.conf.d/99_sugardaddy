@@ -1,0 +1,28 @@
+# Sugardaddy appliance: what AIDE does not watch (docs/seguridad/appliance-cis.md).
+#
+# Containers, the encrypted data and the node folder: they change all the time,
+# and the node checks its own signed images on install and update.
+!/var/lib/docker(/|$)
+!/var/lib/containerd(/|$)
+!/var/lib/sugardaddy-datos(/|$)
+!/opt/sugardaddy(/|$)
+# Logs, temporary files and runtime state (tmpfs), and AIDE's own database.
+!/var/log(/|$)
+!/tmp(/|$)
+!/var/tmp(/|$)
+!/run(/|$)
+!/dev/shm(/|$)
+!/var/lib/aide(/|$)
+# State of the appliance scripts, rewritten on every start.
+!/etc/sugardaddy(/|$)
+!/var/lib/sugardaddy(/|$)
+# Machine files that the node updater writes from the signed release and
+# rewrites whenever they differ from it.
+!/etc/apparmor\.d/sugardaddy-trampa$
+!/etc/systemd/system/sd-discos\.(service|path)$
+!/etc/audit/rules\.d/50-sugardaddy\.rules$
+!/etc/audit/audit\.rules$
+!/usr/local/lib/sugardaddy/sd-discos$
+!/usr/local/lib/sugardaddy/actualizar-docker$
+!/usr/local/lib/sugardaddy/actualizar-gvisor$
+!/usr/local/lib/sugardaddy/actualizar-linea-base$

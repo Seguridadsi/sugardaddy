@@ -8,6 +8,9 @@ package actualizador
 // también en las copias: cada una se descifra, se le quitan esos ficheros y
 // se vuelve a cifrar con la misma clave y el mismo formato que usa copia.sh
 // (`openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass file:clave-copias`).
+// Ese formato no lleva autenticación (AES-CBC sin MAC), así que la copia
+// reescrita se firma con la clave de firma del nodo (clave-firma-copias), igual
+// que copia.sh firma las de age: restaurar.sh comprueba la firma antes de abrirla.
 //
 // Una copia así ya no tiene ninguna CA con la que arrancar: se le pone la
 // propia (ca-nodo/, la raíz en ca-raiz.crt y CA_NODO=nodo en su .env), y al
@@ -34,6 +37,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/kinomakino/sugardaddy/sensor/internal/copias"
 )
 
 // Lo que usa copia.sh: tiene que coincidir para que restaurar.sh las lea.
@@ -210,6 +215,8 @@ func deLaCAVieja(nombre string) bool {
 type ResultadoCopias struct {
 	Limpias   int      `json:"limpias"`
 	Ilegibles []string `json:"ilegibles,omitempty"`
+	// Limpias que no se pudieron firmar (sin clave-firma-copias en el nodo).
+	SinFirma []string `json:"sinFirma,omitempty"`
 }
 
 // caParaCopias son los ficheros de la CA propia que se ponen en una copia
@@ -295,9 +302,39 @@ func LimpiarCopias(dir string) (ResultadoCopias, error) {
 		}
 		if quitado {
 			r.Limpias++
+			if !firmarCopiaVieja(dir, c) {
+				r.SinFirma = append(r.SinFirma, filepath.Base(c))
+			}
 		}
 	}
 	return r, nil
+}
+
+// firmarCopiaVieja deja al lado de una copia .tar.enc recién reescrita su .firma,
+// con la clave de firma del nodo. Sin clave (un nodo de antes de las firmas) o si
+// no se puede, la copia se queda sin firma y se dice; la firma vieja, si la
+// hubiera, ya no vale y se quita.
+func firmarCopiaVieja(dir, ruta string) bool {
+	firma := ruta + copias.SufijoFirma
+	_ = os.Remove(firma)
+	clave, err := os.ReadFile(filepath.Join(dir, copias.ClaveFirma))
+	if err != nil {
+		return false
+	}
+	env, _ := LeerEnv(filepath.Join(dir, ".env"))
+	f, err := copias.FirmarCopia(clave, ruta, env["NODO_ID"], VersionInstalada(filepath.Join(dir, "versiones.env")), time.Now())
+	if err != nil {
+		return false
+	}
+	tmp := firma + ".tmp"
+	if err := os.WriteFile(tmp, f, 0o644); err != nil {
+		return false
+	}
+	if err := os.Rename(tmp, firma); err != nil {
+		_ = os.Remove(tmp)
+		return false
+	}
+	return true
 }
 
 // conCANodo es el .env de una copia con CA_NODO=nodo.

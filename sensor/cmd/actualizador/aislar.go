@@ -60,6 +60,9 @@ func anfitrionAuxiliar() int {
 			nodo = ""
 		}
 		m := actualizador.Maquina{Anfitrion: actualizador.Anfitrion{Raiz: "/", Ejecutar: ejecutarEnLaMaquina, Hay: hayEnLaMaquina}}
+		if p, hay := os.LookupEnv("ANFITRION_PIN_PANTALLA"); hay && actualizador.PinPantallaValido(p) {
+			m.Pin = &p
+		}
 		h = m.Mirar(nodo, motor)
 	}
 	b, _ := json.Marshal(map[string]any{"maquina": h})

@@ -11,6 +11,7 @@ import {
 } from '$lib/server/consultas';
 import { pelicula } from '$lib/pelicula';
 import { migrados, origenDe } from '$lib/server/origenes-comun';
+import { infraestructuraDe } from '$lib/server/infraestructura-atacante-db';
 
 export const load = async ({ params, url }) => {
 	/* SvelteKit ya entrega el parámetro decodificado; no se vuelve a decodificar. */
@@ -26,6 +27,8 @@ export const load = async ({ params, url }) => {
 		/* «Es mío» solo donde hay Orígenes conocidos (no en community). */
 		origenes: !!(await migrados()),
 		conocido: isIP(ip) ? await origenDe(ip) : null,
+		/* Lo que el atacante dejó en las trampas (infraestructura-atacante.ts). */
+		infraestructura: await infraestructuraDe({ ip }),
 		/* La película (pestaña «Attack story»): solo cuando se pide, que lee muchos eventos. */
 		pelicula:
 			url.searchParams.get('tab') === 'story'

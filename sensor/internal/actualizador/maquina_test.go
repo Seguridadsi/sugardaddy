@@ -147,6 +147,19 @@ func TestReglasAuditd(t *testing.T) {
 	if strings.Contains(r, "-e 2") {
 		t.Fatal("the rules must not lock auditd: the node reloads them")
 	}
+	// Lo de Sugardaddy en la máquina, que AIDE no mira: su configuración y sus guiones,
+	// todo; su estado, solo lo de quien ha entrado.
+	for _, debe := range []string{"-w /etc/sugardaddy -p wa -k sd-maquina", "-w /usr/local/lib/sugardaddy -p wa -k sd-maquina",
+		"dir=/var/lib/sugardaddy -F perm=wa -F auid>=1000 -F auid!=4294967295 -k sd-maquina", "dir=/var/lib/sugardaddy -F perm=wa -F auid=0 -k sd-maquina"} {
+		if !strings.Contains(r, debe) {
+			t.Errorf("missing %q", debe)
+		}
+	}
+	// En una máquina sin esas carpetas no se vigilan (una que falta haría fallar la carga).
+	sinSugardaddy := func(p string) bool { return !strings.Contains(p, "sugardaddy") }
+	if strings.Contains(ReglasAuditd("", nil, sinSugardaddy), "sd-maquina") {
+		t.Fatal("folders that do not exist must not be watched")
+	}
 	// Una carpeta rara no entra en las reglas.
 	if strings.Contains(ReglasAuditd("/opt/x -k y", nil, todo), "/opt/x") {
 		t.Fatal("an unsafe folder must not reach the rules")
@@ -363,7 +376,7 @@ func TestCompararVersiones(t *testing.T) {
 }
 
 func TestConfigMaquina(t *testing.T) {
-	c := ConfigMaquina("r/actualizador@sha256:1", "/opt/sugardaddy", motorDePrueba())
+	c := ConfigMaquina("r/actualizador@sha256:1", "/opt/sugardaddy", motorDePrueba(), nil)
 	hc := c["HostConfig"].(map[string]any)
 	if hc["NetworkMode"] != "none" || hc["PidMode"] != "host" || c["Cmd"].([]string)[0] != "anfitrion" {
 		t.Fatalf("%v", c)
@@ -380,5 +393,76 @@ func TestLeerHechosMaquina(t *testing.T) {
 	}
 	if _, ok := LeerHechosMaquina("nada"); ok {
 		t.Fatal()
+	}
+}
+
+// El PIN de la pantalla del appliance: la consola dice cuál (resumido) y la máquina lo
+// guarda solo para root. Sin noticia de la consola no se toca; fuera del appliance, nunca.
+func TestMaquinaPinPantalla(t *testing.T) {
+	bueno := "pbkdf2-sha256$200000$" + strings.Repeat("ab", 16) + "$" + strings.Repeat("cd", 32)
+	vacio := ""
+	o := &ordenes{hay: map[string]bool{}}
+	r := applianceDePrueba(t, "APPLIANCE_VERSION=0.4.0\n")
+	ruta := filepath.Join(r, rutaPinPantalla)
+	m := o.maquina(r)
+	// Sin noticia: nada, y dice que no hay.
+	if e, _ := m.pantalla(true); e != "sin" {
+		t.Fatal(e)
+	}
+	// En las nubes no hay pantalla: ni se escribe ni se cuenta.
+	nube := applianceDePrueba(t, "APPLIANCE_VERSION=0.4.0\nPLATAFORMA=azure\n")
+	mn := o.maquina(nube)
+	mn.Pin = &bueno
+	if e, _ := mn.pantalla(true); e != "" {
+		t.Fatal(e)
+	}
+	if _, err := os.Stat(filepath.Join(nube, rutaPinPantalla)); err == nil {
+		t.Fatal("a cloud appliance has no screen: nothing must be written")
+	}
+	if _, err := os.Stat(ruta); err == nil {
+		t.Fatal("nothing must be written without word from the console")
+	}
+	m.Pin = &bueno
+	if e, _ := m.pantalla(true); e != "puesto" {
+		t.Fatal(e)
+	}
+	fi, err := os.Stat(ruta)
+	if b, _ := os.ReadFile(ruta); err != nil || fi.Mode().Perm() != 0o600 || string(b) != bueno+"\n" {
+		t.Fatalf("%v %v %q", err, fi, b)
+	}
+	// Una máquina del cliente no es un appliance: no se escribe nada.
+	otra := raizMaquina(t)
+	mo := o.maquina(otra)
+	mo.Pin = &bueno
+	if e, _ := mo.pantalla(false); e != "" {
+		t.Fatal(e)
+	}
+	if _, err := os.Stat(filepath.Join(otra, rutaPinPantalla)); err == nil {
+		t.Fatal("not an appliance: nothing must be written")
+	}
+	// Mal formado: fallo, y el de antes sigue.
+	malo := "pbkdf2-sha256$1$x$y; touch /tmp/x"
+	m.Pin = &malo
+	if e, _ := m.pantalla(true); e != PiezaFallo {
+		t.Fatal(e)
+	}
+	if b, _ := os.ReadFile(ruta); string(b) != bueno+"\n" {
+		t.Fatal("a malformed PIN must not replace the good one")
+	}
+	// Quitado.
+	m.Pin = &vacio
+	if e, _ := m.pantalla(true); e != "sin" {
+		t.Fatal(e)
+	}
+	if _, err := os.Stat(ruta); err == nil {
+		t.Fatal("the PIN file must be gone")
+	}
+	// Viaja al auxiliar solo si está bien formado, y vacío también (quitar).
+	env := func(p *string) string {
+		return strings.Join(ConfigMaquina("i", "/opt/sugardaddy", nil, p)["Env"].([]string), " ")
+	}
+	if !strings.Contains(env(&bueno), "ANFITRION_PIN_PANTALLA="+bueno) || !strings.Contains(env(&vacio), "ANFITRION_PIN_PANTALLA=") ||
+		strings.Contains(env(nil), "ANFITRION_PIN_PANTALLA") || strings.Contains(env(&malo), "ANFITRION_PIN_PANTALLA") {
+		t.Fatalf("%s | %s | %s", env(&bueno), env(nil), env(&malo))
 	}
 }

@@ -1,0 +1,194 @@
+#!/bin/bash
+#
+# Primer arranque del appliance: deja la máquina lista para el alta.
+#
+#  1. Instala Docker CE desde el repositorio oficial de Docker, en las
+#     versiones fijadas al construir la imagen (la clave y el origen ya van en
+#     la imagen; apt comprueba las firmas).
+#  2. Instala el agente del hipervisor que falte: KVP de Hyper-V (para el alta
+#     desatendida) o el agente de QEMU (Proxmox). VMware ya trae open-vm-tools.
+#  3. Instala ya los parches de seguridad publicados desde que se construyó la
+#     imagen y, si piden reiniciar, reinicia una vez, antes del alta.
+#
+# Si falla (sin red, sin salida a internet…), sale con error y systemd lo
+# vuelve a lanzar a los 30 segundos. La pantalla de la consola enseña en qué
+# va. No pide nada a nadie y no gasta el código de alta.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+exec >> "$SD_LOG/preparar.log" 2>&1
+echo "== $(date '+%F %T') preparar (appliance $APPLIANCE_VERSION)"
+
+# El disco de datos, en cada arranque: si el cliente lo ha ampliado, crece; y lo
+# que hay de verdad (cifrado, sellado al TPM) va a la pantalla y al sensor.
+if [[ -s $SD_ETC/disco.env ]]; then
+	/usr/local/lib/sugardaddy/disco crecer
+	/usr/local/lib/sugardaddy/disco estado
+fi
+# La última comprobación de integridad (AIDE), también para el sensor.
+/usr/local/lib/sugardaddy/integridad estado
+
+# En las nubes, el usuario de administración lo crea cloud-init (ubuntu en AWS, el que
+# se eligió en Azure) y, con clave SSH, con la contraseña bloqueada. La caducidad de la
+# línea base CIS (login.defs: 365 días; useradd: 45 más de gracia) lo dejaría fuera al
+# año: PAM corta la entrada por SSH con «Your account has expired» aunque entre con
+# clave (visto en AWS). A las cuentas sin contraseña (bloqueada) no se les aplica; las
+# que tienen contraseña siguen con su caducidad. En cada arranque: cubre también las
+# que cloud-init cree después.
+if es_nube; then
+	while IFS=: read -r u _ uid _; do
+		(( uid >= 1000 && uid < 60000 )) || continue
+		[[ "$(passwd -S "$u" 2>/dev/null | awk '{print $2}')" == L ]] || continue
+		[[ "$(getent shadow "$u" | cut -d: -f5,7,8)" == "::" ]] && continue
+		chage -M -1 -I -1 -E -1 "$u" && echo "$u: no password ageing (locked password, SSH key only)"
+	done < /etc/passwd
+fi
+
+if preparada; then
+	estado preparar "ready"
+	exit 0
+fi
+
+base_integridad() {
+	systemd-run --no-block --collect --quiet --unit="sugardaddy-aide-base-$(date +%s)" \
+		/usr/local/lib/sugardaddy/integridad aceptar 2>/dev/null \
+		|| echo "WARNING: could not start the AIDE baseline"
+}
+
+fallo() {
+	echo "ERROR: $1"
+	estado preparar "error: $1 (retrying automatically in 30 s)"
+	exit 1
+}
+
+# 1. Docker CE. Se espera a tener red: sin ella no hay nada que hacer.
+estado preparar "waiting for the network…"
+for _ in $(seq 1 30); do
+	[[ -n "$(puerta_lan)" ]] && break
+	sleep 2
+done
+[[ -n "$(puerta_lan)" ]] || fallo "no network: the machine has no gateway (is there DHCP? check the Network option)"
+getent ahosts download.docker.com >/dev/null || fallo "no DNS: download.docker.com cannot be resolved (check the Network option)"
+
+APT=(apt-get -q -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3)
+export DEBIAN_FRONTEND=noninteractive
+# Los repositorios de Ubuntu (parches) y de Docker, todos por HTTPS. De serie,
+# apt da por bueno un origen que no responde (solo avisa): la máquina diría
+# «lista» y se quedaría sin parches para siempre. Con Error-Mode=any es un
+# fallo, se dice en la pantalla y se reintenta.
+estado preparar "reading the package repositories…"
+"${APT[@]}" -o APT::Update::Error-Mode=any update \
+	|| fallo "cannot reach the package repositories: this machine must reach archive.ubuntu.com, security.ubuntu.com and download.docker.com over HTTPS (port 443)"
+# 0. Antes que Docker: el disco de datos cifrado (LUKS2 y TPM; ver «disco»), que
+# es donde van a vivir Docker y el nodo, y la línea base CIS (ver «endurecer»).
+# Ninguno de los dos para el alta si falla: lo dicen la pantalla y el sensor.
+if [[ ! -s $SD_ETC/disco.env ]]; then
+	"${APT[@]}" install -y --no-install-recommends cryptsetup-bin tpm2-tools \
+		|| echo "WARNING: could not install cryptsetup and the TPM tools; the data disk stays unencrypted"
+	/usr/local/lib/sugardaddy/disco cifrar
+	/usr/local/lib/sugardaddy/disco estado
+fi
+/usr/local/lib/sugardaddy/endurecer || echo "WARNING: the CIS baseline was not fully applied (see above)"
+DOCKER=(docker-ce docker-ce-cli containerd.io docker-compose-plugin)
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+	estado preparar "installing Docker (a few minutes)…"
+	# Las versiones probadas con este appliance (appliance.env), las mismas en
+	# todas sus VM, se enciendan el día que se enciendan.
+	paquetes=("${DOCKER[@]}")
+	if [[ -n ${DOCKER_VERSION:-} && -n ${CONTAINERD_VERSION:-} && -n ${COMPOSE_VERSION:-} ]]; then
+		paquetes=("docker-ce=$DOCKER_VERSION" "docker-ce-cli=$DOCKER_VERSION"
+			"containerd.io=$CONTAINERD_VERSION" "docker-compose-plugin=$COMPOSE_VERSION")
+	fi
+	"${APT[@]}" install -y --no-install-recommends "${paquetes[@]}" \
+		|| fallo "could not install Docker"
+fi
+# Que nada las cambie por su cuenta (un apt upgrade, un user-data con
+# package_upgrade): unattended-upgrades no toca el origen de Docker, y Docker
+# cambia con las versiones del appliance.
+apt-mark hold "${DOCKER[@]}" >/dev/null || echo "WARNING: could not pin the Docker versions"
+systemctl enable --now docker.service containerd.service || fallo "Docker does not start"
+docker info >/dev/null || fallo "Docker does not respond"
+echo "Docker: $(docker version --format '{{.Server.Version}}')"
+
+# 1a. auditd y nftables (docs/diseno/cortafuegos-anfitrion.md): las reglas de
+# auditd y el cortafuegos estricto los pone el nodo; aquí solo los programas. Sin
+# ellos el nodo lo dice en la consola, pero no para el alta.
+if ! command -v auditctl >/dev/null || ! command -v nft >/dev/null; then
+	estado preparar "installing auditd and nftables…"
+	"${APT[@]}" install -y --no-install-recommends auditd nftables \
+		|| echo "WARNING: could not install auditd or nftables; the console will say so"
+fi
+systemctl enable --now auditd.service >/dev/null 2>&1 || echo "WARNING: auditd does not start"
+
+# 1b. gVisor (runsc), el runtime de las trampas en el appliance
+# (docs/diseno/aislamiento-trampas.md §4): cada trampa con su propio núcleo en
+# espacio de usuario, así que un fallo del núcleo Linux deja de ser un escape. El
+# binario viene en la imagen (lo pone construir.sh, comprobado con su sha512);
+# aquí solo se da de alta en Docker. sd-motor lo usa si Docker lo tiene; si algo
+# falla, las trampas van con runc y los perfiles de Sugardaddy, y el panel lo dice
+# (motor.aislamiento).
+if [[ -x /usr/local/bin/runsc ]] && ! docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"runsc"'; then
+	estado preparar "enabling gVisor for the decoys…"
+	if /usr/local/bin/runsc install >/dev/null 2>&1 && systemctl restart docker.service \
+		&& docker info --format '{{json .Runtimes}}' | grep -q '"runsc"'; then
+		echo "gVisor: $(/usr/local/bin/runsc --version 2>/dev/null | head -1)"
+	else
+		echo "WARNING: gVisor could not be enabled; decoys run with runc and the Sugardaddy profiles"
+	fi
+fi
+
+# 1c. userns-remap (docs/diseno/aislamiento-trampas.md §4d): el root de cada trampa,
+# y el sandbox de gVisor, pasan a ser en la máquina un usuario sin privilegios. Solo si
+# la imagen se construyó con USERNS_REMAP=si (apagado de serie hasta probarlo en un
+# appliance de verdad). Aquí aún no hay nodo: solo cambia daemon.json. Si falla, sigue
+# sin él y lo dice.
+if [[ ${USERNS_REMAP:-no} == si ]] && ! /usr/local/lib/sugardaddy/userns estado | grep -q '^on'; then
+	estado preparar "enabling user namespaces for the decoys…"
+	/usr/local/lib/sugardaddy/userns activar \
+		|| echo "WARNING: userns-remap could not be enabled; decoys run without it (see /var/log/sugardaddy/userns.log)"
+fi
+
+# 2. Agente del hipervisor (lo que no haya, sin que su fallo pare el alta).
+estado preparar "installing the hypervisor agent…"
+case "$(systemd-detect-virt 2>/dev/null)" in
+	microsoft)
+		# hv_kvp_daemon: el anfitrión puede pasar el código de alta
+		# (crear-vm.ps1 -CodigoAlta). Primero el del núcleo en marcha; si ya no
+		# está en el repositorio, el genérico (hv-kvp arranca el que haya).
+		if "${APT[@]}" install -y linux-cloud-tools-common "linux-cloud-tools-$(uname -r)" \
+			|| "${APT[@]}" install -y linux-cloud-tools-virtual; then
+			systemctl restart hv-kvp-daemon.service || echo "WARNING: the KVP daemon does not start"
+		else
+			echo "WARNING: no Hyper-V KVP daemon (unattended enrollment through KVP will not work)"
+		fi
+		;;
+	kvm | qemu)
+		# Lo arranca udev cuando el hipervisor le da su canal (en Proxmox,
+		# «QEMU Guest Agent» activado); sin canal, no hay nada que arrancar.
+		"${APT[@]}" install -y qemu-guest-agent || echo "WARNING: no qemu-guest-agent"
+		;;
+esac
+
+# 3. Parches. apt-daily los traería hasta un día después (su temporizador no
+# salta en el primer arranque), con la máquina ya recibiendo atacantes y los
+# paquetes de cuando se construyó la imagen. Si piden reiniciar (núcleo), se
+# reinicia ahora, una sola vez y antes de «lista»: el alta espera a «lista», así
+# que no se corta a medias ni se gasta el código. Después preparar vuelve a
+# pasar por aquí, ya sin nada que hacer, y termina.
+estado preparar "installing pending security patches…"
+unattended-upgrade || echo "WARNING: unattended-upgrade failed; the patches will arrive with apt-daily"
+if [[ -f /run/reboot-required && ! -f $SD_ESTADO/reinicio-parches ]] && ! alta_hecha; then
+	touch "$SD_ESTADO/reinicio-parches"
+	echo "Restart to apply: $(paste -sd' ' /run/reboot-required.pkgs 2>/dev/null)"
+	estado preparar "restarting to apply the patches (a couple of minutes)…"
+	systemctl reboot
+	exit 0
+fi
+
+# La base de AIDE con la máquina como la deja Sugardaddy (Docker, gVisor, el
+# agente, los parches): la de endurecer es de antes. Aparte, sin hacer esperar.
+base_integridad
+
+touch "$SD_ESTADO/preparado"
+estado preparar "ready"
+echo "== $(date '+%F %T') ready"

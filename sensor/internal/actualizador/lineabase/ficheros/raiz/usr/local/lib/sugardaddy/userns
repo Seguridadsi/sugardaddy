@@ -1,0 +1,209 @@
+#!/bin/bash
+#
+# userns-remap en el Docker del appliance (docs/diseno/aislamiento-trampas.md §4d).
+#
+#   userns estado        ¿está puesto?, en una línea
+#   userns activar       lo pone (y pasa el nodo, sus volúmenes y sus trampas)
+#   userns desactivar    lo quita (y vuelve a pasarlo todo)
+#
+# Con userns-remap, el root de un contenedor es en la máquina un usuario sin
+# privilegios (dockremap, 165536 en adelante), y también el sandbox de gVisor. Los
+# servicios del nodo van con userns_mode: host (compose.yml) y el actualizador crea lo
+# suyo igual: solo las trampas, las sondas y los acompañantes quedan remapeados.
+#
+# Docker guarda lo remapeado en otra carpeta (/var/lib/docker/<uid>.<gid>): las
+# imágenes, los contenedores y los volúmenes de antes no se ven. Por eso activar:
+#   1. apunta las etiquetas de cada volumen y para el nodo (sin borrar nada);
+#   2. pone userns-remap en daemon.json y reinicia Docker;
+#   3. COPIA cada volumen a la carpeta nueva desplazando sus dueños (+uid de
+#      dockremap) y desplaza los de lo que han escrito las trampas en la carpeta del
+#      sensor (registros y discos; lo del sensor, 65532, y lo de root no se toca);
+#   4. arranca el nodo (el Docker descarga sus imágenes otra vez) y espera a que
+#      consola, sensor y actualizador estén en marcha.
+# Si algo falla, vuelve atrás solo: quita userns-remap, reinicia Docker y arranca el
+# nodo como estaba. Lo de antes sigue entero en su carpeta. desactivar hace lo mismo
+# al revés (copia los volúmenes de vuelta, con lo nuevo).
+#
+# Lo que pasa queda en /var/log/sugardaddy/userns.log y el resultado en
+# /var/lib/sugardaddy/userns.json.
+set -euo pipefail
+umask 022
+NODO_DIR="${NODO_DIR:-/opt/sugardaddy}"
+DAEMON=/etc/docker/daemon.json
+ESTADO=/var/lib/sugardaddy/userns.json
+TRABAJO=/var/lib/sugardaddy/userns
+LOG=/var/log/sugardaddy/userns.log
+mkdir -p /var/lib/sugardaddy /var/log/sugardaddy "$TRABAJO"
+
+remapeado() { docker info --format '{{join .SecurityOptions " "}}' 2>/dev/null | grep -q 'name=userns'; }
+raiz_docker() { docker info --format '{{.DockerRootDir}}'; }
+
+if [[ ${1:-} == estado ]]; then
+	if remapeado; then echo "on ($(raiz_docker))"; else echo "off"; fi
+	exit 0
+fi
+[[ ${1:-} == activar || ${1:-} == desactivar ]] || { echo "Usage: userns estado|activar|desactivar" >&2; exit 2; }
+[[ $(id -u) == 0 ]] || { echo "Run it as root" >&2; exit 2; }
+ORDEN=$1
+exec >>"$LOG" 2>&1
+echo "== $(date '+%F %T') userns $ORDEN"
+
+apuntar() {
+	printf '{"estado":"%s","detalle":"%s","cuando":"%s"}\n' "$1" "${2//\"/}" "$(date -u +%FT%TZ)" >"$ESTADO.tmp"
+	mv -f "$ESTADO.tmp" "$ESTADO"
+}
+
+# daemon.json con o sin userns-remap, sin tocar lo demás.
+poner_daemon() {
+	python3 - "$DAEMON" "$1" <<'PY'
+import json, os, sys
+ruta, poner = sys.argv[1], sys.argv[2] == "si"
+try:
+    with open(ruta) as f:
+        d = json.load(f)
+except FileNotFoundError:
+    d = {}
+if poner:
+    d["userns-remap"] = "default"
+else:
+    d.pop("userns-remap", None)
+tmp = ruta + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(d, f, indent="\t")
+    f.write("\n")
+os.chmod(tmp, 0o644)
+os.replace(tmp, ruta)
+PY
+}
+
+reiniciar_docker() {
+	systemctl restart docker.service
+	for _ in $(seq 60); do docker info >/dev/null 2>&1 && return 0; sleep 1; done
+	return 1
+}
+
+compose() { (cd "$NODO_DIR" && docker compose --env-file .env --env-file versiones.env "$@"); }
+hay_nodo() { [[ -f $NODO_DIR/compose.yml && -f $NODO_DIR/.env ]]; }
+
+nodo_parar() {
+	hay_nodo || return 0
+	compose stop -t 30 || true
+	# Las trampas: el sensor las vuelve a crear en el Docker de ahora.
+	docker ps -q --filter label=sugardaddy.trampa | xargs -r docker stop -t 10 >/dev/null || true
+}
+
+nodo_arrancar() {
+	hay_nodo || return 0
+	compose up -d || return 1
+	local s
+	for _ in $(seq 60); do
+		s="$(compose ps --status running --services 2>/dev/null || true)"
+		grep -qx consola <<<"$s" && grep -qx sensor <<<"$s" && grep -qx actualizador <<<"$s" && return 0
+		sleep 5
+	done
+	return 1
+}
+
+datos_sensor() {
+	local d
+	d="$(sed -n 's/^DATOS=//p' "$NODO_DIR/.env" 2>/dev/null | tail -1)"
+	[[ -n $d && -d $d/sensor ]] && echo "$d/sensor"
+}
+
+# Desplaza los dueños de lo que hay bajo una carpeta: +delta (activar) o -delta
+# (desactivar, solo lo que está en el rango remapeado). Con «trampas», ni root ni el
+# sensor (65532): son de la máquina, no de una trampa.
+desplazar() {
+	python3 - "$1" "$2" "$3" "${4:-}" <<'PY'
+import os, sys
+raiz, signo, delta, solo_trampas = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == "trampas"
+SENSOR = 65532
+def nuevo(i):
+    if signo == "+":
+        if solo_trampas and i in (0, SENSOR):
+            return i
+        return i + delta if i < 65536 else i
+    return i - delta if delta <= i < delta + 65536 else i
+def cambiar(p):
+    st = os.lstat(p)
+    u, g = nuevo(st.st_uid), nuevo(st.st_gid)
+    if (u, g) != (st.st_uid, st.st_gid):
+        os.lchown(p, u, g)
+for d, dirs, ficheros in os.walk(raiz):
+    cambiar(d)
+    for n in ficheros + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
+        cambiar(os.path.join(d, n))
+PY
+}
+
+# Las etiquetas de cada volumen del Docker de ahora (compose las mira).
+apuntar_volumenes() {
+	docker volume ls -q >"$TRABAJO/volumenes.txt"
+	: >"$TRABAJO/etiquetas.txt"
+	while read -r v; do
+		printf '%s\t%s\n' "$v" "$(docker volume inspect -f '{{range $k, $x := .Labels}}--label {{$k}}={{$x}} {{end}}' "$v")" >>"$TRABAJO/etiquetas.txt"
+	done <"$TRABAJO/volumenes.txt"
+}
+
+# Copia cada volumen apuntado de la raíz de antes a la de ahora, desplazando dueños.
+copiar_volumenes() {
+	local antes="$1" signo="$2" delta="$3" v etiquetas destino
+	while IFS=$'\t' read -r v etiquetas; do
+		[[ -d $antes/volumes/$v/_data ]] || continue
+		# shellcheck disable=SC2086
+		docker volume inspect "$v" >/dev/null 2>&1 || docker volume create $etiquetas "$v" >/dev/null
+		destino="$(docker volume inspect -f '{{.Mountpoint}}' "$v")"
+		find "$destino" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+		cp -a "$antes/volumes/$v/_data/." "$destino/"
+		desplazar "$destino" "$signo" "$delta"
+		echo "volume $v copied"
+	done <"$TRABAJO/etiquetas.txt"
+}
+
+volver_atras() {
+	echo "ERROR: $1; going back"
+	nodo_parar
+	if [[ $ORDEN == activar ]]; then poner_daemon no; else poner_daemon si; fi
+	reiniciar_docker || true
+	local d
+	if d="$(datos_sensor)"; then
+		if [[ $ORDEN == activar ]]; then desplazar "$d/registros" - "$DELTA"; desplazar "$d/discos" - "$DELTA"; else desplazar "$d/registros" + "$DELTA" trampas; desplazar "$d/discos" + "$DELTA" trampas; fi 2>/dev/null || true
+	fi
+	nodo_arrancar || echo "ERROR: the node does not start after going back"
+	apuntar fallo "$1"
+	exit 1
+}
+
+if [[ $ORDEN == activar ]] && remapeado; then apuntar activado "already on ($(raiz_docker))"; exit 0; fi
+if [[ $ORDEN == desactivar ]] && ! remapeado; then apuntar desactivado "already off"; exit 0; fi
+command -v python3 >/dev/null || { apuntar fallo "python3 is missing"; exit 1; }
+
+ANTES="$(raiz_docker)"
+# Sitio para copiar los volúmenes otra vez (con margen).
+NECESITA=$(($(du -sk "$ANTES/volumes" 2>/dev/null | cut -f1) * 11 / 10 + 1048576))
+LIBRE=$(df -Pk "$(dirname "$ANTES")" | awk 'NR==2 {print $4}')
+((LIBRE > NECESITA)) || { apuntar fallo "not enough disk to copy the volumes (needs ${NECESITA} KiB)"; exit 1; }
+
+apuntar_volumenes
+nodo_parar
+apuntar en-curso "$ORDEN"
+if [[ $ORDEN == activar ]]; then poner_daemon si; else poner_daemon no; fi
+reiniciar_docker || { DELTA=0; volver_atras "Docker does not start with the new setting"; }
+AHORA="$(raiz_docker)"
+# El uid de dockremap: la raíz remapeada se llama <uid>.<gid>.
+RAIZ_REMAP="$AHORA"
+[[ $ORDEN == desactivar ]] && RAIZ_REMAP="$ANTES"
+DELTA="$(basename "$RAIZ_REMAP" | cut -d. -f1)"
+[[ $DELTA =~ ^[0-9]+$ && $DELTA -ge 65536 ]] || volver_atras "unexpected remapped Docker folder $RAIZ_REMAP"
+if [[ $ORDEN == activar ]]; then SIGNO=+; else SIGNO=-; fi
+copiar_volumenes "$ANTES" "$SIGNO" "$DELTA" || volver_atras "could not copy the volumes"
+if d="$(datos_sensor)"; then
+	for c in registros discos; do
+		[[ -d $d/$c ]] || continue
+		if [[ $SIGNO == + ]]; then desplazar "$d/$c" + "$DELTA" trampas; else desplazar "$d/$c" - "$DELTA"; fi \
+			|| volver_atras "could not shift the owners of $d/$c"
+	done
+fi
+nodo_arrancar || volver_atras "the node does not start"
+apuntar "${ORDEN/ar/ado}" "Docker folder $AHORA (the previous one, $ANTES, is kept)"
+echo "== $(date '+%F %T') done: $AHORA"

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Hechos que la máquina dice de sí misma y que el sensor, en su contenedor, no
@@ -30,6 +31,10 @@ var motivoAnfitrion = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 const (
 	topeAnfitrion     = 4096
 	ficherosAnfitrion = 8
+	// La comprobación de AIDE es diaria y reescribe su fichero cada vez. Si lleva más de
+	// esto sin tocarse, ya no se está comprobando (AIDE quitado, su temporizador parado):
+	// un «sin cambios» de entonces no vale.
+	caducaAide = 4 * 24 * time.Hour
 )
 
 func hechosDelAnfitrion(datos string) map[string]any {
@@ -54,6 +59,11 @@ func hechosDelAnfitrion(datos string) map[string]any {
 		if uno == nil {
 			continue
 		}
+		if aide, ok := uno["integridad.aide"].(map[string]any); ok && aide["valor"] == true {
+			if fi, err := os.Stat(filepath.Join(dir, n)); err == nil && ahoraAnfitrion().Sub(fi.ModTime()) > caducaAide {
+				uno["integridad.aide"] = map[string]any{"valor": false, "motivo": "aide.sin-comprobar"}
+			}
+		}
 		if h == nil {
 			h = map[string]any{}
 		}
@@ -65,6 +75,9 @@ func hechosDelAnfitrion(datos string) map[string]any {
 	}
 	return h
 }
+
+// ahoraAnfitrion es el reloj; las pruebas lo cambian.
+var ahoraAnfitrion = time.Now
 
 func hechosDeFichero(ruta string) map[string]any {
 	f, err := os.Open(ruta)

@@ -68,11 +68,19 @@ func (s *servidor) anthropicMessages(w http.ResponseWriter, r *http.Request) {
 	if pet.grande {
 		ev.Aviso = s.avisoGrande()
 	}
+	saldo := saldoBien
+	if estado == http.StatusOK {
+		saldo = s.cobrar(&ev, prompt)
+	}
 	s.reg.escribir(ev)
 	pet.soltar()
 
 	if estado != http.StatusOK {
 		errorAnthropic(w, estado, msg)
+		return
+	}
+	if saldo != saldoBien {
+		s.fallarSaldo(w, r, "anthropic", saldo)
 		return
 	}
 	s.id.usar(m, ahora)
@@ -124,6 +132,8 @@ func errorAnthropic(w http.ResponseWriter, estado int, msg string) {
 		tipo = "invalid_request_error"
 	case http.StatusNotFound:
 		tipo = "not_found_error"
+	case http.StatusGatewayTimeout:
+		tipo = "timeout_error"
 	}
 	escribirJSON(w, estado, obj{{"type", "error"}, {"error", obj{{"type", tipo}, {"message", msg}}}})
 }

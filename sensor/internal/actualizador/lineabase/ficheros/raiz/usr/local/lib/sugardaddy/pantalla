@@ -1,0 +1,608 @@
+#!/bin/bash
+#
+# Pantalla de la consola del appliance de Sugardaddy (tty1 y consola serie).
+#
+# Es lo único que ve quien abre la consola de la VM: no hay login ni shell.
+# Enseña el estado (preparación, red, alta) y deja dar de alta con el código
+# del panel, cambiar la red y el teclado, ver el registro, reiniciar y apagar.
+# Si se cierra por lo que sea, systemd la vuelve a abrir.
+#
+# Solo usa caracteres de Latin-1 (los que pinta la consola de Linux con su
+# fuente de serie): nada de flechas, rayas largas ni puntos suspensivos.
+set -u
+# En UTF-8 pase lo que pase con el entorno de getty (tildes en less y read).
+export LANG=C.UTF-8
+unset LC_ALL
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+umask 022
+trap '' INT QUIT TSTP
+SD=/usr/local/lib/sugardaddy
+B=$'\e[1m' N=$'\e[0m'
+
+# Los textos de los scripts pueden traer «…»: en la consola, tres puntos.
+lat() { local s="$*"; s=${s//…/...}; printf '%s' "$s"; }
+borrar() { printf '\e[H\e[2J'; }
+# Una línea de estado larga, partida por palabras y con la sangría de la
+# columna (la etiqueta ya viene con sus espacios hasta la columna 15).
+en_columna() { printf '%s' "$1"; { lat "$2"; echo; } | fold -s -w 62 | sed '2,$s/^/              /'; }
+pausa() {
+	echo
+	read -r -s -n 1 -p "Press any key to go back." _ || true
+	echo
+}
+pregunta_si() {
+	local r
+	read -r -n 1 -p "$1 (y/n) " r || true
+	echo
+	[[ $r == [yY] ]]
+}
+# El PIN de la pantalla (revisión del 2026-12-02, D4). Quien ve esta consola no ha
+# entrado en ningún sitio; con un PIN puesto, las opciones que cambian la máquina o
+# enseñan secretos lo piden. Lo pone un administrador en la consola web (Settings →
+# Host) y el nodo deja aquí su resumen (PBKDF2), nunca el PIN. Sin fichero, como siempre.
+PIN_FICHERO=$SD_ETC/pantalla.pin
+PIN_FALLOS=$SD_RUN/pin-fallos
+PIN_HASTA=0
+pin_correcto() { # el PIN por la entrada
+	python3 -c '
+import hashlib, hmac, sys
+try:
+    algoritmo, vueltas, sal, resumen = open(sys.argv[1]).read().strip().split("$")
+    vueltas = int(vueltas)
+    bien = (algoritmo == "pbkdf2-sha256" and 10000 <= vueltas <= 9999999 and hmac.compare_digest(
+        hashlib.pbkdf2_hmac("sha256", sys.stdin.buffer.read(), bytes.fromhex(sal), vueltas).hex(), resumen))
+except Exception:
+    bien = False
+sys.exit(0 if bien else 1)' "$PIN_FICHERO"
+}
+pedir_pin() {
+	[[ -s $PIN_FICHERO ]] || return 0
+	# Recién escrito bien, vale cinco minutos: no se pide en cada opción.
+	(( SECONDS < PIN_HASTA )) && return 0
+	local fallos=0 hasta=0 ahora pin=""
+	[[ -r $PIN_FALLOS ]] && read -r fallos hasta < "$PIN_FALLOS"
+	[[ $fallos =~ ^[0-9]{1,3}$ && $hasta =~ ^[0-9]{1,12}$ ]] || { fallos=0; hasta=0; }
+	ahora="$(date +%s)"
+	echo
+	if (( ahora < hasta )); then
+		echo "Too many wrong PINs. Try again in $(( (hasta - ahora + 59) / 60 )) minutes."
+		pausa
+		return 1
+	fi
+	echo "This option asks for the screen PIN (an administrator sets it in the console: Settings, Host)."
+	read -r -s -p "PIN: " pin || true
+	echo
+	if [[ $pin =~ ^[0-9]{6,12}$ ]] && printf '%s' "$pin" | pin_correcto; then
+		rm -f "$PIN_FALLOS"
+		PIN_HASTA=$(( SECONDS + 300 ))
+		return 0
+	fi
+	# Cinco fallos seguidos: cinco minutos sin poder probar.
+	fallos=$(( fallos + 1 ))
+	hasta=0
+	if (( fallos >= 5 )); then
+		fallos=0
+		hasta=$(( ahora + 300 ))
+	fi
+	echo "$fallos $hasta" > "$PIN_FALLOS"
+	sleep 2
+	echo "Wrong PIN."
+	pausa
+	return 1
+}
+
+cabecera() {
+	borrar
+	echo "${B}SUGARDADDY${N}  ·  appliance $APPLIANCE_VERSION  ·  machine $(hostname)"
+	echo "======================================================================"
+	[[ -n ${1:-} ]] && { echo "${B}$1${N}"; echo; }
+}
+
+modo_red() {
+	local m
+	m="$(cat "$SD_ESTADO/red" 2>/dev/null || echo dhcp)"
+	[[ $m == dhcp ]] && echo "automatic (DHCP)" || echo "static"
+}
+
+# El disco de datos (lo decide y lo mide «disco»; docs/diseno/disco-cifrado.md).
+disco_visible() {
+	local c t m
+	c="$(sed -n 's/^DISCO_CIFRADO=//p' "$SD_ETC/disco.env" 2>/dev/null)"
+	t="$(sed -n 's/^DISCO_TPM=//p' "$SD_ETC/disco.env" 2>/dev/null)"
+	m="$(sed -n 's/^DISCO_MOTIVO=//p' "$SD_ETC/disco.env" 2>/dev/null)"
+	case "$c/$t" in
+		si/si) echo "encrypted (LUKS2), key sealed in the TPM" ;;
+		si/no) [[ $m == tpm.no-abrio ]] \
+			&& echo "encrypted (LUKS2); the TPM did not open it at start-up: press 0 to seal it again" \
+			|| echo "encrypted (LUKS2), key on the system disk: no TPM${m:+ ($m)}" ;;
+		si/*) echo "encrypted (LUKS2), key on the system disk: no TPM${m:+ ($m)}" ;;
+		no/*) echo "not encrypted${m:+ ($m)}" ;;
+		*) echo "pending" ;;
+	esac
+}
+
+# La comprobación de integridad de AIDE (la hace «integridad»).
+integridad_visible() {
+	local ok m
+	ok="$(sed -n 's/^AIDE_OK=//p' "$SD_ESTADO/aide.env" 2>/dev/null)"
+	m="$(sed -n 's/^AIDE_MOTIVO=//p' "$SD_ESTADO/aide.env" 2>/dev/null)"
+	case "$ok/$m" in
+		si/*) echo "no changes in the system files (AIDE)" ;;
+		no/aide.cambios) echo "CHANGED system files: see View the log (4), then option 0" ;;
+		no/*) echo "not checked (${m:-aide})" ;;
+		*) echo "pending" ;;
+	esac
+}
+
+ip_principal() { ips_lan | awk '{print $1}' | cut -d/ -f1; }
+
+# Lo que cambia en la pantalla: si no cambia, no se repinta (en la consola
+# serie, repintar cada pocos segundos llenaría el registro).
+firma() {
+	printf '%s|' "$(hostname)" "$(leer_estado preparar)" "$(leer_estado alta)" \
+		"$(ips_lan)" "$(puerta_lan)" "$(dns_lan)" "$(modo_red)" "$(alta_hecha && echo si)" "$(proxy_visible)" \
+		"$(disco_visible)" "$(integridad_visible)" "$([[ -s $SD_GUARDAR ]] && echo guardar)"
+}
+
+pintar() {
+	local prep alta ips consola dominio ip huella
+	cabecera
+	prep="$(leer_estado preparar)"
+	ips="$(ips_lan)"
+	en_columna "Preparation:  " "${prep:-starting...}"
+	echo "Network:      ${ips:-no IP address} · $(modo_red)"
+	echo "              gateway $(puerta_lan || true) · DNS $(dns_lan || true)"
+	echo "Proxy:        $(proxy_visible)"
+	en_columna "Data disk:    " "$(disco_visible)"
+	en_columna "Integrity:    " "$(integridad_visible)"
+	if alta_hecha; then
+		consola="$(valor_alta consola)"
+		dominio="${consola#https://}"
+		dominio="${dominio%%[:/]*}"
+		ip="$(ip_principal)"
+		if [[ $EDICION == community ]]; then
+			echo "Installed:    ${B}Sugardaddy Community $(valor_alta version)${N} ($(valor_alta fecha))"
+		else
+			echo "Enrollment:   ${B}done${N} ($(valor_alta fecha))"
+		fi
+		echo
+		echo "Sugardaddy console:  ${B}${consola:-(check the log)}${N}"
+		# Con la consola por IP no hay registro DNS que crear.
+		if [[ -n $dominio && ! $dominio =~ ^[0-9.]+$ ]]; then
+			echo "  Create an A record in your DNS  $dominio -> ${ip:-<IP of this machine>}"
+		fi
+		# La raíz de la CA del nodo la sirve la consola sin sesión: aquí no hay
+		# shell para sacarla. La huella (SHA-256, 95 caracteres) en dos
+		# mitades, para que quepa en 80 columnas.
+		huella="$(valor_alta huella_ca)"
+		if [[ -n $huella && -n $consola ]]; then
+			echo "  So the browser does not warn, install as a trusted root:"
+			echo "    $consola/ca-raiz.crt"
+			if (( ${#huella} == 95 )); then
+				echo "  Its SHA-256 fingerprint:  ${huella:0:47}"
+				echo "                            ${huella:48}"
+			else
+				echo "  Its SHA-256 fingerprint:  $huella"
+			fi
+		fi
+		huella="$(valor_alta huella_panel)"
+		[[ $EDICION == community ]] && echo "  Sign in as ${B}admin${N} with the initial password (option 7). Updates: Settings."
+		[[ -n $huella ]] && echo "  Central fingerprint (the console shows it in Settings): $huella"
+		[[ -s $SD_GUARDAR ]] && echo "  ${B}Press 7: sign-in details you must save outside this machine.${N}"
+		[[ $(modo_red) == static ]] || echo "  Better with a static IP (option 2) or a reservation in your DHCP."
+	else
+		alta="$(leer_estado alta)"
+		if [[ $EDICION == community ]]; then
+			en_columna "Installation: " "${alta:-pending: press 1 to install Sugardaddy Community}"
+		else
+			en_columna "Enrollment:   " "${alta:-pending: the enrollment code from Central is missing}"
+		fi
+		[[ -s $SD_GUARDAR ]] && echo "  ${B}Press 7: the data disk recovery key you must save outside this machine.${N}"
+	fi
+	echo
+	echo "----------------------------------------------------------------------"
+	if [[ $EDICION == community ]]; then
+		alta_hecha || echo "  1  Install Sugardaddy Community (free)"
+	else
+		alta_hecha || echo "  1  Enroll with the code from SeguridadSI Central"
+	fi
+	echo "  2  Network: automatic (DHCP) or static IP"
+	echo "  3  Keyboard"
+	echo "  4  View the log"
+	echo "  5  Restart        6  Shut down        0  Data disk and file integrity"
+	[[ -s $SD_GUARDAR ]] && echo "  7  Sign-in details"
+	echo "  8  Outbound proxy        T  Time servers (NTP)"
+	alta_hecha && echo "  9  Open the console to everyone for 24 hours (if you are locked out)"
+	echo "----------------------------------------------------------------------"
+	echo "Press the number of the option."
+}
+
+menu_community() {
+	local empresa rc
+	cabecera "INSTALL SUGARDADDY COMMUNITY"
+	if alta_hecha; then
+		echo "Sugardaddy is already installed (console: $(valor_alta consola))."
+		pausa
+		return
+	fi
+	echo "This installs the latest version of Sugardaddy Community signed by SeguridadSI,"
+	echo "from its public repository on GitHub. It is free and needs no registration."
+	echo
+	echo "This machine must reach the Internet over HTTPS (port 443), directly or through"
+	echo "your proxy (option 8). The console will be at https://$(ip_principal || echo '<this machine>')"
+	echo "Better with a static IP (option 2) or a reservation in your DHCP."
+	echo
+	read -r -p "Your company name (empty: go back): " empresa || return
+	[[ -z ${empresa// /} ]] && return
+	pregunta_si "Install Sugardaddy Community for \"$empresa\"?" || return
+	echo
+	"$SD/community" "$empresa"
+	rc=$?
+	echo
+	case $rc in
+		0) echo "${B}Done.${N} Write down the initial password (option 7 on the main screen)." ;;
+		2) echo "Type the company name again." ;;
+		10 | 30) echo "Nothing was installed: fix what it says above and try again." ;;
+		*) echo "The installation did not finish. Check \"View the log\" and try again." ;;
+	esac
+	pausa
+}
+
+menu_alta() {
+	local linea limpio rc otro bueno
+	[[ $EDICION == community ]] && { menu_community; return; }
+	cabecera "ENROLL WITH SEGURIDADSI CENTRAL"
+	if alta_hecha; then
+		echo "This machine is already enrolled (console: $(valor_alta consola))."
+		pausa
+		return
+	fi
+	echo "Type the enrollment code (32 letters and numbers) or paste the whole line"
+	echo "that Central gives you:  curl -fsSL https://.../instalar/<code> | sudo bash"
+	echo "Upper and lower case matter. Empty line: go back."
+	echo "Then Central asks for the 6-digit PIN that SeguridadSI gave you separately."
+	echo
+	echo "This machine must be able to reach the Internet over HTTPS (port 443),"
+	echo "directly or through your proxy (option 8 on the main screen)."
+	echo
+	read -r -p "Code or line: " linea || return
+	limpio="$(printf '%s' "$linea" | tr -d '[:space:]')"
+	[[ -z $limpio ]] && return
+	if [[ $limpio =~ ^[A-Za-z0-9_-]+$ ]]; then
+		echo
+		echo "You typed:  $(printf '%s' "$limpio" | sed 's/.\{4\}/& /g')  (${#limpio} characters)"
+		pregunta_si "Is it correct?" || return
+	fi
+	# Una línea de otro panel que el de SeguridadSI: se avisa, porque lo que
+	# descargue se ejecuta en esta máquina y la línea la puede mandar cualquiera.
+	# El panel se saca igual que en «alta» (la primera dirección con su código): con otra
+	# lectura, una línea con dos direcciones enseñaría una y daría de alta en la otra.
+	local de_alta
+	de_alta="$(printf '%s' "$linea" | tr -d '\r' | grep -oE 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/instalar/[A-Za-z0-9_-]+' | head -1)"
+	if [[ -n $de_alta ]]; then
+		otro="${de_alta#*://}"
+		otro="${otro%%/instalar/*}"
+		bueno="${PANEL_POR_DEFECTO#https://}"
+		if [[ $otro != "$bueno" ]]; then
+			echo
+			echo "${B}Careful:${N} this line is from $otro, which is not SeguridadSI Central ($bueno)."
+			echo "Continue only if SeguridadSI gave it to you."
+			pregunta_si "Continue with $otro?" || return
+		fi
+	fi
+	echo
+	"$SD/alta" "$linea"
+	rc=$?
+	echo
+	case $rc in
+		0) echo "${B}Done.${N} The Sugardaddy console now appears on the main screen." ;;
+		2) echo "The code has not been used: type it again." ;;
+		10 | 30) echo "The code is still valid: fix what it says above and try again." ;;
+		*) echo "Request a new code in SeguridadSI Central and try again." ;;
+	esac
+	pausa
+}
+
+menu_red() {
+	local op ip puerta dns
+	cabecera "NETWORK"
+	echo "Now:     $(ips_lan || true) · $(modo_red)"
+	echo "         gateway $(puerta_lan || true) · DNS $(dns_lan || true)"
+	echo
+	echo "  1  Automatic (DHCP)"
+	echo "  2  Static IP"
+	echo "  Any other key: go back"
+	echo
+	read -r -s -n 1 op || return
+	case $op in
+		1)
+			pregunta_si "Switch to DHCP? The connection drops for a few seconds." || return
+			"$SD/red" dhcp
+			"$SD/integridad" marcar pantalla 2>/dev/null
+			sleep 3
+			pausa
+			;;
+		2)
+			echo "Static IP. Ask whoever runs the network for a free IP on the same network as"
+			echo "the devices to monitor (one the DHCP does not hand out)."
+			echo
+			read -r -p "IP and mask (e.g. 192.168.1.50/24): " ip || return
+			[[ -z $ip ]] && return
+			read -r -p "Gateway (e.g. 192.168.1.1):          " puerta || return
+			read -r -p "DNS, separated by commas (e.g. 192.168.1.10,192.168.1.11): " dns || return
+			echo
+			"$SD/red" fija "$ip" "$puerta" "$dns"
+			"$SD/integridad" marcar pantalla 2>/dev/null
+			sleep 3
+			if alta_hecha; then
+				echo
+				echo "If the IP has changed, change the DNS record of the console too."
+			fi
+			pausa
+			;;
+	esac
+}
+
+# Rodea a un texto con %XX lo que no puede ir tal cual en la URL del proxy.
+codificar() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
+
+menu_proxy() {
+	local op url usuario clave excepciones ca linea pem anfitrion
+	cabecera "OUTBOUND PROXY"
+	echo "Now:  $(proxy_visible)"
+	[[ -n "$(valor_proxy SUGARDADDY_NO_PROXY)" ]] && echo "      not for: $(valor_proxy SUGARDADDY_NO_PROXY)"
+	echo
+	echo "If this network only reaches the Internet through a proxy, set it here. The"
+	echo "system, Docker and the Sugardaddy node use it; your local network does not."
+	echo
+	echo "  1  Set the proxy"
+	echo "  2  Remove the proxy (go out directly)"
+	echo "  3  Test the destinations Sugardaddy needs"
+	echo "  Any other key: go back"
+	read -r -s -n 1 op || return
+	case $op in
+		1)
+			echo
+			read -r -p "Proxy address and port (e.g. proxy.company.local:3128): " anfitrion || return
+			anfitrion="${anfitrion#http://}"
+			anfitrion="${anfitrion%/}"
+			[[ -z $anfitrion ]] && return
+			[[ $anfitrion =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]] || { echo "Write it as name:port, e.g. proxy.company.local:3128"; pausa; return; }
+			read -r -p "User (empty if it does not ask for one): " usuario || return
+			clave=""
+			if [[ -n $usuario ]]; then
+				read -r -s -p "Password: " clave || return
+				echo
+			fi
+			url="http://$anfitrion"
+			[[ -n $usuario ]] && url="http://$(codificar "$usuario"):$(codificar "$clave")@$anfitrion"
+			read -r -p "Not through the proxy (internal names or networks, comma-separated): " excepciones || return
+			echo
+			echo "If the proxy inspects HTTPS, paste its CA certificate (the root your company"
+			echo "installs on its computers), from -----BEGIN CERTIFICATE----- to -----END"
+			echo "CERTIFICATE-----. If it does not, press Enter."
+			pem=""
+			while IFS= read -r linea; do
+				[[ -z $pem && -z $linea ]] && break
+				pem+="$linea"$'\n'
+				[[ $linea == *"-----END CERTIFICATE-----"* ]] && break
+			done
+			ca=""
+			if [[ -n $pem ]]; then
+				ca="$(mktemp "$SD_RUN/ca.XXXXXX")"
+				printf '%s' "$pem" > "$ca"
+			fi
+			echo
+			"$SD/proxy" poner "$url" "$excepciones" "$ca"
+			"$SD/integridad" marcar pantalla 2>/dev/null
+			[[ -n $ca ]] && rm -f "$ca"
+			echo
+			echo "Testing:"
+			"$SD/proxy" probar
+			pausa
+			;;
+		2)
+			pregunta_si "Remove the proxy? This machine will go out directly." || return
+			"$SD/proxy" quitar
+			"$SD/integridad" marcar pantalla 2>/dev/null
+			pausa
+			;;
+		3)
+			echo
+			"$SD/proxy" probar
+			pausa
+			;;
+	esac
+}
+
+# Servidores de hora (hora): los de la empresa, o los de serie.
+menu_hora() {
+	local op lista
+	cabecera "TIME SERVERS (NTP)"
+	"$SD/hora" ver
+	echo
+	echo "A reliable clock keeps the evidence of each attack valid. If your company has"
+	echo "its own time servers (or must use them), set them here: then only those are used."
+	echo
+	echo "  1  Set the time servers"
+	echo "  2  Go back to the default ones (Ubuntu's and those from the DHCP)"
+	echo "  Any other key: go back"
+	read -r -s -n 1 op || return
+	case $op in
+		1)
+			echo
+			read -r -p "Servers (names or IPs, separated by spaces or commas): " lista || return
+			[[ -z $lista ]] && return
+			# shellcheck disable=SC2086
+			"$SD/hora" poner $lista
+			"$SD/integridad" marcar pantalla 2>/dev/null
+			pausa
+			;;
+		2)
+			pregunta_si "Go back to the default time servers?" || return
+			"$SD/hora" quitar
+			"$SD/integridad" marcar pantalla 2>/dev/null
+			pausa
+			;;
+	esac
+}
+
+# Volver a sellar la clave del disco de datos al TPM (disco resellar), tras un
+# arranque que pidió la clave de recuperación. La clave, sin eco.
+resellar_tpm() {
+	local clave rc
+	echo
+	echo "Use it after this machine asked for the data disk recovery key at start-up"
+	echo "(for example, after moving it to another hypervisor): from then on its TPM"
+	echo "opens the data disk again without asking."
+	echo
+	echo "Type the recovery key (8 groups of 8 letters separated by '-'). It is not"
+	echo "shown as you type. Empty line: go back."
+	read -r -s -p "Recovery key: " clave || return
+	echo
+	[[ -z $clave ]] && return
+	echo "Sealing..."
+	printf '%s\n' "$clave" | "$SD/disco" resellar 2>> "$SD_LOG/disco.log"
+	rc=$?
+	clave=""
+	(( rc == 2 )) && echo "Nothing has changed: try again."
+	pausa
+}
+
+# Dar por buenos los ficheros de ahora como base de AIDE (integridad aceptar).
+aceptar_integridad() {
+	echo
+	echo "Accept the system files as they are now as the new integrity baseline. Do it"
+	echo "only if you know why they changed (View the log, option 4, lists them)."
+	echo
+	pregunta_si "Accept the current files?" || return
+	echo "Building the baseline (a few minutes)..."
+	if "$SD/integridad" aceptar >/dev/null 2>&1; then
+		echo "Done."
+	else
+		echo "It could not be built: see View the log (option 4)."
+	fi
+	pausa
+}
+
+menu_disco() {
+	local op
+	cabecera "DATA DISK AND FILE INTEGRITY"
+	en_columna "Data disk:    " "$(disco_visible)"
+	en_columna "Integrity:    " "$(integridad_visible)"
+	echo
+	echo "  1  Seal the data disk key to this machine's TPM again"
+	echo "  2  Accept the current system files as the integrity baseline"
+	echo "  Any other key: go back"
+	read -r -s -n 1 op || return
+	case $op in
+		1) resellar_tpm ;;
+		2) aceptar_integridad ;;
+	esac
+}
+
+abrir_consola() {
+	cabecera "OPEN THE CONSOLE TO EVERYONE"
+	echo "Use it only if nobody can open the console because of its address list."
+	echo "For 24 hours the console answers any address; the console shows it in red"
+	echo "and records it in its audit log. Then it goes back to the list."
+	echo
+	pregunta_si "Open the console to everyone for 24 hours?" || return
+	touch /opt/sugardaddy/abrir-consola
+	echo "Done: within a minute the console answers any address."
+	pausa
+}
+
+menu_teclado() {
+	local op disp
+	cabecera "CONSOLE KEYBOARD"
+	echo "It only affects what is typed on this VM screen."
+	echo
+	echo "  1  Spanish (Spain)     2  Latin American     3  English (US)"
+	echo "  4  Portuguese          5  French            6  German"
+	echo "  Any other key: go back"
+	read -r -s -n 1 op || return
+	case $op in
+		1) disp=es ;; 2) disp=latam ;; 3) disp=us ;; 4) disp=pt ;; 5) disp=fr ;; 6) disp=de ;;
+		*) return ;;
+	esac
+	sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$disp\"/; s/^XKBVARIANT=.*/XKBVARIANT=\"\"/" /etc/default/keyboard
+	"$SD/integridad" marcar pantalla 2>/dev/null
+	[[ $(tty) == /dev/tty[0-9]* ]] && setupcon -k --force >/dev/null 2>&1
+	echo
+	echo "Keyboard: $disp."
+	sleep 1
+}
+
+ver_registro() {
+	local f tmp
+	tmp="$(mktemp "$SD_RUN/registro.XXXXXX")"
+	for f in alta desatendido preparar temprano integridad; do
+		[[ -s $SD_LOG/$f.log ]] || continue
+		{ echo "=== $f ==="; tail -n 200 "$SD_LOG/$f.log"; echo; } >> "$tmp"
+	done
+	[[ -s $tmp ]] || echo "There is nothing in the log yet." > "$tmp"
+	# LESSSECURE: sin órdenes de shell, sin editor y sin abrir otros ficheros.
+	LESSSECURE=1 LESSHISTFILE=- LESSCHARSET=utf-8 less -R -P "Log (arrow keys to move, q to quit)" +G "$tmp"
+	rm -f "$tmp"
+}
+
+# Tras un alta desatendida: lo que el instalador enseña una sola vez (ver alta).
+ver_guardar() {
+	[[ -s $SD_GUARDAR ]] || return
+	cabecera "SIGN-IN DETAILS"
+	cat "$SD_GUARDAR"
+	echo
+	if pregunta_si "Saved outside this machine? Answering y deletes them from here."; then
+		rm -f "$SD_GUARDAR"
+	fi
+}
+
+apagar_o_reiniciar() {
+	cabecera
+	if [[ $1 == reboot ]]; then
+		pregunta_si "Restart the machine? The decoys stop working for a couple of minutes." && systemctl reboot
+	else
+		pregunta_si "Shut down the machine? The decoys stop working until it is turned on again." && systemctl poweroff
+	fi
+}
+
+# En la consola de la VM se repinta también cada medio minuto, por si algún
+# mensaje del sistema ha ensuciado la pantalla; en la serie, solo si cambia.
+EN_TTY=no
+[[ "$(tty 2>/dev/null)" == /dev/tty[0-9]* ]] && EN_TTY=si
+ultima=""
+pintada=0
+while true; do
+	actual="$(firma)"
+	if [[ $actual != "$ultima" ]] || { [[ $EN_TTY == si ]] && (( SECONDS - pintada >= 30 )); }; then
+		# Se compone entera y se escribe de golpe: en una máquina lenta, pintar
+		# línea a línea deja ver la pantalla a medias.
+		dibujo="$(pintar)"
+		printf '%s\n' "$dibujo"
+		ultima="$actual"
+		pintada=$SECONDS
+	fi
+	tecla=""
+	read -r -s -n 1 -t 5 tecla
+	rc=$?
+	# Más de 128: se acabó la espera (normal). Otro error: la consola no está
+	# (colgada, sin puerto serie); no girar en vacío.
+	(( rc != 0 && rc <= 128 )) && sleep 5
+	case $tecla in
+		1) alta_hecha || menu_alta ;;
+		2) pedir_pin && menu_red ;;
+		3) menu_teclado ;;
+		4) ver_registro ;;
+		5) apagar_o_reiniciar reboot ;;
+		6) apagar_o_reiniciar poweroff ;;
+		7) pedir_pin && ver_guardar ;;
+		8) pedir_pin && menu_proxy ;;
+		t | T) pedir_pin && menu_hora ;;
+		9) alta_hecha && pedir_pin && abrir_consola ;;
+		0) pedir_pin && menu_disco ;;
+		*) continue ;;
+	esac
+	ultima=""
+done

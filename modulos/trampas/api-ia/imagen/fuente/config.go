@@ -24,6 +24,9 @@ type conf struct {
 	// semilla de la identidad de esta trampa (SD_IA_SEMILLA). Vacía: la que
 	// se guarda junto al registro, creada al azar la primera vez.
 	semilla string
+	// primeraInstalacion (SD_IA_PRIMERA_INSTALACION=si): la fachada de un
+	// Open WebUI recién instalado, sin reclamar para cada IP (alta.go).
+	primeraInstalacion bool
 
 	maxConex   int   // SD_IA_MAX_CONN: conexiones a la vez en total
 	maxConexIP int   // SD_IA_MAX_CONN_IP: conexiones a la vez de una misma IP
@@ -57,6 +60,8 @@ func cargarConf() conf {
 		resumen:    time.Duration(envN("SD_IA_RESUMEN_S", 300)) * time.Second,
 		pausa:      time.Duration(envN("SD_IA_PAUSA_MS", 60)) * time.Millisecond,
 	}
+	// Apagado salvo «si» exacto.
+	c.primeraInstalacion = os.Getenv("SD_IA_PRIMERA_INSTALACION") == "si"
 	return c.conMinimos()
 }
 

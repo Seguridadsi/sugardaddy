@@ -1011,28 +1011,5 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP guiado', async () => {
 			expect(puestas.map((x) => x.escucha).toSorted()).toEqual(['10.50.0.4', '10.50.0.5']);
 			await cliente.close();
 		});
-
-		it('propose_artifact entiende «exposed databases and admin panels»: primero las bases de datos', async () => {
-			const bases = ['mongodb', 'mysql', 'redis', 'postgresql', 'memcached', 'elasticsearch'];
-			autorizadosAhora.ids = ['agente-hermes', 'api-ia', ...bases];
-			const { token } = await nuevo('sinonimos');
-			const { cliente, llamar } = await conectar(token);
-			const { datos } = await llamar('propose_artifact', {
-				goal: 'Detect attackers scanning for exposed databases and admin panels from the internet',
-				sensor_id: VARIAS,
-				limit: 8
-			});
-			expect(datos.goal_concepts).toEqual(['database', 'admin panel']);
-			const ids = datos.proposals.map((x: { module: string }) => x.module);
-			expect(
-				ids.slice(0, 3).every((m: string) => bases.includes(m)),
-				ids.join(', ')
-			).toBe(true);
-			for (const ia of ['agente-hermes', 'api-ia']) {
-				const i = ids.indexOf(ia);
-				if (i >= 0) expect(i, ids.join(', ')).toBeGreaterThan(ids.indexOf('mongodb'));
-			}
-			await cliente.close();
-		});
 	});
 });

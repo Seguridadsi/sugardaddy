@@ -1,7 +1,7 @@
 {
 	"amd64": {
-		"etiqueta": "0.1.6",
-		"fecha": "2026-11-28",
+		"etiqueta": "0.1.10",
+		"fecha": "2026-12-02",
 		"llamadas": [
 			"accept4",
 			"arch_prctl",

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sugardaddy: daily file integrity check (AIDE)
+Documentation=file:/usr/local/lib/sugardaddy/integridad
+After=sugardaddy-preparar.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/sugardaddy/integridad comprobar
+Nice=19
+IOSchedulingClass=idle

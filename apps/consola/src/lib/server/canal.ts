@@ -460,6 +460,11 @@ export type AntesCloud = {
 	baja: string;
 	/* Las claves que dejó el actualizador en .env (community y delegaciones). */
 	clavesCommunity?: string;
+	/*
+	 * El aviso firmado por el panel con el que pasó el nodo: se lo da a sus sensores remotos, que
+	 * lo comprueban con las claves del panel que fijaron ellos (bajaParaSensorRemoto).
+	 */
+	aviso?: AvisoBajaFirmado;
 };
 
 /* Lo que tiene que ver la persona antes del cambio, aunque la baja ya dure 30 días. */
@@ -599,7 +604,8 @@ export async function pasadoACommunity(b: {
 		nodo: c.nodo,
 		panel: c.panel,
 		baja: a.baja,
-		...(claves ? { clavesCommunity: claves } : {})
+		...(claves ? { clavesCommunity: claves } : {}),
+		aviso: { aviso: f!.aviso, firma: f!.firma, ...(f!.firmas ? { firmas: f!.firmas } : {}) }
 	} satisfies AntesCloud);
 	await guardarAjuste('canal-historico', historico);
 	await db.delete(s.ajustes).where(inArray(s.ajustes.clave, ['canal', 'baja-aviso']));
@@ -610,6 +616,62 @@ export async function pasadoACommunity(b: {
 		cliente: c.cliente,
 		panel: c.panel,
 		baja: a.baja
+	});
+	return true;
+}
+
+/*
+ * Los sensores remotos del nodo siguen al nodo (GET /api/sensor/baja, con el token del sensor).
+ * Mientras el nodo es de un panel: quién es y las claves del panel, que el actualizador del
+ * sensor fija la primera vez, como el del nodo. Solo cuando el nodo ya pasó a Community: el canal
+ * histórico y el aviso firmado con el que pasó. El actualizador del sensor no se fía de esto:
+ * comprueba el aviso él mismo con sus claves fijadas (sensor/internal/actualizador/baja.go,
+ * VerificarAvisoBajaDelNodo). Un nodo que pasó antes de guardarse el aviso no tiene nada que dar.
+ */
+export async function bajaParaSensorRemoto() {
+	const c = await leer();
+	if (c)
+		return { canal: { nodo: c.nodo, cliente: c.cliente, claves: clavesDelPanel(c) }, aviso: null };
+	const a = await antesCloud();
+	const h = await canalHistorico();
+	if (!a || !h || a.nodo !== h.nodo || a.cliente !== h.cliente) return { canal: null, aviso: null };
+	return {
+		canal: { nodo: h.nodo, cliente: h.cliente, claves: clavesDelPanel(h) },
+		aviso: a.aviso ?? null
+	};
+}
+
+async function canalHistorico(): Promise<Omit<Canal, 'clavePrivada'> | null> {
+	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'canal-historico'));
+	return (f?.valor as Omit<Canal, 'clavePrivada'> | undefined) ?? null;
+}
+
+/*
+ * Un sensor remoto dice que ha pasado a Community (POST /api/sensor/baja). Solo se apunta en la
+ * auditoría, y solo si el nodo ya pasó y el aviso es el firmado por el panel para este nodo y
+ * este cliente con la baja de 30 días: lo que diga el sensor sin eso no se apunta.
+ */
+export async function sensorRemotoPasadoACommunity(
+	sensor: string,
+	b: { nodo?: unknown; cliente?: unknown; aviso?: unknown }
+): Promise<boolean> {
+	const a = await antesCloud();
+	const h = await canalHistorico();
+	if (!a || !h || b.nodo !== a.nodo || b.cliente !== a.cliente) return false;
+	const f = b.aviso as AvisoBajaFirmado | undefined;
+	const emitido = (() => {
+		try {
+			return Date.parse(JSON.parse(String(f?.aviso)).emitido);
+		} catch {
+			return NaN;
+		}
+	})();
+	if (!Number.isFinite(emitido)) return false;
+	const v = verificarAvisoBaja(clavesDelPanel(h), f, { nodo: a.nodo, cliente: a.cliente }, emitido);
+	if (!v.ok || !bajaCumplida(v.aviso)) return false;
+	await auditar(`sensor ${sensor}`, 'remote sensor moved to the Community channel', {
+		cliente: a.cliente,
+		baja: v.aviso.baja
 	});
 	return true;
 }

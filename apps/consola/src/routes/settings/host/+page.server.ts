@@ -9,7 +9,9 @@ import {
 	estadoEstricto,
 	estrictoEfectivo,
 	guardarAjusteAnfitrion,
+	guardarPinPantalla,
 	hechosAnfitrion,
+	pinPantalla,
 	maquinasSensores
 } from '$lib/server/anfitrion';
 import { estadoIntegridad } from '$lib/server/integridad';
@@ -27,6 +29,7 @@ export const load = async ({ locals }) => {
 	const integridad = await estadoIntegridad();
 	return {
 		integridad,
+		pin: await pinPantalla(),
 		integridadVieja:
 			!!integridad && Date.now() - new Date(integridad.comprobado).getTime() > 30 * 60_000,
 		ajuste,
@@ -49,6 +52,22 @@ const lineas = (v: FormDataEntryValue | null) =>
 		.filter(Boolean);
 
 export const actions = {
+	/* El PIN de la pantalla del appliance: ponerlo (o cambiarlo) y dejarla sin PIN. */
+	pin: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const f = await request.formData();
+		const pin = String(f.get('pin') ?? '');
+		if (pin !== String(f.get('repetido') ?? ''))
+			return fail(400, { error: 'The two PINs are not the same.' });
+		const r = await guardarPinPantalla(u.correo, pin);
+		if (!r.ok) return fail(400, { error: r.error });
+		return { mensaje: 'PIN saved. The appliance screen asks for it within half an hour.' };
+	},
+	sinPin: async ({ locals }) => {
+		const u = exigir(locals, 'ajustes');
+		await guardarPinPantalla(u.correo, null);
+		return { mensaje: 'No PIN now. The appliance screen stops asking within half an hour.' };
+	},
 	guardar: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
 		const f = await request.formData();

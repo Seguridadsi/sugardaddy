@@ -19,6 +19,10 @@ package actualizador
 //
 // Un 401, un panel caído o un nodo desconocido no llegan nunca aquí como aviso: la consola no
 // tiene nada firmado que dar, y lo que diera sin firma del panel no vale.
+//
+// Los sensores remotos del nodo (otras máquinas, con su propio actualizador) siguen al nodo con
+// el mismo código (Baja con Remoto): cuando el nodo ya pasó, la consola les da el aviso firmado con
+// el que lo hizo y cada uno lo comprueba con las claves del panel que fijó él.
 
 import (
 	"bytes"
@@ -197,6 +201,19 @@ func fechaAviso(s string) (time.Time, bool) {
 // VerificarAvisoBaja: firma del panel (con las claves que se dan), forma, que sea para ese nodo
 // y ese cliente, y que esté vigente. Como verificarAvisoBaja en TypeScript.
 func VerificarAvisoBaja(claves []string, f AvisoBajaFirmado, nodo, cliente string, ahora time.Time) (AvisoBaja, error) {
+	return verificarAviso(claves, f, nodo, cliente, ahora, true)
+}
+
+// VerificarAvisoBajaDelNodo: lo mismo, pero para el aviso con el que el nodo ya pasó a
+// Community, que es lo que recibe un sensor remoto (Baja con Remoto). No caduca a las 2 horas: el nodo
+// lo comprobó vigente al usarlo, y el sensor remoto puede llegar días después (apagado, sin red).
+// Sigue sin valer uno con fecha del futuro. Firmado por el panel, para su nodo y su cliente, y
+// con la baja de 30 días, no lo puede fabricar la consola.
+func VerificarAvisoBajaDelNodo(claves []string, f AvisoBajaFirmado, nodo, cliente string, ahora time.Time) (AvisoBaja, error) {
+	return verificarAviso(claves, f, nodo, cliente, ahora, false)
+}
+
+func verificarAviso(claves []string, f AvisoBajaFirmado, nodo, cliente string, ahora time.Time, caduca bool) (AvisoBaja, error) {
 	var a AvisoBaja
 	for _, x := range f.Firmas {
 		if !huellaFirma.MatchString(x.Clave) || x.Firma == "" {
@@ -232,7 +249,7 @@ func VerificarAvisoBaja(claves []string, f AvisoBajaFirmado, nodo, cliente strin
 	if emitido.After(ahora.Add(VigenciaAvisoBaja)) {
 		return AvisoBaja{}, errors.New("the notice has an invalid issue date")
 	}
-	if emitido.Before(ahora.Add(-VigenciaAvisoBaja)) {
+	if caduca && emitido.Before(ahora.Add(-VigenciaAvisoBaja)) {
 		return AvisoBaja{}, errors.New("the notice has expired")
 	}
 	return a, nil
@@ -336,15 +353,32 @@ func leerAntesCloud(dir string) (AntesCloud, bool) {
 	return a, true
 }
 
-// Baja es la vuelta del actualizador del nodo que mira la baja (solo en el nodo, no en un sensor
-// remoto).
+// Baja es la vuelta del actualizador que mira la baja: la del nodo y, con Remoto, la de un sensor
+// en otra máquina.
+//
+// Un sensor remoto sigue a su nodo: habla con la consola por la ruta de los sensores
+// (/api/sensor/baja, con el token del sensor), fija las claves del panel la primera vez que la
+// consola se las da, como el nodo, y solo recibe aviso cuando el nodo ya pasó: el mismo aviso
+// firmado por el panel con el que lo hizo (VerificarAvisoBajaDelNodo, sin caducidad de 2 horas).
+// Las claves de Community las trae, como en el nodo, una versión de Cloud firmada
+// (PUBLICACION_CLAVES_COMMUNITY en su .env, aplicarConfianza vale para los dos modos); la consola
+// no da ninguna. Cambia su .env igual que el nodo, una sola vez y solo hacia Community.
 type Baja struct {
 	Consola string // p. ej. http://consola:3000
 	Token   string
 	HTTP    *http.Client
-	Local   string // la carpeta del nodo dentro de este contenedor
+	Local   string // la carpeta del nodo (o del sensor remoto) dentro de este contenedor
+	Remoto  bool   // un sensor en otra máquina, que sigue a su nodo
 	Log     func(string, ...any)
 	Ahora   func() time.Time
+}
+
+// ruta: la de la consola que le toca, según sea el nodo o un sensor remoto.
+func (b *Baja) ruta() string {
+	if b.Remoto {
+		return "/api/sensor/baja"
+	}
+	return "/api/actualizador/baja"
 }
 
 func (b *Baja) log(m string, args ...any) {
@@ -422,7 +456,11 @@ func (b *Baja) Vuelta(ctx context.Context) (bool, error) {
 	if fijadas, ok = LeerClavesFijadas(b.Local); !ok || r.Aviso == nil {
 		return false, nil
 	}
-	aviso, err := VerificarAvisoBaja(fijadas.Claves, *r.Aviso, fijadas.Nodo, fijadas.Cliente, b.ahora())
+	verificar := VerificarAvisoBaja
+	if b.Remoto {
+		verificar = VerificarAvisoBajaDelNodo
+	}
+	aviso, err := verificar(fijadas.Claves, *r.Aviso, fijadas.Nodo, fijadas.Cliente, b.ahora())
 	if err != nil {
 		return false, fmt.Errorf("offboarding notice rejected: %w", err)
 	}
@@ -502,7 +540,11 @@ func (b *Baja) cambiar(env map[string]string, envRuta string, aviso AvisoBaja, f
 			return fmt.Errorf("cannot rewrite .env: %w", err)
 		}
 	}
-	b.log("node moved from Cloud to Community after the customer was offboarded",
+	que := "node"
+	if b.Remoto {
+		que = "remote sensor"
+	}
+	b.log(que+" moved from Cloud to Community after the customer was offboarded",
 		"cliente", aviso.Cliente, "baja", aviso.Baja, "registro", FicheroAntesCloud)
 	return nil
 }
@@ -566,7 +608,7 @@ func guardarAntesCloud(dir string, a AntesCloud, nuevo bool) error {
 
 func (b *Baja) pedir(ctx context.Context) (respuestaBaja, error) {
 	var r respuestaBaja
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.Consola+"/api/actualizador/baja", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.Consola+b.ruta(), nil)
 	if err != nil {
 		return r, err
 	}
@@ -576,7 +618,8 @@ func (b *Baja) pedir(ctx context.Context) (respuestaBaja, error) {
 		return r, err
 	}
 	defer resp.Body.Close()
-	// Una consola anterior no tiene la ruta: nada que hacer.
+	// Una consola anterior no tiene la ruta: nada que hacer. Un 401 (token malo o la consola
+	// de otro) es un error y tampoco cambia nada.
 	if resp.StatusCode == http.StatusNotFound {
 		return r, nil
 	}
@@ -589,7 +632,7 @@ func (b *Baja) pedir(ctx context.Context) (respuestaBaja, error) {
 func (b *Baja) informar(ctx context.Context, a AntesCloud, claves string) error {
 	cuerpo, _ := json.Marshal(map[string]any{"nodo": a.Nodo, "cliente": a.Cliente,
 		"clavesCommunity": soloCommunity(claves), "aviso": a.Aviso})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.Consola+"/api/actualizador/baja", bytes.NewReader(cuerpo))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.Consola+b.ruta(), bytes.NewReader(cuerpo))
 	if err != nil {
 		return err
 	}

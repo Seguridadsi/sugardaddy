@@ -33,6 +33,20 @@ const (
 	// que hace `ollama create`); no sube nada.
 	evBlobCheck = "ia.model.blob.check"
 
+	// Idea 2 («Se acabó el saldo», saldo.go): el error de saldo tras unos
+	// usos, y guardar o probar una conexión con clave o endpoint propios.
+	evLLMQuota    = "ia.llm.quota"
+	evLLMSettings = "ia.llm.settings"
+	evLLMTest     = "ia.llm.test"
+
+	// Idea 5 (primera instalación abierta, alta.go): crear la primera cuenta
+	// de administrador (el sufijo .console.takeover lo busca la consola para
+	// «mismo operador»: no cambiarlo), un alta denegada y la entrada con la
+	// cuenta creada.
+	evTakeover     = "ia.console.takeover"
+	evSetupDenied  = "ia.setup.denied"
+	evConsoleLogin = "ia.console.login"
+
 	// Avisos del propio registro y de los topes.
 	evRechazos    = "ia.session.rechazos"
 	evLogOmitidos = "ia.log.omitidos"

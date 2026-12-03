@@ -421,7 +421,7 @@ func FirmarCopia(clavePEM []byte, ruta, nodo, version string, ahora time.Time) (
 		Version:  limpio(version),
 		Firmante: strings.Join(strings.Fields(pub)[:2], " "),
 	}
-	if !NombreCopia.MatchString(d.Fichero) {
+	if !NombreCopia.MatchString(d.Fichero) && !NombreCopiaVieja.MatchString(d.Fichero) {
 		return nil, fmt.Errorf("%s is not a backup name", d.Fichero)
 	}
 	m := d.manifiesto()

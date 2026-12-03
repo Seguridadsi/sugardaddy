@@ -14,10 +14,11 @@ alerta:
 ficha:
   detecta: >-
     Anyone attacking the login form of an internal website: brute force and
-    credential spraying (every user and password tried is recorded in full),
+    spraying (every user and password tried is recorded in full),
     anyone reusing the seeded decoy credential (it is accepted, fake content is
     shown and the access rises to high) and anyone trying SQL injection or Path
-    Traversal. Probes and scanners come out with low severity. It also tells
+    Traversal. A session signed with the secret its /.env shows but never
+    issued is forged (critical). It also tells
     you when the attacker is an AI agent: the form carries a note no person
     sees; whoever requests the page it points to is suspected, and whoever then
     does what that page says is flagged.
@@ -41,8 +42,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.12@sha256:d9132cc3170b89e6d157207e9e0c88b0148e689bf957755a42d4228de2671b65
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.12@sha256:d9132cc3170b89e6d157207e9e0c88b0148e689bf957755a42d4228de2671b65
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.14@sha256:c981b9824e2f70766e59169f42dc5a03c7146bde839cd49a2e7747f407cc4c5c
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.14@sha256:c981b9824e2f70766e59169f42dc5a03c7146bde839cd49a2e7747f407cc4c5c
   puertos:
     - { interno: 8080, expuesto: '${puertoWeb}', protocolo: tcp }
   entorno:
@@ -177,6 +178,8 @@ eventos:
       web.login: autenticacion
       web.login.cebo: autenticacion
       web.comando: comando
+      web.secreto: lectura
+      web.sesion_fabricada: autenticacion
       web.agente.lee: conexion
       web.agente.obedece: conexion
       web.agente.reto: conexion
@@ -188,6 +191,8 @@ eventos:
     porValor:
       web.login.cebo: alta
       web.comando: alta
+      web.sesion_fabricada: critica
+      web.secreto: alta
       web.agente.obedece: alta
       web.agente.herramienta: alta
       web.agente.doble_carga: media
@@ -209,6 +214,7 @@ eventos:
     - ruta
     - metodo
     - agente
+    - token
     - cabeceras
     - resultado
     - grave
@@ -253,6 +259,7 @@ eventos:
     ruta: Path
     metodo: Method
     agente: Tool (User-Agent)
+    token: Session presented
     cabeceras: Request headers (names only)
     resultado: Result
     grave: Why it is critical
@@ -281,6 +288,8 @@ eventos:
     web.login: Login rejected (credential tried)
     web.login.cebo: Login ACCEPTED with the decoy credential
     web.comando: Injection or Path Traversal
+    web.secreto: Configuration with the session signing secret read (/.env)
+    web.sesion_fabricada: FORGED session (signed with the leaked secret, never issued)
     web.session.closed: Leaves
     web.log.tope: Today's log is full; nothing more is recorded until tomorrow
     web.log.omitidos: Events that do not fit (summary)

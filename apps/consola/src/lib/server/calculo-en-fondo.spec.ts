@@ -82,4 +82,28 @@ describe('cálculo en segundo plano', () => {
 		await x.actualizar();
 		expect(await x.leerEsperando()).toBe(9);
 	});
+
+	it('precalentar calcula los registrados de uno en uno, y después nadie espera', async () => {
+		/* Un módulo nuevo: sin los cálculos de las otras pruebas, que se quedan colgados. */
+		vi.resetModules();
+		const m = await import('./calculo-en-fondo');
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const orden: string[] = [];
+		let corriendo = 0;
+		const lento = (n: string) => async () => {
+			corriendo++;
+			expect(corriendo).toBe(1);
+			orden.push(n);
+			await new Promise((r) => setTimeout(r, 5));
+			corriendo--;
+			return n;
+		};
+		const a = m.calculoEnFondo('pre-a', 60_000, lento('a'), '');
+		const b = m.calculoEnFondo('pre-b', 60_000, lento('b'), '');
+		await m.precalentar();
+		expect(orden).toEqual(['a', 'b']);
+		expect(a.leer()).toBe('a');
+		expect(b.leer()).toBe('b');
+		log.mockRestore();
+	});
 });

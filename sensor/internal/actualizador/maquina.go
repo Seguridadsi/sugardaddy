@@ -14,6 +14,8 @@ package actualizador
 //     reinicia sus contenedores, también este) el guion que baja esos paquetes,
 //     comprueba su sha256 con lo firmado y los instala. En una máquina del cliente
 //     solo se avisa: su Docker es suyo;
+//     Igual con gVisor y con la línea base del appliance (lineabase.go): el
+//     endurecimiento y los guiones que lleva la imagen;
 //  4. si la máquina no tiene programadas las copias de cada noche del nodo (un nodo
 //     instalado antes de que instalar.sh las encendiera por defecto), las programa
 //     como instalar.sh. Lo que ya haya (temporizador o cron, encendido o no) no se
@@ -185,6 +187,20 @@ type HechosMaquina struct {
 		Actualizacion string `json:"actualizacion,omitempty"` // como Docker
 		Detalle       string `json:"detalle,omitempty"`
 	} `json:"gvisor"`
+	// LineaBase: el endurecimiento y los guiones del appliance frente a los que lleva la
+	// versión firmada (lineabase.go). Numero es el que tiene la máquina; Version, el de la versión.
+	LineaBase struct {
+		Numero        int    `json:"numero"`
+		Version       int    `json:"version,omitempty"`
+		Actualizacion string `json:"actualizacion,omitempty"` // como Docker
+		Detalle       string `json:"detalle,omitempty"`
+	} `json:"lineaBase"`
+	// Pantalla: el PIN de la pantalla de la consola del appliance (pinPantalla): «puesto»,
+	// «sin», o nada si esta vuelta no sabía cuál quiere la consola.
+	Pantalla struct {
+		Pin     string `json:"pin,omitempty"`
+		Detalle string `json:"detalle,omitempty"`
+	} `json:"pantalla"`
 }
 
 // vigiladasAuditd: lo que vigilan las reglas, con su clave. Una vigilancia cuya
@@ -232,6 +248,19 @@ func ReglasAuditd(nodo string, casas []string, existe func(string) bool) string 
 			b.WriteString("-w " + ssh + " -p wa -k sd-ssh\n")
 		}
 	}
+	// Lo de Sugardaddy en la máquina, que AIDE no mira porque lo escribe el propio producto
+	// (docs/seguridad/revision-appliance-2026-12-02.md, D2). Su configuración y sus guiones
+	// cambian pocas veces: se apunta todo. Su estado cambia sin parar: como en la carpeta
+	// del nodo, solo lo que hace alguien que ha entrado en la máquina.
+	for _, d := range []string{"/etc/sugardaddy", CarpetaBinarios} {
+		if existe(d) {
+			b.WriteString("-w " + d + " -p wa -k sd-maquina\n")
+		}
+	}
+	if existe("/var/lib/sugardaddy") {
+		b.WriteString("-a always,exit -F arch=b64 -F dir=/var/lib/sugardaddy -F perm=wa -F auid>=1000 -F auid!=4294967295 -k sd-maquina\n")
+		b.WriteString("-a always,exit -F arch=b64 -F dir=/var/lib/sugardaddy -F perm=wa -F auid=0 -k sd-maquina\n")
+	}
 	if RutaDatosValida(nodo) && existe(nodo) {
 		b.WriteString("-a always,exit -F arch=b64 -F dir=" + nodo + " -F perm=wa -F auid>=1000 -F auid!=4294967295 -k sd-nodo\n")
 		b.WriteString("-a always,exit -F arch=b64 -F dir=" + nodo + " -F perm=wa -F auid=0 -k sd-nodo\n")
@@ -244,6 +273,49 @@ func ReglasAuditd(nodo string, casas []string, existe func(string) bool) string 
 type Maquina struct {
 	Anfitrion
 	Ahora func() time.Time
+	// Pin: el PIN de la pantalla que quiere la consola, ya resumido (PinPantallaValido).
+	// nil: no se sabe (la consola no contestó, o es de antes) y no se toca nada. Vacío: sin PIN.
+	Pin *string
+}
+
+// rutaPinPantalla: lo lee «pantalla» antes de las opciones que cambian la máquina.
+const rutaPinPantalla = "/etc/sugardaddy/pantalla.pin"
+
+var pinPantalla = regexp.MustCompile(`^pbkdf2-sha256\$[0-9]{5,7}\$[0-9a-f]{32}\$[0-9a-f]{64}$`)
+
+// PinPantallaValido dice si es un resumen de PIN bien formado, o vacío (sin PIN).
+func PinPantallaValido(p string) bool { return p == "" || pinPantalla.MatchString(p) }
+
+// pantalla deja en el appliance el PIN que ha puesto un administrador en la consola
+// (Ajustes → Host), o lo quita. Va resumido (PBKDF2): la máquina nunca tiene el PIN.
+func (m Maquina) pantalla(appliance bool) (estado, detalle string) {
+	if !appliance {
+		return "", ""
+	}
+	// En las nubes no hay pantalla: la consola serie es un login normal.
+	if env, _ := LeerEnv(m.ruta(rutaApplianceEnv)); env["PLATAFORMA"] == "azure" || env["PLATAFORMA"] == "aws" {
+		return "", ""
+	}
+	if m.Pin == nil {
+		// Sin noticia de la consola: no se toca, y se dice lo que hay.
+		if _, err := os.Stat(m.ruta(rutaPinPantalla)); err == nil {
+			return "puesto", ""
+		}
+		return "sin", ""
+	}
+	if !PinPantallaValido(*m.Pin) {
+		return PiezaFallo, "malformed screen PIN"
+	}
+	if *m.Pin == "" {
+		if err := os.Remove(m.ruta(rutaPinPantalla)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return PiezaFallo, "screen PIN: " + err.Error()
+		}
+		return "sin", ""
+	}
+	if _, err := m.escribirSiCambia(rutaPinPantalla, []byte(*m.Pin+"\n"), 0o600); err != nil {
+		return PiezaFallo, "screen PIN: " + err.Error()
+	}
+	return "puesto", ""
 }
 
 // Mirar hace lo de las tres partes y devuelve lo que ha visto. motor puede ser nil.
@@ -257,6 +329,11 @@ func (m Maquina) Mirar(nodo string, motor *MotorFijado) HechosMaquina {
 	h.Docker.Version, h.Docker.Actualizacion, h.Docker.Detalle = m.docker(h.Appliance, motor)
 	h.Gvisor.Version, h.Gvisor.Actualizacion, h.Gvisor.Detalle = m.gvisor(h.Appliance, motor, h.Docker.Actualizacion)
 	h.Copias.Estado, h.Copias.Detalle = m.copias(nodo)
+	lb, errLB := LeerLineaBase()
+	ocupada := func(e string) bool { return e == "lanzada" || e == "en-marcha" }
+	h.Pantalla.Pin, h.Pantalla.Detalle = m.pantalla(h.Appliance)
+	h.LineaBase.Version = lb.Numero
+	h.LineaBase.Numero, h.LineaBase.Actualizacion, h.LineaBase.Detalle = m.lineaBase(h.Appliance, lb, errLB, ocupada(h.Docker.Actualizacion) || ocupada(h.Gvisor.Actualizacion))
 	return h
 }
 
@@ -624,13 +701,16 @@ func LeerHechosMaquina(salida string) (HechosMaquina, bool) {
 // privilegiado y con el PID de la máquina para entrar en su raíz, sin red y con una
 // orden fija. Lo que recibe (la carpeta del nodo y el Docker fijado) se valida antes
 // y otra vez dentro.
-func ConfigMaquina(imagen, nodo string, motor *MotorFijado) map[string]any {
+func ConfigMaquina(imagen, nodo string, motor *MotorFijado, pin *string) map[string]any {
 	c := ConfigAislarAnfitrion(imagen, "")
 	c["Cmd"] = []string{"anfitrion"}
 	env := []string{"ANFITRION_NODO=" + nodo}
 	if motor != nil {
 		b, _ := json.Marshal(motor)
 		env = append(env, "ANFITRION_MOTOR="+string(b))
+	}
+	if pin != nil && PinPantallaValido(*pin) {
+		env = append(env, "ANFITRION_PIN_PANTALLA="+*pin)
 	}
 	c["Env"] = env
 	c["Labels"] = map[string]string{"sugardaddy.auxiliar": "anfitrion"}

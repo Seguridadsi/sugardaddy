@@ -1,0 +1,9 @@
+Name: Sugardaddy: count failed sign-ins and reset on success (pam_faillock)
+Default: yes
+Priority: 1024
+Auth-Type: Primary
+Auth:
+	requisite pam_faillock.so preauth
+Account-Type: Primary
+Account:
+	required pam_faillock.so

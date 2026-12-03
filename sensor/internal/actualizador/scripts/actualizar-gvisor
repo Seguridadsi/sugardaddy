@@ -46,6 +46,15 @@ version="$1" suma="$2"
 [[ $suma =~ ^[0-9a-f]{128}$ ]] || fallo "malformed sha512"
 [[ -x $DESTINO/runsc ]] || fallo "gVisor is not installed on this machine"
 
+# AIDE vigila /usr/local/bin: si antes de empezar estaba limpio, al acabar se acepta la base
+# nueva; si ya tenía cambios sin explicar, no se acepta nada y siguen a la vista.
+INTEGRIDAD=/usr/local/lib/sugardaddy/integridad
+aide_limpio=no
+if [[ -x $INTEGRIDAD ]] && command -v aide > /dev/null; then
+	"$INTEGRIDAD" comprobar > /dev/null 2>&1 || true
+	if [[ "$(sed -n 's/^AIDE_OK=//p' /var/lib/sugardaddy/aide.env 2> /dev/null | head -1)" == si ]]; then aide_limpio=si; fi
+fi
+
 # El proxy de la empresa y su CA, si el appliance los tiene (pantalla, opción 8).
 if [[ -r /etc/sugardaddy/proxy.env ]]; then
 	proxy="$(sed -n 's/^SUGARDADDY_PROXY=//p' /etc/sugardaddy/proxy.env)"
@@ -105,5 +114,6 @@ if ! systemctl restart docker.service || ! tiene_runsc; then
 	exit 1
 fi
 rm -rf "$ANTERIOR" "$CACHE"/*
+if [[ $aide_limpio == si ]]; then "$INTEGRIDAD" aceptar > /dev/null 2>&1 || echo "AVISO: AIDE could not take the new baseline"; fi
 estado actualizada "gVisor $version"
 echo "== $(date '+%F %T') gVisor $version"

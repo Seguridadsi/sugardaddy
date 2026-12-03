@@ -1,0 +1,12 @@
+#!/bin/bash
+#
+# Arranca el demonio KVP de Hyper-V (paquete linux-cloud-tools) con el binario
+# del núcleo en marcha o, si no está (núcleo actualizado y sin reiniciar), con
+# el más nuevo que haya. El protocolo con el anfitrión no cambia entre núcleos.
+set -u
+shopt -s nullglob
+for b in "/usr/lib/linux-tools/$(uname -r)/hv_kvp_daemon" $(printf '%s\n' /usr/lib/linux-tools/*/hv_kvp_daemon | sort -rV); do
+	[[ -x $b ]] && exec "$b" -n
+done
+echo "No hay hv_kvp_daemon instalado (paquete linux-cloud-tools)." >&2
+exit 1

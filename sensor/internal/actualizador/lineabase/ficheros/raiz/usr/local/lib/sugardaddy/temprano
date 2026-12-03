@@ -1,0 +1,51 @@
+#!/bin/bash
+#
+# Primer arranque, antes de preparar:
+#  1. Nombre neutro y distinto en cada VM (srv-xxxxxx). Una VM llamada
+#     «sugardaddy» en el DNS de la empresa delataría a las trampas.
+#  2. IP fija si quien creó la VM la dejó en la configuración desatendida
+#     (ip, puerta y dns; ver fuentes.py). Si no, DHCP.
+# Se hace una sola vez: después, la red se cambia desde la pantalla.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+exec >> "$SD_LOG/temprano.log" 2>&1
+echo "== $(date '+%F %T') temprano (appliance $APPLIANCE_VERSION)"
+
+# En las nubes (Azure, AWS), el nombre y la red los pone la nube (cloud-init): aquí
+# no se toca nada.
+if es_nube; then
+	echo "$PLATAFORMA: name and network from the cloud"
+	touch "$SD_ESTADO/temprano-hecho"
+	exit 0
+fi
+
+# Antes de que arranque la red, para que el DHCP ya lo anuncie con este nombre
+# (por eso sin hostnamectl: aún puede no haber D-Bus).
+if [[ ! -f $SD_ESTADO/nombre ]]; then
+	nombre="srv-$(head -c 6 /etc/machine-id)"
+	if [[ $nombre =~ ^srv-[0-9a-f]{6}$ ]]; then
+		echo "$nombre" > /etc/hostname
+		hostname "$nombre"
+		sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 $nombre/" /etc/hosts
+		grep -q '^127\.0\.1\.1' /etc/hosts || echo "127.0.1.1 $nombre" >> /etc/hosts
+		echo "$nombre" > "$SD_ESTADO/nombre"
+		echo "Machine name: $nombre"
+	fi
+fi
+
+# Las ISO (cidata, OVF) tardan un momento en aparecer.
+udevadm settle -t 15 || true
+declare -A conf=()
+while IFS='=' read -r k v; do conf[$k]="$v"; done < <(/usr/local/lib/sugardaddy/fuentes.py --sin-kvp)
+if [[ -n ${conf[ip]:-} ]]; then
+	if [[ -n ${conf[puerta]:-} && -n ${conf[dns]:-} ]]; then
+		echo "Unattended static IP: ${conf[ip]} (gateway ${conf[puerta]}, DNS ${conf[dns]})"
+		# La red aún no ha arrancado: solo se escribe; networkd la toma al arrancar.
+		SD_SIN_APLICAR=1 /usr/local/lib/sugardaddy/red fija "${conf[ip]}" "${conf[puerta]}" "${conf[dns]}" \
+			|| echo "WARNING: the unattended static IP is not valid; staying on DHCP"
+	else
+		echo "WARNING: the unattended configuration has ip but no gateway and dns; staying on DHCP"
+	fi
+fi
+touch "$SD_ESTADO/temprano-hecho"

@@ -69,7 +69,7 @@ async function evidenciaDesde(desde: Date) {
  * contando al momento.
  */
 const evidencias = new Map<number, CalculoEnFondo<Awaited<ReturnType<typeof evidenciaDesde>>>>();
-function evidenciaReciente(dias: number) {
+export function evidenciaDe(dias: number) {
 	let c = evidencias.get(dias);
 	if (!c) {
 		c = calculoEnFondo(
@@ -80,8 +80,9 @@ function evidenciaReciente(dias: number) {
 		);
 		evidencias.set(dias, c);
 	}
-	return c.leerEsperando();
+	return c;
 }
+const evidenciaReciente = (dias: number) => evidenciaDe(dias).leerEsperando();
 
 export async function datosCobertura(
 	dias = 90,

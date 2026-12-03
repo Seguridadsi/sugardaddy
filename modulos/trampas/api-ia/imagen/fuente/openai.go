@@ -123,11 +123,19 @@ func (s *servidor) openaiUso(w http.ResponseWriter, r *http.Request, id string) 
 	if pet.grande {
 		ev.Aviso = s.avisoGrande()
 	}
+	saldo := saldoBien
+	if estado == http.StatusOK {
+		saldo = s.cobrar(&ev, prompt)
+	}
 	s.reg.escribir(ev)
 	pet.soltar()
 
 	if estado != http.StatusOK {
 		errorOpenAI(w, estado, msg)
+		return
+	}
+	if saldo != saldoBien {
+		s.fallarSaldo(w, r, "openai", saldo)
 		return
 	}
 	s.id.usar(m, ahora)

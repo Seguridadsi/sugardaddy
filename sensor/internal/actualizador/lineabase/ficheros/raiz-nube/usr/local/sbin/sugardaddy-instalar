@@ -1,0 +1,26 @@
+#!/bin/bash
+#
+# Appliance de Sugardaddy en las nubes: instala Sugardaddy Community por SSH, cuando la
+# VM se creó sin el nombre de la empresa en los datos personalizados de Azure o en el
+# user data de AWS (empresa=…).
+#
+#   sudo sugardaddy-instalar '<nombre de la empresa>'
+#
+# Lo mismo que la opción 1 de la pantalla en los hipervisores. Al instalar, el SSH de
+# administración pasa al puerto 22022 (el 22 es de la trampa de SSH).
+set -uo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run it with sudo: sudo sugardaddy-instalar '<company name>'"; exit 1; }
+[[ $# -eq 1 ]] || { echo "Usage: sudo sugardaddy-instalar '<company name>'"; exit 2; }
+# shellcheck source=/dev/null
+. /usr/local/lib/sugardaddy/comun.sh
+if ! preparada; then
+	echo "The machine is still preparing ($(leer_estado preparar)). It waits for it (up to 15 minutes)…"
+fi
+echo "When it finishes, the administration SSH moves to port $SD_SSH_PUERTO_NUBE: allow it in $SD_CORTAFUEGOS_NUBE."
+/usr/local/lib/sugardaddy/community "$1" > /dev/null
+rc=$?
+echo "$(leer_estado alta)"
+if (( rc == 0 )); then
+	echo "Read the sign-in details with: sudo sugardaddy-credenciales"
+fi
+exit "$rc"

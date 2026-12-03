@@ -1,0 +1,5 @@
+// Appliance de Sugardaddy: los parches de seguridad se instalan solos
+// (unattended-upgrades) y, si piden reiniciar (núcleo), la VM se reinicia
+// de madrugada. El nodo vuelve a arrancar solo.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";

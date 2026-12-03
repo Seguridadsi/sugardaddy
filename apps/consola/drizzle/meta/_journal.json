@@ -645,6 +645,13 @@
       "when": 1796143103508,
       "tag": "0091_incidentes_origen",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796210664021,
+      "tag": "0092_infraestructura_atacante",
+      "breakpoints": true
     }
   ]
 }

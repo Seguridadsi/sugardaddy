@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { diaCorto } from '$lib/fechas-pantalla';
 	import { haceCuanto } from '$lib/formato';
+	import { mismoOperador, textoToma } from '$lib/mismo-operador';
 
 	let { data, form } = $props();
 
@@ -63,6 +64,14 @@
 	</p>
 {/if}
 
+{#if filas.some((f) => textoToma(f))}
+	<p class="aviso">
+		A password marked <b>same operator</b> was chosen as the admin password by two or more IPs that took
+		over an unclaimed console (first-run setup open). An attacker picks it, does not guess it, and reuses
+		it across their machines.
+	</p>
+{/if}
+
 <section class="panel">
 	{#if filas.length === 0}
 		<p class="vacio">No passwords tried{form?.busqueda ? ' matching that check' : ''}.</p>
@@ -88,6 +97,9 @@
 								<code class="mono valor" title="Masked">{f.mascara}</code>
 							{/if}
 							{#if f.alerta}<span class="alerta" title={f.alerta}>alert</span>{/if}
+							{#if mismoOperador(f)}<span class="operador" title={textoToma(f)}>same operator</span
+								>{:else if textoToma(f)}<span class="elegida" title={textoToma(f)}>chosen</span
+								>{/if}
 							{#if data.revelar && revelada?.huella !== f.huella}
 								<form method="POST" action="?/revelar" class="revelar" use:enhance={sinVaciar}>
 									<input type="hidden" name="huella" value={f.huella} />
@@ -223,6 +235,25 @@
 		display: block;
 		color: var(--ink-3);
 		font-size: 11.5px;
+	}
+
+	.operador,
+	.elegida {
+		margin-left: 8px;
+		padding: 1px 6px;
+		border-radius: 4px;
+		font-size: 11px;
+		font-weight: 700;
+	}
+
+	.operador {
+		color: var(--surface);
+		background: var(--ink);
+	}
+
+	.elegida {
+		color: var(--ink-2);
+		border: 1px solid var(--line-strong);
 	}
 
 	.alerta {

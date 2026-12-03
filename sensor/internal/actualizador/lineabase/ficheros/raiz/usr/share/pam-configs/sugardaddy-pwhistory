@@ -1,0 +1,6 @@
+Name: Sugardaddy: password history (pam_pwhistory)
+Default: yes
+Priority: 1023
+Password-Type: Primary
+Password:
+	requisite pam_pwhistory.so remember=24 enforce_for_root try_first_pass use_authtok

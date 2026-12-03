@@ -426,6 +426,13 @@ export async function guardarPalabras(quien: string, texto: string) {
 }
 
 /*
+ * El eventid de quien se queda con una consola en su primera instalación: lo emiten
+ * api-ia, agente-hermes, pasarela-openclaw, consola-copias e hipervisor con el
+ * parámetro primeraInstalacion. La línea es el JSON del sensor, sin espacios.
+ */
+export const TOMA_DE_CONSOLA = '"eventid":"[^"]*\\.console\\.takeover"';
+
+/*
  * Todas las contraseñas probadas, de la más usada a la menos, enmascaradas y
  * agrupadas por su huella. Sin las de «Probar» (§8.3): las escribe el propio
  * cliente, no un atacante. huella: solo las de esa (buscarContrasena).
@@ -443,7 +450,13 @@ export async function contrasenas(huella: string | null = null) {
 			trampas: sql<string[]>`array_agg(distinct ${s.eventos.trampa})`,
 			primera: sql<string>`min(${s.eventos.cuando})`,
 			ultima: sql<string>`max(${s.eventos.cuando})`,
-			alerta: sql<string | null>`max(${s.eventos.alerta})`
+			alerta: sql<string | null>`max(${s.eventos.alerta})`,
+			/*
+			 * De cuántas IP llega esta contraseña como la ELEGIDA al quedarse con una consola
+			 * sin reclamar (<prefijo>.console.takeover, idea 5 de honey-artex): no la adivina,
+			 * es suya. Con dos o más, es el mismo operador (mismoOperador).
+			 */
+			tomaIps: sql<number>`count(distinct ${s.eventos.ip}) filter (where ${s.eventos.linea} ~ ${TOMA_DE_CONSOLA})::int`
 		})
 		.from(s.eventos)
 		.where(
@@ -454,7 +467,13 @@ export async function contrasenas(huella: string | null = null) {
 			)
 		)
 		.groupBy(s.eventos.contrasenaHuella)
-		.orderBy(desc(sql`max(${s.eventos.alerta}) is not null`), desc(sql`count(*)`))
+		.orderBy(
+			desc(sql`max(${s.eventos.alerta}) is not null`),
+			desc(
+				sql`count(distinct ${s.eventos.ip}) filter (where ${s.eventos.linea} ~ ${TOMA_DE_CONSOLA}) > 1`
+			),
+			desc(sql`count(*)`)
+		)
 		.limit(500);
 }
 

@@ -1,0 +1,83 @@
+#!/bin/bash
+#
+# Alta desatendida: si quien creó la VM dejó el código (ver fuentes.py), da de
+# alta el appliance sin que nadie toque la consola. Si no hay código, sale sin
+# hacer nada y el alta se hace desde la pantalla. En la edición community, lo
+# mismo con el nombre de la empresa en vez del código.
+#
+# Cada código se intenta una sola vez si el panel lo rechaza (ya está gastado);
+# si no se llega al panel o la máquina aún no está lista, se reintenta cada
+# minuto, sin límite, porque el código no se ha gastado.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+exec >> "$SD_LOG/desatendido.log" 2>&1
+echo "== $(date '+%F %T') desatendido"
+
+leer_codigo() { /usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^alta=//p'; }
+
+# Community: no hay código, hay el nombre de la empresa (clave empresa=). Con él se
+# instala la última Community firmada en cuanto la máquina está preparada. Sin él no
+# se hace nada: se instala desde la pantalla o, en las nubes (Azure, AWS), por SSH con
+# «sudo sugardaddy-instalar '<empresa>'» (allí el SSH de administración está en el 22
+# hasta instalar; ver community).
+if [[ $EDICION == community ]]; then
+	empresa="$(/usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^empresa=//p')"
+	if [[ -z $empresa ]]; then
+		echo "No company name in the unattended configuration: install from the screen or with sudo sugardaddy-instalar."
+		exit 0
+	fi
+	until preparada || alta_hecha; do sleep 10; done
+	while ! alta_hecha; do
+		/usr/local/lib/sugardaddy/community "$empresa"
+		rc=$?
+		case $rc in
+			0) exit 0 ;;
+			10 | 30) sleep 60 ;;
+			*)
+				echo "The unattended installation failed (exit $rc): install from the screen or with sudo sugardaddy-instalar."
+				exit 0
+				;;
+		esac
+	done
+	exit 0
+fi
+
+# El KVP de Hyper-V (crear-vm.ps1 -CodigoAlta) llega cuando su demonio está
+# en marcha, y lo instala preparar después de Docker: con una línea lenta,
+# muchos minutos. Este servicio arranca a la vez que preparar (Type=exec), así
+# que primero se espera a que termine, sin tope (sin ella tampoco hay alta),
+# y después se dan dos minutos al demonio.
+codigo="$(leer_codigo)"
+if [[ -z $codigo && "$(systemd-detect-virt 2>/dev/null)" == microsoft ]]; then
+	until preparada || alta_hecha; do sleep 10; done
+	for _ in $(seq 1 12); do
+		codigo="$(leer_codigo)"
+		[[ -n $codigo ]] && break
+		sleep 10
+	done
+fi
+if [[ -z $codigo ]]; then
+	echo "No unattended enrollment code: enrollment will be done from the screen."
+	exit 0
+fi
+
+huella="$(printf '%s' "$codigo" | sha256sum | cut -c1-16)"
+if grep -qx "$huella" "$SD_ESTADO/desatendido-gastados" 2>/dev/null; then
+	echo "This code was already tried and Central did not accept it: a new one is needed."
+	estado alta "failed: the unattended code was already used; enroll from this screen with a new one"
+	exit 0
+fi
+
+while ! alta_hecha; do
+	/usr/local/lib/sugardaddy/alta --desatendido "$codigo"
+	rc=$?
+	case $rc in
+		0) exit 0 ;;
+		10 | 30) sleep 60 ;;
+		*)
+			echo "$huella" >> "$SD_ESTADO/desatendido-gastados"
+			exit 0
+			;;
+	esac
+done

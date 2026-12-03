@@ -1,0 +1,21 @@
+# Appliance de Sugardaddy: el cortafuegos estricto de la máquina desde el arranque
+# (docs/diseno/cortafuegos-anfitrion.md). Carga la última tabla nftables que el nodo
+# aplicó y confirmó (la escribe el actualizador), antes de que arranque Docker y se
+# publiquen las trampas. Si no hay (modo estricto apagado, o nunca confirmado), no
+# hace nada. El actualizador la vuelve a poner y a confirmar en cuanto arranca.
+[Unit]
+Description=Sugardaddy: strict host firewall (last confirmed rules)
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target docker.service sugardaddy-preparar.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+ConditionPathExists=/opt/sugardaddy/cortafuegos-anfitrion/reglas.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/sugardaddy/cortafuegos-anfitrion/reglas.nft
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,3 @@
+// Appliance de Sugardaddy: /tmp va sin permiso de ejecución (fstab). Los
+// scripts de configuración de debconf que apt extrae antes de instalar van aquí.
+APT::ExtractTemplates::TempDir "/var/cache/apt/plantillas";

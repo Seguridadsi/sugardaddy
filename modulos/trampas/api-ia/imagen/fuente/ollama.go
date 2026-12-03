@@ -348,11 +348,19 @@ func (s *servidor) usoModelo(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	stream := p.Stream == nil || *p.Stream
 	ev.Stream = siNo(stream)
+	saldo := saldoBien
+	if estado == http.StatusOK {
+		saldo = s.cobrar(&ev, prompt)
+	}
 	s.reg.escribir(ev)
 	pet.soltar()
 
 	if estado != http.StatusOK {
 		errorOllama(w, estado, msg)
+		return
+	}
+	if saldo != saldoBien {
+		s.fallarSaldo(w, r, "ollama", saldo)
 		return
 	}
 	s.id.usar(m, ahora)

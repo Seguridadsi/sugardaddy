@@ -1,0 +1,6 @@
+Name: Sugardaddy: lock the account after failed sign-ins (pam_faillock)
+Default: yes
+Priority: 0
+Auth-Type: Primary
+Auth:
+	[default=die] pam_faillock.so authfail

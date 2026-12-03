@@ -35,6 +35,10 @@ export const AVISO_AJENO =
 export const TEXTO_AJENO =
 	'I confirm that I have written permission from the owner of this site to copy this page.';
 
+/* Cuando el certificado de la página no se pudo comprobar (CA propia, autofirmado o alguien en medio). */
+export const avisoCertificado = (servidores: string[]) =>
+	`The certificate of ${servidores.join(', ')} could not be verified (an internal CA, a self-signed certificate or someone in the middle): check that the copy is the page you expect.`;
+
 /* Lo que el clon deja fuera siempre, y se le dice a quien clona. */
 export const AVISO_SIN_IMAGENES = 'Images and logos were removed; add your own if you own them.';
 

@@ -206,11 +206,13 @@ func main() {
 			}
 		}()
 	}
-	// Solo en el nodo: el aviso de baja del panel y el paso de Cloud a Community (D3-A, baja.go).
+	// En el nodo y en un sensor remoto: el aviso de baja del panel y el paso de Cloud a Community
+	// (D3-A, baja.go). El sensor remoto pregunta por la ruta de los sensores, con su token, y solo
+	// pasa con el aviso con el que ya pasó su nodo.
 	var baja *actualizador.Baja
-	if *modo != "sensor" && cfg.local != "" {
+	if cfg.local != "" {
 		baja = &actualizador.Baja{Consola: *consola, Token: token, HTTP: http, Local: cfg.local,
-			Log: func(m string, args ...any) { slog.Warn(m, args...) }}
+			Remoto: *modo == "sensor", Log: func(m string, args ...any) { slog.Warn(m, args...) }}
 	}
 	// Solo en el nodo: comparar la máquina con su versión firmada y contarlo (integridad.desviacion).
 	var integridad *actualizador.Integridad
@@ -388,7 +390,7 @@ func main() {
 				if cambio, err := baja.Vuelta(ctx); err != nil {
 					slog.Warn("offboarding notice", "err", err)
 				} else if cambio {
-					slog.Warn("this node now follows the Community edition: the next Community version recreates it")
+					slog.Warn("this machine now follows the Community edition: the next Community version recreates it")
 				}
 			}
 			r, err := vuelta(ctx, http, *consola, rutas, token, clave, a, *versiones, cfg)

@@ -52,7 +52,9 @@ export const CAMPOS_CREDENCIAL: readonly string[] = [
 	'token',
 	'secret',
 	'secreto',
-	'authorization'
+	'authorization',
+	/* La clave de un LLM o una API que pega el atacante (honey-artex, idea 2). Solo en el primer nivel del detalle. */
+	'api_key'
 ];
 
 export const esCampoCredencial = (k: string, declarado?: string | null) =>

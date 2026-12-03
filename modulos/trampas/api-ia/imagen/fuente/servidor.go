@@ -36,6 +36,14 @@ type servidor struct {
 	plazo   time.Duration // lo que puede tardar en llegar un cuerpo (plazoCuerpo)
 	reloj   func() time.Time
 	parando atomic.Bool
+	// vis: lo que se recuerda de cada IP para el saldo (idea 2) y la
+	// primera instalación (idea 5), con tope (visitantes.go).
+	vis *visitantes
+	// umbral: usos del modelo por IP antes del error de saldo (de la semilla).
+	umbral int
+	// pausaLLM espera lo que tardaría un upstream de verdad (entre a y b ms);
+	// las pruebas la cambian por una que no espera.
+	pausaLLM func(r *http.Request, a, b int)
 }
 
 func nuevoServidor(cfg conf, semilla string, reg *registrador, arranque time.Time) *servidor {
@@ -50,6 +58,9 @@ func nuevoServidor(cfg conf, semilla string, reg *registrador, arranque time.Tim
 		espera:   esperaCola,
 		plazo:    plazoCuerpo,
 		reloj:    time.Now,
+		vis:      &visitantes{m: map[string]*visitante{}},
+		umbral:   umbralSaldo(semilla),
+		pausaLLM: pausaReal,
 	}
 }
 
@@ -87,6 +98,15 @@ func (s *servidor) rutas() http.Handler {
 
 	// API de mensajes compatible con Anthropic (anthropic.go).
 	mux.HandleFunc("/v1/messages", s.anthropicMessages)
+
+	// Ajustes de conexión al proveedor de pago, al estilo de Open WebUI
+	// (saldo.go): siempre, porque el error de saldo manda ahí.
+	mux.HandleFunc("/openai/config", s.openaiConfig)
+	mux.HandleFunc("/openai/config/update", s.openaiConfigUpdate)
+	mux.HandleFunc("/openai/verify", s.openaiVerify)
+
+	// Primera instalación abierta (alta.go): solo con el parámetro encendido.
+	s.montarAlta(mux)
 
 	// Raíz: Ollama responde "Ollama is running".
 	mux.HandleFunc("/", s.raiz)

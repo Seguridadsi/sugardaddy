@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/canodo"
+	"github.com/kinomakino/sugardaddy/sensor/internal/copias"
 )
 
 // tarDeCopia arma una copia como la de copia.sh: el volcado, .env y la carpeta
@@ -367,4 +368,56 @@ func TestCerrojoDeCopias(t *testing.T) {
 		t.Fatalf("while a backup runs it waits and then says so: %v", err)
 	}
 	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+}
+
+// Una copia vieja (.tar.enc, AES-CBC sin MAC) que se reescribe queda firmada con
+// la clave del nodo: cambiarle un byte después se nota al comprobar la firma. Sin
+// clave de firma se reescribe igual, y se dice que quedó sin firmar.
+func TestLimpiarCopiasFirmaLaReescrita(t *testing.T) {
+	for _, conClave := range []bool{true, false} {
+		dir := t.TempDir()
+		_ = os.MkdirAll(filepath.Join(dir, "copias"), 0o700)
+		_ = os.WriteFile(filepath.Join(dir, "clave-copias"), []byte("k\n"), 0o600)
+		_ = os.WriteFile(filepath.Join(dir, ".env"), []byte("NODO_ID=nodo-prueba\n"), 0o600)
+		if _, err := canodo.Generar(filepath.Join(dir, DirCA), "consola.local", "", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		var pub string
+		if conClave {
+			priv, p, err := copias.GenerarClaveFirma("prueba")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pub = p
+			_ = os.WriteFile(filepath.Join(dir, copias.ClaveFirma), priv, 0o600)
+		}
+		copia := filepath.Join(dir, "copias", "sugardaddy-20261101-031500.tar.enc")
+		_ = os.WriteFile(copia, cifrarGo(t, tarDeAntesDelCambio(t), "k"), 0o600)
+		// Una firma vieja de antes de reescribirla ya no vale: se quita o se sustituye.
+		_ = os.WriteFile(copia+".firma", []byte("vieja"), 0o644)
+		r, err := LimpiarCopias(dir)
+		if err != nil || r.Limpias != 1 {
+			t.Fatalf("%+v %v", r, err)
+		}
+		f, err := os.ReadFile(copia + ".firma")
+		if !conClave {
+			if err == nil || len(r.SinFirma) != 1 {
+				t.Fatalf("without a key: firma=%q %+v", f, r)
+			}
+			continue
+		}
+		if err != nil || len(r.SinFirma) != 0 {
+			t.Fatalf("%v %+v", err, r)
+		}
+		d, err := copias.ComprobarFirma(f, copia, []string{pub})
+		if err != nil || d.Nodo != "nodo-prueba" || d.Fichero != filepath.Base(copia) {
+			t.Fatalf("%+v %v", d, err)
+		}
+		b, _ := os.ReadFile(copia)
+		b[len(b)-20] ^= 1
+		_ = os.WriteFile(copia, b, 0o600)
+		if _, err := copias.ComprobarFirma(f, copia, []string{pub}); err == nil {
+			t.Fatal("a changed backup must not pass the signature")
+		}
+	}
 }

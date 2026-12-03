@@ -36,6 +36,7 @@ vi.mock('$app/environment', () => ({ building: false, dev: true }));
 
 const CLIENTE = 'zz-dbaja-cliente';
 const NODO = 'zz-dbaja-nodo';
+const SENSOR = 'zz-dbaja-sensor';
 const panel = generarClaves();
 const otro = generarClaves();
 const nodo = generarClaves();
@@ -59,6 +60,7 @@ const CLAVES = [
 describe.skipIf(!hayBase)('la baja en el panel y el paso a Community (D3-A)', () => {
 	const { latir, avisoBaja, estadoBaja, bajaParaActualizador, pasadoACommunity } = canalMod;
 	const { gestionadoPorPanel, antesCloud, considerarCommunity, actualizacion } = canalMod;
+	const { bajaParaSensorRemoto, sensorRemotoPasadoACommunity } = canalMod;
 	const ahora = Date.now();
 	const aviso = (cambios: Partial<AvisoBaja> = {}): AvisoBaja => ({
 		tipo: 'baja',
@@ -109,6 +111,7 @@ describe.skipIf(!hayBase)('la baja en el panel y el paso a Community (D3-A)', ()
 			db,
 			or(
 				eq(s.auditoria.quien, `node ${NODO}`),
+				eq(s.auditoria.quien, `sensor ${SENSOR}`),
 				and(
 					eq(s.auditoria.quien, 'updater'),
 					eq(s.auditoria.accion, 'node moved to the Community channel')
@@ -305,5 +308,57 @@ describe.skipIf(!hayBase)('la baja en el panel y el paso a Community (D3-A)', ()
 			vi.fn(async () => Response.json(firmarRelease(cloud.privada, r)))
 		);
 		expect(await considerarCommunity()).toMatchObject({ visto: 'rechazada' });
+	});
+
+	it('los sensores remotos: las claves del panel mientras hay canal y el aviso solo cuando el nodo ya pasó', async () => {
+		const claves = { nodo: NODO, cliente: CLIENTE, claves: [panel.publica] };
+		expect(await bajaParaSensorRemoto()).toEqual({ canal: claves, aviso: null });
+		/* Aunque el nodo ya pueda pasar, el sensor remoto no recibe nada hasta que pasa. */
+		const firmado = await firmar(aviso());
+		respuesta = { status: 410, cuerpo: firmado };
+		await latir();
+		await atrasarPrimero(2 * DIA);
+		expect((await bajaParaActualizador()).aviso).toEqual(firmado);
+		expect(await bajaParaSensorRemoto()).toEqual({ canal: claves, aviso: null });
+		expect(
+			await sensorRemotoPasadoACommunity(SENSOR, { nodo: NODO, cliente: CLIENTE, aviso: firmado })
+		).toBe(false);
+
+		expect(
+			await pasadoACommunity({
+				nodo: NODO,
+				cliente: CLIENTE,
+				clavesCommunity: `community:${community.publica}`,
+				aviso: firmado
+			})
+		).toBe(true);
+		/* Ya pasó: el canal histórico (sin la clave privada) y el aviso con el que lo hizo. */
+		expect(await bajaParaSensorRemoto()).toEqual({ canal: claves, aviso: firmado });
+
+		/* Lo que dice el sensor solo se apunta con ese aviso, firmado por el panel. */
+		for (const b of [
+			{ nodo: NODO, cliente: CLIENTE, aviso: await firmar(aviso(), otro) },
+			{ nodo: 'otro', cliente: CLIENTE, aviso: firmado },
+			{ nodo: NODO, cliente: CLIENTE }
+		])
+			expect(await sensorRemotoPasadoACommunity(SENSOR, b)).toBe(false);
+		expect(
+			await sensorRemotoPasadoACommunity(SENSOR, { nodo: NODO, cliente: CLIENTE, aviso: firmado })
+		).toBe(true);
+		const filas = await db
+			.select()
+			.from(s.auditoria)
+			.where(
+				and(
+					eq(s.auditoria.quien, `sensor ${SENSOR}`),
+					eq(s.auditoria.accion, 'remote sensor moved to the Community channel')
+				)
+			);
+		expect(filas).toHaveLength(1);
+	});
+
+	it('un nodo sin panel y que no viene de Cloud no da nada a sus sensores remotos', async () => {
+		await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'canal'));
+		expect(await bajaParaSensorRemoto()).toEqual({ canal: null, aviso: null });
 	});
 });
