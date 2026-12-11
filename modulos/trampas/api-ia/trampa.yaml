@@ -47,8 +47,8 @@ contenedor:
   # Imagen propia, construida con imagen/preparar.sh (código propio en Go, base
   # scratch, usuario no root). La construye y deja aquí su digest
   # herramientas/publicar-trampa.sh api-ia; el banco de pruebas usa la local.
-  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.12@sha256:0000000000000000000000000000000000000000000000000000000000000000
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.12@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.12@sha256:74cc7e872673a9575d8705a8f9651e05288bcb3f0766adaf5a3fd8e580e20ba7
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-api-ia:0.1.12@sha256:74cc7e872673a9575d8705a8f9651e05288bcb3f0766adaf5a3fd8e580e20ba7
   puertos:
     - { interno: 11434, expuesto: '${puerto}', protocolo: tcp }
   entorno:
