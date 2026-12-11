@@ -56,7 +56,7 @@ import {
 import { normalizarIp } from './buscar-ip';
 import { alertaMarca, marcaDeTrampa, prepararMarcas } from './marca-secretos-nodo';
 import { guardarInfraestructura } from './infraestructura-atacante-db';
-import { columnasAtacante } from '$lib/atacante';
+import { columnasAtacante } from '#lib/atacante.ts';
 import { aplicarTriajeAuto } from './triaje-auto';
 
 export const LIMITE_LINEAS = 500;

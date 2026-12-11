@@ -6,7 +6,7 @@ with your console, its sensor and the updater. From the console you deploy decoy
 there. Everything happens on your machine; **no event is sent to SeguridadSI**.
 
 > Sugardaddy Community is free. It includes, as open source and with no registration, the console, the
-> sensor, the updater, the SSH decoy and automatic security updates. With the free registration
+> sensor, the updater, the SSH and AI API decoys and automatic security updates. With the free registration
 > you enable more decoys, closed-source. Alerts to your email,
 > Teams, Slack or SIEM, the advanced decoys, the fleet panel and the ready-made
 > virtual machine are part of Sugardaddy Cloud (see [what is included](#what-is-included-and-what-is-not)).
@@ -39,8 +39,7 @@ there. Everything happens on your machine; **no event is sent to SeguridadSI**.
 **Prefer a ready-made machine?** The
 [Community virtual machine](https://github.com/Seguridadsi/sugardaddy/blob/main/distribucion/vm/README.md)
 imports into Proxmox, VMware, Hyper-V, TrueNAS, Synology and QNAP, and is also in
-[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) (under review
-by AWS). It installs the same signed version, so this guide still applies from the first
+[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy). It installs the same signed version, so this guide still applies from the first
 sign-in onwards.
 
 Otherwise, clone the repository on the Linux machine:
@@ -108,7 +107,10 @@ It opens a **setup assistant** that:
 2. **asks four things**, each with a proposed value: the folder where the node will
    live, your company name, an identifier for the node and the **address you will
    use to reach the console**; and, optionally, which IP addresses can open the
-   console;
+   console, whether the machine goes out through an outbound proxy, the update policy
+   (banking: an administrator approves each new version, no earlier than 72 hours after
+   it is published; or automatic) and whether to send the anonymous usage statistics
+   (you can change the last one later in **Settings → Usage statistics**);
 3. shows a **summary** and waits for your confirmation: nothing is changed before that;
 4. **installs the node** with the images of the signed version in your clone
    (`ultima-community.json`), downloaded from ghcr.io by digest after checking its signature,
@@ -136,7 +138,8 @@ sudo despliegue/nodo/instalar.sh /opt/sugardaddy nodo-01 "Your Company" 203.0.11
 
 Optional environment variables: `CONSOLA_PUERTO` (443 by default) and
 `CONSOLA_ACCESO` (IP addresses or networks that can open the console, separated by
-commas; empty means you decide at first sign-in).
+commas; empty means that only the machine's own network and the address you installed from
+can open the console until you choose a list in **Settings → Access → Console access**).
 
 ### What the installer does
 
@@ -186,11 +189,12 @@ MACHINE**, which is shown only once. Keep both values in your password manager:
    the certificate isn't trusted: **accept it** to continue (or install
    `/opt/sugardaddy/ca-raiz.crt` on your machine so it doesn't warn). Sign in with your
    local user (or with your Entra account, depending on the mode you chose).
-2. Go to **Decoys** (or **Targets** → create decoy).
-3. Pick a decoy, for example **SSH (Cowrie)**, and the **port** the attacker will
+2. Go to **Honeypots** and click **Deploy a honeypot**, which opens the catalog.
+3. Pick a honeypot, for example **Fake SSH and Telnet** (Cowrie), click **Deploy**, choose
+   the target (**Deploy here**) and, among the settings, the **port** the attacker will
    see it on (the suggested one is usually fine; avoid ports already in use), then
-   save it.
-4. After a few seconds it shows **Deployed**, and **Verified** once its
+   click **Deploy to** the target.
+4. After a few seconds it shows **Active, not verified**, and **Verified** once its
    first event arrives.
 
 ## 6. Check that it works
@@ -255,7 +259,7 @@ sudo despliegue/nodo/desinstalar.sh
 `despliegue/nodo/desinstalar.sh` removes the node and everything the installer and the sensor
 left on the machine: the containers (console, sensor, updater, database, decoys, probes), their
 networks and volumes, the node's images and the database and web server images it pulled, the
-decoy disks, the firewall rules it added (chains `SD-CONSOLA` and `SD-TRAMPAS`, and the strict
+decoy disks, the firewall rules it added (chains `SD-CONSOLA`, `SD-TRAMPAS` and `SD-TRAMPAS-SALIDA`, and the strict
 host firewall's `inet sugardaddy` table if you turned it on), the AppArmor profile `sugardaddy-trampa`, the systemd units and cron entry for the
 decoy disks and the nightly backups, the outbound proxy settings, and the folders
 `/opt/sugardaddy`, `/var/lib/sugardaddy` and `/usr/local/lib/sugardaddy`. It does not uninstall
@@ -274,7 +278,7 @@ the data back (see [OPERATIONS.md](OPERATIONS.md)).
 ## What is included and what is not
 
 **Included without registration (open source):** the console, the sensor, the updater, the
-SSH decoy, viewing events in your console's web UI and automatic security updates.
+SSH and AI API (Ollama / OpenAI / Anthropic) decoys, viewing events in your console's web UI and automatic security updates.
 
 **With your free registration:** additionally, SMB, RDP, Redis, web login, DNS/NTP, printer,
 SSH tarpit and web tarpit. These are closed-source decoys:
@@ -282,8 +286,8 @@ they are not in the repository and don't start without a signed license. You ena
 under **Settings → Free registration**: accept the terms and click **Activate free honeypots**.
 No email is needed; you can add one there later if you want version notices. The license lasts a
 year and the node renews it itself.
-If it stops renewing, those decoys stop and the console tells you how to fix it; the SSH
-decoy and the rest of the node carry on as before.
+If it stops renewing, those decoys stop and the console tells you how to fix it; the open-source
+decoys and the rest of the node carry on as before.
 
 **In Sugardaddy Cloud (not in this edition):** alerts to your email, Teams, Slack,
 webhook or SIEM (syslog CEF/LEEF, Microsoft Sentinel); the advanced decoys
@@ -295,9 +299,9 @@ also reach you wherever you work. [Talk to SeguridadSI](https://www.seguridadsi.
 ## Build the images yourself
 
 Everything can be **built from the repository's source**, without depending on any
-registry or any SeguridadSI infrastructure. The builds are not bit-for-bit reproducible (see
-Risk-05 in the [threat model](https://github.com/Seguridadsi/sugardaddy/blob/main/THREATMODEL.md)): to check what we publish, use the signed
-provenance below. The node's three images
+registry or any SeguridadSI infrastructure. To check what we publish, use the signed
+provenance below (see Risk-05 in the
+[threat model](https://github.com/Seguridadsi/sugardaddy/blob/main/THREATMODEL.md)). The node's three images
 are built by `despliegue/nodo/construir-imagenes-local.sh` (the assistant only does it when
 the signed images cannot be used). The SSH
 decoy is also built from its source (`modulos/trampas/cowrie/imagen/`). The
@@ -342,7 +346,7 @@ built from a commit that is not part of the signed one.
 
 - The installer tells you **which step** failed; reread the message and run
   the same line again.
-- A decoy that doesn't start: check its status under **Decoys**; the console explains
+- A decoy that doesn't start: check its status under **Honeypots**; the console explains
   the reason (port in use, image that won't download…).
 - A decoy "degraded" because "the attacker's IP is not visible": the container
   engine hides the source (Docker Desktop, WSL, OrbStack). Use a Linux

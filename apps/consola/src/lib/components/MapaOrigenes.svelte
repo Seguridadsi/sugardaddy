@@ -3,9 +3,10 @@
 	 * Orígenes del Resumen: el mapa del mundo por país y el de España por
 	 * comunidad autónoma (solo las IP españolas). Los dos se pinchan.
 	 */
-	import mundo from '$lib/mapa/mundo.json';
-	import espana from '$lib/mapa/espana.json';
-	import { COMUNIDADES, nombrePais } from '$lib/formato';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
+	import mundo from '#lib/mapa/mundo.json';
+	import espana from '#lib/mapa/espana.json';
+	import { COMUNIDADES, nombrePais } from '#lib/formato.ts';
 	import BotonPlegar from './BotonPlegar.svelte';
 	import MapaCalor, { type IpDeZona } from './MapaCalor.svelte';
 
@@ -47,7 +48,7 @@
 			<ol class="redes">
 				{#each organizaciones as o (o.organizacion)}
 					<li>
-						<span class="nombre" title={o.asn ? `AS${o.asn}` : ''}>{o.organizacion}</span>
+						<span class="nombre" title={o.asn ? `AS${o.asn}` : ''}>{ver(o.organizacion)}</span>
 						<span class="n mono" title={plural(o.ips, 'IP', 'IPs')}>{o.eventos}</span>
 					</li>
 				{/each}

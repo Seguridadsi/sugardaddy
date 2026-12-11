@@ -1,9 +1,9 @@
 <script lang="ts">
-	import FormularioParametros from '$lib/components/FormularioParametros.svelte';
-	import { ENTORNOS, ENTORNO_ETIQUETA } from '$lib/entorno';
-	import { fechaCorta } from '$lib/fechas-pantalla';
-	import { CANALES_SIEM as SIEM } from '$lib/canales-siem';
-	import { nombreAccion } from '$lib/formato';
+	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
+	import { ENTORNOS, ENTORNO_ETIQUETA } from '#lib/entorno.ts';
+	import { fechaCorta } from '#lib/fechas-pantalla.ts';
+	import { CANALES_SIEM as SIEM } from '#lib/canales-siem.ts';
+	import { nombreAccion } from '#lib/formato.ts';
 	import type { EsquemaParametros } from '@sugardaddy/contrato';
 	import { untrack, type Snippet } from 'svelte';
 

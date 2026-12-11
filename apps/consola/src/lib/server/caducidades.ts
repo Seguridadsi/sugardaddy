@@ -17,7 +17,7 @@
 import { X509Certificate } from 'node:crypto';
 import { connect } from 'node:tls';
 import { eq } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { estadoSensoresMtls, raizSensores } from './ca-sensores';
 import { fechasLicencia } from './candado';
 import { db, schema as s } from './db';

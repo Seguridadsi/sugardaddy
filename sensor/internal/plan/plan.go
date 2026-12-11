@@ -144,6 +144,16 @@ type Contenedor struct {
 	} `json:"ficheros"`
 	Escribibles []string `json:"escribibles"`
 	Registros   string   `json:"registros"`
+	// Toque: cómo lo toca el sensor en «Prueba mi detección» y el canario
+	// (toques.go). nil: abre y cierra una conexión TCP.
+	Toque *ToqueManifiesto `json:"toque,omitempty"`
+}
+
+// ToqueManifiesto: la petición del protocolo de la trampa (http, https, tls o
+// dns) y, con http o https, la ruta del GET.
+type ToqueManifiesto struct {
+	Protocolo string `json:"protocolo"`
+	Ruta      string `json:"ruta,omitempty"`
 }
 
 type Aislamiento struct {

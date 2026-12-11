@@ -1199,8 +1199,11 @@ export const D3FEND_DE_LA_RESPUESTA: Record<string, string> = {
 	'bloquear-ip-sophos': 'd3fend:D3-ITF',
 	'bloquear-cuenta': 'd3fend:D3-AL',
 	'bloquear-dns': 'd3fend:D3-NTF',
+	'bloquear-dns-nextdns': 'd3fend:D3-NTF',
+	'bloquear-dns-umbrella': 'd3fend:D3-NTF',
 	'bloquear-dominio': 'd3fend:D3-NTF',
 	'aislar-equipo': 'd3fend:D3-NTF',
+	'indicador-defender': 'd3fend:D3-NTF',
 	'cortar-host': 'd3fend:D3-NTF'
 };
 

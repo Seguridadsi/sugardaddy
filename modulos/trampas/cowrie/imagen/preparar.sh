@@ -21,10 +21,16 @@ git -c advice.detachedHead=false clone -q --depth 1 --branch "$VERSION" https://
 install -m 0644 "$AQUI/sugardaddy.py" "$DEST/src/cowrie/core/sugardaddy.py"
 # SEN-8: identidad del sistema simulado por semilla (ver parche.py, punto 4).
 install -m 0644 "$AQUI/sugardaddy_fs.py" "$DEST/src/cowrie/core/sugardaddy_fs.py"
+# Secretos marcados y migas hacia las demás trampas (ideas 1 y 5 de aitarpit).
+install -m 0644 "$AQUI/sugardaddy_migas.py" "$DEST/src/cowrie/core/sugardaddy_migas.py"
 # Dejar actuar: la subida de privilegios fingida (ver parche.py, punto 10).
 install -m 0644 "$AQUI/sugardaddy_escalada.py" "$DEST/src/cowrie/commands/sd_escalada.py"
 # Dejar actuar: la joya al final (parche.py, punto 12).
 install -m 0644 "$AQUI/sugardaddy_joya.py" "$DEST/src/cowrie/shell/sd_joya.py"
+# grep, find, tee y python3 como los de un servidor de verdad (parche.py, punto 10).
+install -m 0644 "$AQUI/sugardaddy_ordenes.py" "$DEST/src/cowrie/commands/sd_ordenes.py"
+# Here-documents: Cowrie no los entiende (parche.py, punto 13).
+install -m 0644 "$AQUI/sugardaddy_heredoc.py" "$DEST/src/cowrie/shell/sd_heredoc.py"
 mkdir "$DEST/sd-pruebas"
 install -m 0644 "$AQUI"/pruebas/*.py "$DEST/sd-pruebas/"
 # Árboles propios por plantilla de sistema (los embebidos con marcadores
@@ -53,6 +59,7 @@ grep -q '^        recortar_evento(ev)$' "$DEST/src/cowrie/core/events.py" \
 	&& grep -q '^max_bytes_day = ' "$DEST/src/cowrie/data/etc/cowrie.cfg.dist" \
 	&& grep -q 'sd-pruebas' "$DEST/docker/Dockerfile" \
 	&& grep -q 'podar_descargas(self.descargas' "$DEST/src/cowrie/output/jsonlog.py" \
+	&& ! grep -q 'ttylog.ttylog_write' "$DEST/src/cowrie/insults/insults.py" \
 	|| { echo "El parche no ha dejado el recorte, el tope de cowrie.json o sus pruebas: no se construye"; exit 1; }
 # SEN-8: la identidad por semilla (fs por plantilla, txtcmds sin el UUID fijo ni
 # el E5-2680, y los enganches en honeyfs/protocol/ifconfig), y el KEXINIT a
@@ -87,7 +94,10 @@ grep -q '^            seguir_sesion(ev)$' "$DEST/src/cowrie/core/events.py" \
 	&& grep -q 'self._sd_tecla(borrado=True)' "$DEST/src/cowrie/shell/protocol.py" \
 	|| { echo "Falta alguna pieza del ritmo de la sesión: no se construye"; exit 1; }
 # Dejar actuar: la subida de privilegios fingida (parche.py, punto 10).
-grep -q '"sd_escalada",' "$DEST/src/cowrie/commands/__init__.py" \
+grep -q '"sd_ordenes",' "$DEST/src/cowrie/commands/__init__.py" \
+	&& [[ -f "$DEST/src/cowrie/commands/sd_ordenes.py" ]] \
+	&& grep -q 'sd_heredoc import pasar' "$DEST/src/cowrie/shell/honeypot.py" \
+	&& grep -q '"sd_escalada",' "$DEST/src/cowrie/commands/__init__.py" \
 	&& grep -q 'exploit_conocido(self, path, name)' "$DEST/src/cowrie/shell/protocol.py" \
 	&& [[ -f "$DEST/src/cowrie/commands/sd_escalada.py" ]] \
 	&& grep -q 'acceso = acceso_mundo()' "$DEST/src/cowrie/core/auth.py" \

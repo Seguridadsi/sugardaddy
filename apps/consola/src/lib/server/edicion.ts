@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 /*
  * La edición community (gratis) no trae los señuelos de pago (ficheros, nube),

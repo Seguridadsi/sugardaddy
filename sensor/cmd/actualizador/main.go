@@ -351,7 +351,7 @@ func main() {
 			}
 			if documentos != nil && time.Since(ultimosDocumentos) > 10*time.Minute {
 				ultimosDocumentos = time.Now()
-				a, err := documentos.Vuelta(ctx, time.Now())
+				a, err := documentos.Vuelta(ctx, actualizador.RelojFiable(cfg.local, time.Now()))
 				if err != nil {
 					slog.Warn("license in the transparency log", "err", err)
 				} else {
@@ -366,7 +366,7 @@ func main() {
 			}
 			if vigia != nil && time.Since(ultimaMarca) > time.Hour {
 				ultimaMarca = time.Now()
-				e, err := vigia.Vuelta(ctx, time.Now())
+				e, err := vigia.Vuelta(ctx, actualizador.RelojFiable(cfg.local, time.Now()))
 				if err != nil {
 					slog.Warn("timestamp", "err", err)
 				}
@@ -511,7 +511,17 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 	if cfg.local != "" {
 		clave = clavesRetiradas(cfg.local, clave)
 	}
+	// La hora para lo que depende de ella (caducidad de la raíz, retardo mínimo): la de la máquina,
+	// subida hasta la última marca de tiempo firmada que ha visto si el reloj va por detrás.
+	ahora := time.Now()
+	if cfg.local != "" {
+		ahora = actualizador.RelojFiable(cfg.local, ahora)
+	}
 	r, err := actualizador.VerificarEnNodo(clave, edicion, p.Release)
+	if err == nil {
+		// Con ancla (PUBLICACION_RAIZ), la raíz que trae una versión nueva no puede estar caducada.
+		err = actualizador.RaizVigente(clave, p.Release, ahora)
+	}
 	if err != nil || r.Version != p.Version {
 		// Ni se intenta: la consola ha entregado algo que no es una versión auténtica.
 		d := fmt.Sprintf("verification: %v", err)
@@ -565,22 +575,22 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 	if p.Politica != nil {
 		politica = actualizador.MasEstricta(politica, *p.Politica)
 	}
-	if e := actualizador.ComprobarPolitica(r, politica, p.Aprobacion, cfg.modo != actualizador.ModoSensorRemoto, time.Now()); e.Motivo != "" {
+	if e := actualizador.ComprobarPolitica(r, politica, p.Aprobacion, cfg.modo != actualizador.ModoSensorRemoto, ahora); e.Motivo != "" {
 		return nil, errors.New(e.String())
 	}
 	// El registro de transparencia (docs/diseno/firmas-raiz.md §4): una versión que no está en
 	// él no se instala. No se da por fallida (la consola no la volvería a ofrecer): se espera,
 	// se avisa y se vuelve a mirar, por si la copia pública aún no la tiene.
 	if cfg.vigia != nil {
-		estado, detalle := cfg.vigia.ComprobarRegistro(ctx, edicion, p.Release.Release, time.Now())
+		estado, detalle := cfg.vigia.ComprobarRegistro(ctx, edicion, p.Release.Release, ahora)
 		exigir := cfg.exigirRegistro()
 		if estado == actualizador.RegistroAusente || (estado == actualizador.RegistroSinPrueba && exigir) {
-			_ = cfg.vigia.Informar(ctx, time.Now())
+			_ = cfg.vigia.Informar(ctx, ahora)
 			return nil, errors.New(detalle)
 		}
 		if estado == actualizador.RegistroSinPrueba {
 			slog.Warn("installing without a transparency log proof", "detalle", detalle)
-			_ = cfg.vigia.Informar(ctx, time.Now())
+			_ = cfg.vigia.Informar(ctx, ahora)
 		}
 	}
 	slog.Info("installing", "version", r.Version)

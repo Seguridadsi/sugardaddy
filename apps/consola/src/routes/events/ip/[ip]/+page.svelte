@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { nombreSeveridad } from '$lib/formato';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
+	import { nombreSeveridad } from '#lib/formato.ts';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import ListaEventos from '$lib/components/ListaEventos.svelte';
-	import { horaLarga } from '$lib/fechas-pantalla';
-	import { haceCuanto, nombreAccion, textoGeo } from '$lib/formato';
-	import { puede } from '$lib/permisos';
-	import { AVISO_IP_MOTOR } from '$lib/capacidades';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import PeliculaAtaque from '$lib/components/PeliculaAtaque.svelte';
-	import { pestanaDe } from '$lib/pestanas';
-	import InfraestructuraAtacante from '$lib/components/InfraestructuraAtacante.svelte';
+	import ListaEventos from '#lib/components/ListaEventos.svelte';
+	import { horaLarga } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto, nombreAccion, textoGeo } from '#lib/formato.ts';
+	import { puede } from '#lib/permisos.ts';
+	import { AVISO_IP_MOTOR } from '#lib/capacidades.ts';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import PeliculaAtaque from '#lib/components/PeliculaAtaque.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import InfraestructuraAtacante from '#lib/components/InfraestructuraAtacante.svelte';
 
 	/* Los datos de la IP, y su película (lib/pelicula.ts) aparte. */
 	const PESTANAS = [
@@ -27,14 +28,14 @@
 </script>
 
 <svelte:head>
-	<title>{data.ip} — Sugardaddy</title>
+	<title>{ver(data.ip)} — Sugardaddy</title>
 </svelte:head>
 
 <div class="cabecera">
 	<div>
 		<a class="volver" href="/events">← Events</a>
 		<h1 class="mono">
-			{data.ip}
+			{ver(data.ip)}
 			<span class="sev sev-{data.peor}">{nombreSeveridad(data.peor)}</span>
 			{#if data.geo?.tor}<span class="tag tor">Tor</span>{/if}
 		</h1>

@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -258,7 +259,13 @@ func (a *Aplicacion) verificar(f ReleaseFirmada) (Release, error) {
 	if edicion == "" {
 		return Release{}, errors.New("this node's edition is unknown: EDICION is missing in .env")
 	}
-	return VerificarEnNodo(clave, edicion, f)
+	r, err := VerificarEnNodo(clave, edicion, f)
+	if err != nil {
+		return r, err
+	}
+	// Con ancla, la raíz que trae la versión tiene que estar vigente al instalarla (con la hora
+	// de la máquina o la de su última marca de tiempo firmada, la que sea posterior).
+	return r, RaizVigente(clave, f, RelojFiable(a.Dir, a.ahora()))
 }
 
 // comprobarUmbral: ComprobarUmbral con lo que hay en la carpeta del nodo (sus claves, su
@@ -583,10 +590,31 @@ func GuardarFirmada(dir string, f ReleaseFirmada) error {
 // se comprobó con lo que se confiaba antes, y una versión firmada ya puede cambiar el
 // compose entero, así que esto no da poder nuevo a quien la firma.
 func (a *Aplicacion) aplicarConfianza(r Release) error {
+	env, err := LeerEnv(a.ruta(".env"))
+	if err != nil {
+		return err
+	}
+	conf := ConfianzaDelEntorno(func(k string) string { return env[k] })
+	if conf.Raiz != nil || conf.raizMal != nil {
+		return a.aplicarRaiz(conf, r)
+	}
 	if r.Confianza == nil {
 		return nil
 	}
 	fijar := map[string]string{"PUBLICACION_CLAVES": strings.TrimSpace(r.Confianza.Claves)}
+	// La primera vez que llega el ancla: desde aquí, el nodo solo se fía de la raíz.
+	// validarAncla ya comprobó que la raíz vale contra ella y que las listas son las suyas.
+	if ancla := strings.TrimSpace(r.Confianza.Raiz); ancla != "" && r.Raiz != nil {
+		c, err := LeerRaizDeConfianza(ancla, 0)
+		if err != nil {
+			return err
+		}
+		raiz, _, err := verificarRaizFirmas(c, *r.Raiz)
+		if err != nil {
+			return err
+		}
+		return fijarVariables(a.ruta(".env"), variablesDeRaiz(raiz, EdicionDelAuxiliar(func(k string) string { return env[k] }, a.Modo)))
+	}
 	if r.Confianza.RetirarLegado {
 		fijar["PUBLICACION_CLAVE_PUBLICA"] = ""
 	}
@@ -598,6 +626,61 @@ func (a *Aplicacion) aplicarConfianza(r Release) error {
 		fijar[VariableClavesCommunity] = c
 	}
 	return fijarVariables(a.ruta(".env"), fijar)
+}
+
+// aplicarRaiz: en un nodo con ancla, el .env se queda con lo que dice la raíz que trae la
+// versión (ya comprobada en Verificar): las listas, la de legado, y el ancla y la versión de la
+// raíz, que así avanza en una rotación y no deja volver a una raíz anterior. Lo que la versión
+// diga en `confianza` no cuenta: las listas solo las cambia la raíz.
+func (a *Aplicacion) aplicarRaiz(conf Confianza, r Release) error {
+	if conf.raizMal != nil {
+		return conf.raizMal
+	}
+	if r.Raiz == nil {
+		return errors.New("the version does not carry the signing root this node requires")
+	}
+	raiz, _, err := verificarRaizFirmas(*conf.Raiz, *r.Raiz)
+	if err != nil {
+		return err
+	}
+	env, err := LeerEnv(a.ruta(".env"))
+	if err != nil {
+		return err
+	}
+	return fijarVariables(a.ruta(".env"), variablesDeRaiz(raiz, EdicionDelAuxiliar(func(k string) string { return env[k] }, a.Modo)))
+}
+
+// variablesDeRaiz: lo que deja en el .env una raíz aceptada. Las listas, solo las de la edición
+// del nodo (A3: a un nodo Cloud no le vale una clave de Community, ni al revés). Las de Community
+// para el paso tras la baja (D3-A) salen también de ella, solo en Cloud.
+func variablesDeRaiz(r Raiz, edicion string) map[string]string {
+	usos := map[string][]string{"cloud": {"cloud", "licencias", "delegaciones"}, "community": {"community", "delegaciones"}}
+	deUsos := func(u []string) string {
+		var l []string
+		for _, p := range strings.Split(r.Claves, ",") {
+			if uso, _, ok := strings.Cut(strings.TrimSpace(p), ":"); ok && slices.Contains(u, uso) {
+				l = append(l, strings.TrimSpace(p))
+			}
+		}
+		return strings.Join(l, ",")
+	}
+	claves := strings.TrimSpace(r.Claves)
+	if u, ok := usos[edicion]; ok {
+		claves = deUsos(u)
+	}
+	fijar := map[string]string{
+		"PUBLICACION_CLAVES":        claves,
+		"PUBLICACION_CLAVE_PUBLICA": strings.TrimSpace(r.Legado),
+		"PUBLICACION_RAIZ":          RaizDeConfianza{Claves: r.Raiz.Claves, Umbral: r.Raiz.Umbral}.Ancla(),
+		"PUBLICACION_RAIZ_VERSION":  strconv.FormatInt(r.Version, 10),
+	}
+	if m := strings.TrimSpace(r.Marcas); m != "" {
+		fijar["PUBLICACION_MARCAS"] = m
+	}
+	if c := deUsos(usos["community"]); edicion == "cloud" && MotivoClavesCommunity(c) == "" {
+		fijar[VariableClavesCommunity] = c
+	}
+	return fijar
 }
 
 // fijarVariables cambia (o añade al final) esas variables de un .env, sin tocar el resto.
@@ -695,7 +778,7 @@ func LeerResultado(dir string) (Resultado, bool) {
 // LeerEnv lee un fichero .env de compose: CLAVE=valor por línea, con
 // comentarios y comillas dobles o simples opcionales alrededor del valor.
 func LeerEnv(ruta string) (map[string]string, error) {
-	b, err := os.ReadFile(ruta)
+	b, err := leerFicheroNormal(ruta, topeFicheroEstado)
 	if err != nil {
 		return nil, err
 	}
@@ -717,15 +800,111 @@ func LeerEnv(ruta string) (map[string]string, error) {
 	return env, nil
 }
 
+// topeFicheroEstado es lo más que se lee de un fichero de estado del nodo (.env, versiones.env,
+// la versión firmada, la referencia de integridad): son de unos KiB; el tope evita que uno
+// enorme, o un enlace a /dev/zero, llene la memoria del actualizador.
+const topeFicheroEstado = 4 << 20
+
+// leerFicheroNormal lee un fichero de estado del nodo solo si es un fichero normal (ni enlace
+// simbólico, ni tubería, ni dispositivo: abrir una tubería sin escritor dejaría colgado al
+// actualizador) y no pasa de max bytes.
+func leerFicheroNormal(ruta string, max int64) ([]byte, error) {
+	fi, err := os.Lstat(ruta)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", filepath.Base(ruta))
+	}
+	if fi.Size() > max {
+		return nil, fmt.Errorf("%s is larger than %d bytes", filepath.Base(ruta), max)
+	}
+	f, err := os.Open(ruta)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("%s is larger than %d bytes", filepath.Base(ruta), max)
+	}
+	return b, nil
+}
+
 func escribirAtomico(ruta string, b []byte, permiso os.FileMode) error {
-	tmp := ruta + ".tmp"
-	if err := os.WriteFile(tmp, b, permiso); err != nil {
+	return escribirAtomicoEn(ruta, ruta+".tmp", b, permiso)
+}
+
+// escribirAtomicoEn escribe en un temporal y lo renombra encima: o queda el fichero viejo o el
+// nuevo, también si el disco se llena o la máquina se apaga a mitad.
+//   - El temporal se crea de nuevo (O_EXCL, tras quitar un resto): si alguien dejó allí un
+//     enlace simbólico, no se escribe a través de él, y nace ya con el modo final, sin una
+//     ventana con el del umask.
+//   - Se sincroniza antes del rename (y la carpeta después): sin ello, un apagón entre el rename
+//     y el volcado deja un fichero vacío donde estaban el .env o versiones.env.
+//   - Si algo falla, el temporal se quita: no deja medio disco ocupado ni un .env a medias.
+func escribirAtomicoEn(ruta, base string, b []byte, permiso os.FileMode) (err error) {
+	limpiarTemporales(base)
+	// Nombre propio de esta escritura: con uno fijo, dos escritores del mismo fichero se
+	// quitaban el temporal el uno al otro y el rename podía publicar el medio escrito del otro.
+	var azar [8]byte
+	if _, err := rand.Read(azar[:]); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, permiso); err != nil {
+	tmp := base + "-" + hex.EncodeToString(azar[:])
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, permiso)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, ruta)
+	defer func() {
+		if err != nil {
+			_ = f.Close()
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err = f.Write(b); err != nil {
+		return err
+	}
+	// El umask pudo quitar bits y los permisos de ejecución de un guion no: el modo es el pedido.
+	if err = f.Chmod(permiso); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(tmp, ruta); err != nil {
+		return err
+	}
+	if d, e := os.Open(filepath.Dir(ruta)); e == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
+}
+
+// limpiarTemporales quita los restos de escrituras que no acabaron (un apagón, un kill):
+// el temporal de siempre (base) y los de nombre propio (base-<azar>) de más de diez
+// minutos; los recientes pueden ser de otra escritura en marcha.
+func limpiarTemporales(base string) {
+	if fi, err := os.Lstat(base); err == nil && !fi.IsDir() {
+		_ = os.Remove(base)
+	}
+	restos, _ := filepath.Glob(escaparGlob(base) + "-????????????????")
+	for _, r := range restos {
+		if fi, err := os.Lstat(r); err == nil && !fi.IsDir() && time.Since(fi.ModTime()) > 10*time.Minute {
+			_ = os.Remove(r)
+		}
+	}
+}
+
+func escaparGlob(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(s)
 }
 
 func permisoDe(ruta string) os.FileMode {

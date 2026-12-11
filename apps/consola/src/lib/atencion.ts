@@ -16,6 +16,8 @@ export type SensorParaAtencion = {
 	nombre: string;
 	vivo: boolean;
 	ultimoLatido: string | null;
+	/* Cuándo se retiró: uno retirado no se espera que lata (gestion.ts). */
+	retirado?: string | null;
 	avisos: { gravedad: string; titulo: string }[];
 };
 
@@ -36,6 +38,8 @@ export function armarAtencion(v: {
 }): Atencion[] {
 	const lista: Atencion[] = [];
 	for (const x of v.sensores) {
+		/* Retirado a propósito: no está caído, y Sensores ya lo enseña como retirado. */
+		if (x.retirado) continue;
 		if (!x.vivo)
 			lista.push({
 				gravedad: 'error',

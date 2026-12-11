@@ -8,6 +8,7 @@
  * La ruta y el enlace los pone la consola (quien desplegó, o Graph al subirlo), no el atacante.
  */
 import { csvCampo } from './csv-eventos';
+import { FUENTE_EVIDENCIA_V1 } from '@sugardaddy/contrato/evento-v1';
 import { ABIERTAS, type FilaInventario } from './colocaciones';
 
 const ESTADO_COLOCACION: Record<string, string> = {
@@ -39,6 +40,8 @@ export const MAX_HISTORIA_COLOCACIONES = 500;
 export function colocacionApi(c: FilaInventario) {
 	return {
 		id: c.id,
+		/* El mismo identificador con nombre propio: el que cita un SIEM o un ticket (`col-` y 16 caracteres). */
+		placement_id: c.id,
 		/* La trampa ya retirada deja id nulo: el nombre se queda. */
 		decoy: { id: c.trampa, name: c.trampaNombre },
 		module: c.modulo,
@@ -48,6 +51,27 @@ export function colocacionApi(c: FilaInventario) {
 		web_url: c.web,
 		template_version: c.plantillaVersion,
 		sha256: c.sha256,
+		/* El registro del ejemplar (D7): identificadores citables que no activan nada, y lo que se sabe de él. */
+		token_id: c.tokenId,
+		artifact_id: c.artifactId,
+		validation: c.validacion
+			? {
+					result: c.validacion.resultado,
+					checked_at: c.validacion.comprobada,
+					last_ok_at: c.validacion.ultimoOk,
+					seconds: c.validacion.segundos,
+					consecutive_failures: c.validacion.fallosSeguidos
+				}
+			: null,
+		evidence: {
+			/* De dónde sale la prueba: direct, cloud_audit o target_log (el contrato de eventos, 1.2). */
+			source: c.origenEvidencia ? FUENTE_EVIDENCIA_V1[c.origenEvidencia] : null,
+			signals: c.evidencia.senales,
+			first_signal_at: c.evidencia.primera,
+			last_signal_at: c.evidencia.ultima,
+			last_event_id: c.evidencia.ultimoEvento,
+			test_signals: c.evidencia.pruebas
+		},
 		status: ESTADO_COLOCACION[c.estado] ?? 'unknown',
 		status_reason: c.motivo,
 		open: (ABIERTAS as readonly string[]).includes(c.estado),
@@ -79,6 +103,15 @@ export const CABECERA_CSV_COLOCACIONES = [
 	'web_url',
 	'template_version',
 	'sha256',
+	'token_id',
+	'artifact_id',
+	'validation',
+	'validated_at',
+	'evidence_source',
+	'signals',
+	'first_signal_at',
+	'last_signal_at',
+	'last_event_id',
 	'status',
 	'status_reason',
 	'placed_at',
@@ -111,6 +144,15 @@ export function construirCsvColocaciones(filas: FilaInventario[]): string {
 				c.web_url,
 				c.template_version,
 				c.sha256,
+				c.token_id,
+				c.artifact_id,
+				c.validation?.result ?? '',
+				c.validation?.checked_at ?? '',
+				c.evidence.source,
+				c.evidence.signals,
+				c.evidence.first_signal_at,
+				c.evidence.last_signal_at,
+				c.evidence.last_event_id,
 				c.status,
 				c.status_reason,
 				c.placed_at,

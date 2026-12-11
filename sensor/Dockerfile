@@ -3,7 +3,7 @@
 #   docker build -f sensor/Dockerfile --build-arg BINARIO=sensor --build-arg VERSION=0.7.0 sensor
 #   docker build -f sensor/Dockerfile --build-arg BINARIO=actualizador --build-arg VERSION=0.7.0 sensor
 
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS construccion
+FROM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS construccion
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod ./

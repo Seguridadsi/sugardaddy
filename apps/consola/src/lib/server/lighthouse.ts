@@ -1,6 +1,6 @@
-import { env } from '$env/dynamic/private';
 import { estadoCanal } from './canal';
 import { esCommunity } from './edicion';
+import { centralDelNodo } from './central-url';
 
 /*
  * La plantilla de Azure Lighthouse con la que el cliente delega el grupo de recursos de su
@@ -11,7 +11,7 @@ import { esCommunity } from './edicion';
  * sirve de verdad (quien la opera ha configurado su grupo del SOC): si no, un botón que acaba en
  * un error del portal. Lo que contesta se recuerda una hora.
  */
-const PANEL = env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebsites.net';
+const PANEL = centralDelNodo();
 
 const HORA_MS = 3600_000;
 const ofrecida = new Map<string, { si: boolean; hasta: number }>();

@@ -1,8 +1,8 @@
 /* Las IP de los destinos propios del cliente (destinos-propios.ts): lo puro, con un DNS falso. */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$app/environment', () => ({ building: true, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
+vi.mock('$app/env', () => ({ building: true, dev: true }));
 
 const { hostDe, ipsDeDestinos } = await import('./destinos-propios');
 

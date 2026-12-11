@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { versionFirmadaDe } from '$lib/server/canal';
-import { sensorDe } from '$lib/server/sensor';
+import { versionFirmadaDe } from '#lib/server/canal.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * El actualizador de un sensor remoto pide, con el token del sensor, la versión firmada de la

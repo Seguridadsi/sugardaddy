@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import EstadoTrampa from '$lib/components/EstadoTrampa.svelte';
-	import FormularioParametros from '$lib/components/FormularioParametros.svelte';
-	import TablaColocaciones from '$lib/components/TablaColocaciones.svelte';
-	import ListaPasos from '$lib/components/ListaPasos.svelte';
-	import { ENTORNOS, ENTORNO_ETIQUETA, ENTORNO_EXPLICACION } from '$lib/entorno';
-	import { fechaHoraLarga, horaCorta } from '$lib/fechas-pantalla';
-	import { dondeVisible } from '$lib/formato';
-	import { puede } from '$lib/permisos';
-	import AlcancePorSalida from '$lib/components/AlcancePorSalida.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import MoverYRetirar from '$lib/components/MoverYRetirar.svelte';
-	import { pestanaDe } from '$lib/pestanas';
+	import EstadoTrampa from '#lib/components/EstadoTrampa.svelte';
+	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
+	import TablaColocaciones from '#lib/components/TablaColocaciones.svelte';
+	import ListaPasos from '#lib/components/ListaPasos.svelte';
+	import { ENTORNOS, ENTORNO_ETIQUETA, ENTORNO_EXPLICACION } from '#lib/entorno.ts';
+	import { fechaHoraLarga, horaCorta } from '#lib/fechas-pantalla.ts';
+	import { dondeVisible } from '#lib/formato.ts';
+	import { puede } from '#lib/permisos.ts';
+	import AlcancePorSalida from '#lib/components/AlcancePorSalida.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import MoverYRetirar from '#lib/components/MoverYRetirar.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
 
 	let { data, form } = $props();
 	const e = $derived(data.estado);
@@ -65,7 +65,7 @@
 	const esperando = $derived(prueba.ultima?.estado === 'esperando');
 	$effect(() => {
 		if (!esperando) return;
-		const t = setInterval(() => invalidateAll(), 10_000);
+		const t = setInterval(() => refreshAll(), 10_000);
 		return () => clearInterval(t);
 	});
 	const probarScript = (formato: string) =>
@@ -135,8 +135,13 @@
 {#if page.url.searchParams.get('reapuntada')}
 	{@const vieja = page.url.searchParams.get('reapuntada') ?? ''}
 	<p class="ok" role="status">
-		This is the new one, pointing to "{data.objetivo?.nombre ?? 'the other honeypot'}". Deploy it
-		with these steps, then take down the old one with
+		{#if page.url.searchParams.get('rotada')}
+			This is the rotated copy, with new values. The old one keeps alerting until you remove it.
+			Deploy this one with these steps, then take down the old one with
+		{:else}
+			This is the new one, pointing to "{data.objetivo?.nombre ?? 'the other honeypot'}". Deploy it
+			with these steps, then take down the old one with
+		{/if}
 		<a href={resolve('/decoys/[id]', { id: vieja })}>its removal steps</a>.
 	</p>
 {/if}
@@ -375,7 +380,14 @@
 					From another machine on the network, connect to <span class="mono"
 						>{u.pasos.direccion}</span
 					>, port
-					{u.pasos.puerto}. It is enough for the connection to arrive.
+					{u.pasos.puerto}.
+					{#if u.pasos.protocolo === 'dns'}Send it a DNS query over TCP: a connection alone is not
+						recorded.{:else if u.pasos.protocolo === 'tls'}Open a TLS connection to it: a plain
+						connection is not recorded.{:else if u.pasos.protocolo}Send it an HTTP{u.pasos
+							.protocolo === 'https'
+							? 'S'
+							: ''} request: a plain connection is not recorded.{:else}It is enough for the
+						connection to arrive.{/if}
 				</p>
 				<p class="ayuda">On Windows, with PowerShell:</p>
 				<pre class="mono codigo">{u.pasos.windows}</pre>
@@ -559,16 +571,21 @@
 				{#if colocacion === 'retirando'}
 					<h2>Remove it from {destino}</h2>
 					<p>
-						Follow the steps to remove it (below, or with the script) and, when nothing is left on {destino},
-						click "I have removed it". Until then it keeps alerting if someone uses what you
-						deployed.
+						Follow the steps to remove it ({p.formatos.some((f) => SCRIPTS.includes(f))
+							? 'below, or with the script'
+							: 'below'}) and, when nothing is left on {destino}, click "I have removed it". Until
+						then it keeps alerting if someone uses what you deployed.
 					</p>
 				{:else if colocacion === 'por-colocar'}
 					<h2>Deploy it on {destino}</h2>
 					<ol class="como">
+						<!-- Sin script entre sus descargas, no se nombra (repaso de KEBAPS, 2026-12-03). -->
 						<li>
-							Run the script on {destino}, or copy the variables block and follow the steps one by
-							one.
+							{#if p.formatos.some((f) => SCRIPTS.includes(f))}
+								Run the script on {destino}, or follow the steps below one by one.
+							{:else}
+								Follow the steps below on {destino}, one by one.
+							{/if}
 						</li>
 						<li>When they are done, click "Mark as deployed".</li>
 					</ol>
@@ -621,11 +638,19 @@
 								<button class="boton principal">I have removed it</button>
 							</form>
 						{:else}
+							<!-- Nunca puesta: se borra sin pasos de retirada (colocacion.ts, trasRetirar). -->
 							<form method="POST" action="?/retirar" use:enhance>
 								<button class="boton peligro">Remove</button>
 							</form>
 						{/if}
 					</div>
+					{#if colocacion === 'por-colocar'}
+						<p class="ayuda">
+							"Remove" deletes it at once, as nothing has been deployed yet. If you have already run
+							any of its steps on {destino}, click "Mark as deployed" first: then "Remove" gives you
+							the steps to undo them.
+						</p>
+					{/if}
 				{/if}
 			</section>
 

@@ -1,5 +1,5 @@
-import { exigir } from '$lib/server/auth/permisos';
-import { caducidadesDelNodo, diasQueFaltan, estado } from '$lib/server/caducidades';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { caducidadesDelNodo, diasQueFaltan, estado } from '#lib/server/caducidades.ts';
 
 /* Lo que caduca en este nodo (caducidades.ts): solo fechas, nunca un valor. */
 export const load = async ({ locals }) => {

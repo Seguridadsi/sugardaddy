@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import LogoTrampa from '$lib/components/LogoTrampa.svelte';
-	import { haceCuanto } from '$lib/formato';
-	import { enumerar, type DetalleNodo, type TrampaMapa } from '$lib/mapa-despliegue';
+	import LogoTrampa from '#lib/components/LogoTrampa.svelte';
+	import { haceCuanto } from '#lib/formato.ts';
+	import { enumerar, type DetalleNodo, type TrampaMapa } from '#lib/mapa-despliegue.ts';
 	import GlifoEstado from './GlifoEstado.svelte';
 
 	type Props = {

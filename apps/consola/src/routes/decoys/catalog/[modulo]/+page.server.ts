@@ -9,9 +9,9 @@ import {
 	fichaDe,
 	porQueNo,
 	viaContenedor
-} from '$lib/server/catalogo';
-import { contarTrampasDe, usoDeModulos } from '$lib/server/consultas';
-import { madurezDelNodo, vistaDeMadurez } from '$lib/server/madurez';
+} from '#lib/server/catalogo.ts';
+import { contarTrampasDe, usoDeModulos } from '#lib/server/consultas.ts';
+import { madurezDelNodo, vistaDeMadurez } from '#lib/server/madurez.ts';
 
 /*
  * La ficha de una trampa del catálogo, esté o no disponible para el cliente

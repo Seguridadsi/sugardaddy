@@ -20,8 +20,8 @@ try {
 }
 const hayBase = !!process.env.DATABASE_URL;
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const CLIENTE = 'zz-cest-cliente';
 const NODO = 'zz-cest-nodo';

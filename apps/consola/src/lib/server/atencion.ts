@@ -2,7 +2,7 @@
  * Junta lo que necesita atención en el nodo (lib/atencion.ts) para el inicio:
  * sensores, honeypots y, donde las hay, salidas de avisos.
  */
-import { armarAtencion, type Atencion } from '$lib/atencion';
+import { armarAtencion, type Atencion } from '#lib/atencion.ts';
 import { salidasConProblemas } from './alcance-ficha';
 import { trampasConEventos } from './consultas';
 import { sensores } from './gestion';

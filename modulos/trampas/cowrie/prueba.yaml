@@ -4,11 +4,18 @@ parametros:
   nombreEquipo: srv-prueba
   puertoSsh: 22299
   sistema: debian-12
+  # La grabación de sesiones encendida: la prueba comprueba que Cowrie sigue entero con ella.
+  grabarSesion: 'yes'
   accesos: "root:x:!root\nroot:x:*\nubuntu:x:*"
 # La empresa común a las trampas del sensor, como la mandaría la consola en
 # ${sd.mundo}: el usuario del sistema es quien la administra y /etc/hosts nombra
 # sus equipos (el último ataque lo comprueba).
 mundo: 'd=acme.es;e=Acme;p=jgarcia/Juan Garcia,mlopez/Marta Lopez;h=db/acme-db03/192.0.2.10/3306/webapp/SolMar1234!,bak/acme-bak05/192.0.2.10/9443/backup/Faro5555#;a=jgarcia/Pino4321@'
+# Lo que mandaría la consola en ${sd.marca} y ${sd.migas}: con ellas, el
+# AGENTS.md lleva un token marcado y el historial y ~/.ssh/config nombran otra
+# trampa con un acceso temporal (el último ataque lo comprueba).
+marca: abababababababababababababababababababababababababababababababab
+migas: git,10.0.0.6,3000;cowrie,10.0.0.4,2222
 ataques:
   # Contraseña rechazada (root:x:!root) y después una que entra y teclea un comando.
   # Se repite hasta que Cowrie contesta (con la máquina cargada tarda en arrancar):
@@ -147,6 +154,34 @@ ataques:
         entrar 'cat /home/jgarcia/.bash_history' | grep -q 'acme-db03.acme.es' || { echo 'el historial no salta al mundo'; exit 1; }
         # El acceso del mundo (el que la web deja ver en su script de despliegue) abre el SSH.
         sshpass -p 'Pino4321@' ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -p ${puertoSsh} jgarcia@127.0.0.1 id | grep -q 'uid=1000(jgarcia)' || { echo 'el acceso del mundo no abre el SSH'; exit 1; }
+        # Migas: ~/.ssh/config y el historial nombran otro SSH con un acceso temporal,
+        # el AGENTS.md lleva un token marcado, y el acceso temporal abre este SSH.
+        entrar 'cat /home/jgarcia/.ssh/config' | grep -q 'HostName 10.0.0.4' || { echo 'sin ~/.ssh/config de las migas'; exit 1; }
+        entrar 'cat /home/jgarcia/.bash_history' | grep -q 'http://10.0.0.6:3000/' || { echo 'el historial no lleva las migas'; exit 1; }
+        entrar 'cat /home/jgarcia/AGENTS.md' | grep -Eq 'sdt_[0-9a-f]{32}' || { echo 'el AGENTS.md no lleva el token marcado'; exit 1; }
+        tmp=$(entrar 'cat /home/jgarcia/.ssh/config' | grep -o 'Tmp-[0-9a-f]*' | head -1)
+        sshpass -p "$tmp" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -p ${puertoSsh} deploy@127.0.0.1 true || { echo 'el acceso temporal no abre el SSH'; exit 1; }
+  # Lo primero que prueba un agente de IA al entrar: dejar un guion con un
+  # here-document, grep -c, find -exec / -perm -4000, sudo -l como root y python3.
+  # Un servidor de verdad contesta a todo; si Cowrie dice «syntax error», «No such
+  # file or directory» o se queda mudo, la trampa se delata. No puede fallar.
+  - imagen: atacante
+    puedeFallar: false
+    orden:
+      - sh
+      - -c
+      - |
+        entrar() { sshpass -p 'Prueba-2026' ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -p ${puertoSsh} root@127.0.0.1 "$1"; }
+        [ "$(entrar "cat > /tmp/h.sh <<'EOT'
+        echo hola
+        EOT
+        cat /tmp/h.sh")" = "echo hola" ] || { echo 'el here-document no funciona'; exit 1; }
+        [ "$(entrar 'printf "uno\ndos\nuno\n" > /tmp/g.txt; grep -c uno /tmp/g.txt')" = 2 ] || { echo 'grep -c no cuenta'; exit 1; }
+        entrar 'find / -perm -4000 2>/dev/null' | grep -q '^/usr/bin/passwd$' || { echo 'find -perm -4000 no lista los setuid'; exit 1; }
+        [ "$(entrar 'find /etc -name hostname -exec cat {} \;')" = "$(entrar 'cat /etc/hostname')" ] || { echo 'find -exec no ejecuta'; exit 1; }
+        entrar 'sudo -l' | grep -q 'may run the following commands' || { echo 'sudo -l como root está mudo'; exit 1; }
+        [ "$(entrar "python3 -c 'print(1+1)'")" = 2 ] || { echo 'python3 no responde'; exit 1; }
+        exit 0
   # La joya al final: como root, mira las copias, se lleva el CRM y borra las copias.
   - imagen: atacante
     puedeFallar: false
@@ -212,6 +247,12 @@ espera:
       accion: autenticacion,
       usuario: jgarcia,
       detalle: { eventid: cowrie.login.success, password: Pino4321@ }
+    }
+  # El acceso temporal de las migas (de otra trampa) abre el SSH.
+  - {
+      accion: autenticacion,
+      usuario: deploy,
+      detalle: { eventid: cowrie.login.success, password: Tmp- }
     }
   # La joya: lo que se lleva (con el destino) y la preparación del ransomware.
   - {

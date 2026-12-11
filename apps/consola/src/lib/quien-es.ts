@@ -15,7 +15,7 @@
  * honeypots ni la base.
  */
 import { agenteIaDe } from './agente-ia';
-import { OOB, clienteMcpDe, marcaDe, textoDelAtacante } from './quien-es-agentes';
+import { OOB, clienteMcpDe, marcaDe, marcaTdDe, textoDelAtacante } from './quien-es-agentes';
 import {
 	HASSH,
 	huellaTlsDe,
@@ -96,7 +96,12 @@ const CLI_IA: Regla[] = [
 	[/Claude-User \(claude-cli\//i, 'Claude Code'],
 	[/Google-Gemini-CLI/i, 'Gemini CLI'],
 	/* Su web_fetch (commit 841f76d, 2026-11-28): «deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)». */
-	[/^deepseek-harness\//i, 'DeepSeek Harness']
+	[/^deepseek-harness\//i, 'DeepSeek Harness'],
+	/*
+	 * Hermes Agent, agente general (2026-12-08): HermesAgent/1.0, también
+	 * dentro de «Mozilla/5.0 (compatible; HermesAgent/1.0)».
+	 */
+	[/^HermesAgent\/|\(compatible; HermesAgent\//, 'Hermes Agent']
 ];
 const RUTA_SENSIBLE =
 	/^\/(?:admin|api|login|signin|wp-|administrator|manager|console|dashboard|auth)/i;
@@ -440,8 +445,10 @@ function noEsNavegador(ja4: NonNullable<Tls['ja4']>): string | null {
 }
 
 /* Un framework de ataque con IA, por una marca que deja (quien-es-agentes.ts). */
-function porMarca(detalle: Record<string, unknown>, ua: string): Quien | null {
-	const hallada = marcaDe(ua, textoDelAtacante(detalle), clienteMcpDe(detalle));
+function porMarca(detalle: Record<string, unknown>, ua: string, generadas = false): Quien | null {
+	const hallada = generadas
+		? marcaTdDe(ua, textoDelAtacante(detalle))
+		: marcaDe(ua, textoDelAtacante(detalle), clienteMcpDe(detalle));
 	if (!hallada) return null;
 	const { marca, visto } = hallada;
 	const duda = marca.agente.endsWith('?');
@@ -529,9 +536,8 @@ function quienEsBase(detalle: Record<string, unknown> | null | undefined): Quien
 						: `It behaves like ${herramienta}. ${PISTA}.`)
 			};
 		/* Una marca de un framework conocido le pone nombre al agente. */
-		const marca = detalle
-			? porMarca(detalle, texto(detalle.agente) || texto(detalle.user_agent))
-			: null;
+		const ua = texto(detalle?.agente) || texto(detalle?.user_agent);
+		const marca = detalle ? (porMarca(detalle, ua) ?? porMarca(detalle, ua, true)) : null;
 		if (marca) return marca;
 		/* El cliente MCP se presenta al hablar el protocolo (portal-agentes): da nombre al agente. */
 		const mcp = detalle ? clienteMcpDe(detalle) : '';
@@ -592,10 +598,13 @@ function quienEsBase(detalle: Record<string, unknown> | null | undefined): Quien
 		return {
 			clase: 'ia',
 			nombre: cli,
-			motivo: `${como} It is the page reader of ${cli}, an AI coding assistant, sent against ${ruta.slice(0, 80)}: an operator pointing an AI agent at an admin page, API or login. A legitimate user can send the same string. ${PISTA}.`
+			motivo: `${como} It is the page reader of ${cli}, an AI assistant, sent against ${ruta.slice(0, 80)}: an operator pointing an AI agent at an admin page, API or login. A legitimate user can send the same string. ${PISTA}.`
 		};
 	const ia = ua ? casa(IA, ua) : null;
 	if (ia) return { clase: 'ia', nombre: ia, motivo: como + yTls(tls) };
+	/* Las firmas generadas de ThreatDefence, tras todo lo de mano que habla del User-Agent. */
+	const generada = porMarca(detalle, ua, true);
+	if (generada) return generada;
 	const orden = texto(detalle.input);
 	if (orden && MARCAS_ARTEX.test(orden))
 		return {

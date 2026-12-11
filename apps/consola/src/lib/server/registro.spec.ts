@@ -21,7 +21,7 @@ import {
 } from '@sugardaddy/canal';
 
 const { env } = vi.hoisted(() => ({ env: {} as Record<string, string | undefined> }));
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('#lib/server/entorno.ts', () => ({ env }));
 
 /* Los ajustes como un mapa: lo único de la base que usa esto. */
 const bd = vi.hoisted(() => ({ ajustes: new Map<string, unknown>(), auditoria: [] as unknown[] }));

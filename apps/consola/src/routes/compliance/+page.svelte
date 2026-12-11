@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import { fechaHora, fechaCorta } from '$lib/fechas-pantalla';
-	import { pestanaDe } from '$lib/pestanas';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import { fechaHora, fechaCorta } from '#lib/fechas-pantalla.ts';
+	import { pestanaDe } from '#lib/pestanas.ts';
 
 	let { data } = $props();
 
@@ -40,7 +40,7 @@
 	};
 	/* El periodo de la evidencia, conservando la pestaña. */
 	const conDias = (n: number) => {
-		const p = new URLSearchParams(page.url.searchParams);
+		const p = new URLSearchParams(page.url.search);
 		if (n === 90) p.delete('days');
 		else p.set('days', String(n));
 		const q = p.toString();

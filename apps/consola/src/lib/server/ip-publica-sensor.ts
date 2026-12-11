@@ -11,15 +11,13 @@
  * Si nada de eso la da, null. No depende de respuesta/iocs.ts, que en Community no existe.
  */
 import { BlockList, isIP } from 'node:net';
-import { env } from '$env/dynamic/private';
+import { centralDelNodo } from './central-url';
 
 /*
  * Dónde pregunta el sensor: el panel de este nodo, que contesta con la IP desde
  * la que le llega la petición y nada más (api/nodo/ip en la central).
  */
-export const PREGUNTAR_IP_EN =
-	(env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebsites.net').replace(/\/+$/, '') +
-	'/api/nodo/ip';
+export const PREGUNTAR_IP_EN = centralDelNodo() + '/api/nodo/ip';
 
 const NO_PUBLICAS = new BlockList();
 for (const [red, bits] of [

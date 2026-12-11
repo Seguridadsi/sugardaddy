@@ -3,6 +3,9 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
+	"engines": {
+		"node": ">=22.17"
+	},
 	"workspaces": [
 		"paquetes/*",
 		"apps/*"
@@ -15,11 +18,15 @@
 		"privilegios": "node --no-warnings --experimental-strip-types herramientas/privilegios.ts"
 	},
 	"devDependencies": {
+		"cookie": "^2.0.1",
 		"prettier": "^3.8.3",
 		"prettier-plugin-svelte": "^4.1.0"
 	},
 	"overrides": {
-		"cookie": "^0.7.2",
-		"cross-spawn": "^7.1.2"
+		"express": {
+			"cookie": "^0.7.2"
+		},
+		"cross-spawn": "^7.1.2",
+		"tar": "^8.1.0"
 	}
 }

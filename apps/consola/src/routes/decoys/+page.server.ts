@@ -1,16 +1,16 @@
 import { fail } from '@sveltejs/kit';
 import { tipoDeServicio } from '@sugardaddy/estilo/pictogramas';
-import { exigir } from '$lib/server/auth/permisos';
-import { catalogoConSuscripcion } from '$lib/server/catalogo';
-import { cambiarTrampa, retirarTrampa } from '$lib/server/gestion';
-import { trampasConEventos } from '$lib/server/consultas';
-import { noSeParaPor, recibeSenalDe } from '$lib/formato';
-import { nombresDePlantillas, plantillasDisponibles } from '$lib/server/plantillas';
-import { silenciosPorObjeto } from '$lib/server/alcance-ficha';
-import { DIAS_RUIDO, ruidoPorTrampa } from '$lib/server/ruido';
-import { inventario } from '$lib/server/colocaciones';
-import { retirarPorConector } from '$lib/server/conector-ficheros';
-import { adondeMover, moverDependientes } from '$lib/server/reapuntar';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { catalogoConSuscripcion } from '#lib/server/catalogo.ts';
+import { cambiarTrampa, retirarTrampa } from '#lib/server/gestion.ts';
+import { trampasConEventos } from '#lib/server/consultas.ts';
+import { noSeParaPor, recibeSenalDe } from '#lib/formato.ts';
+import { nombresDePlantillas, plantillasDisponibles } from '#lib/server/plantillas.ts';
+import { silenciosPorObjeto } from '#lib/server/alcance-ficha.ts';
+import { DIAS_RUIDO, ruidoPorTrampa } from '#lib/server/ruido.ts';
+import { inventario } from '#lib/server/colocaciones.ts';
+import { retirarPorConector } from '#lib/server/conector-ficheros.ts';
+import { adondeMover, moverDependientes } from '#lib/server/reapuntar.ts';
 
 /*
  * Las trampas ya puestas. El catálogo para añadir nuevas vive en /decoys/catalog.

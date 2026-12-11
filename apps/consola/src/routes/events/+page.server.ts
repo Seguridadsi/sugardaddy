@@ -1,7 +1,9 @@
 import { fail } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
-import { puede } from '$lib/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { FILTROS_QUIEN, NOMBRE_FILTRO_QUIEN, filtroQuien } from '#lib/filtro-quien.ts';
+import { puede } from '#lib/permisos.ts';
 import {
+	BusquedaLenta,
 	ESTADOS_TRIAJE,
 	SEVERIDADES,
 	agruparEventos,
@@ -15,7 +17,7 @@ import {
 	type EstadoTriaje,
 	type FiltroEscaner,
 	type FiltroTriaje
-} from '$lib/server/consultas';
+} from '#lib/server/consultas.ts';
 
 /* El triaje pedido en la URL: uno de los tres, «sin» (sin triar) o nada (todos). */
 const triajeDe = (v: string | null): FiltroTriaje | undefined =>
@@ -36,6 +38,7 @@ export const load = async ({ url, locals }) => {
 	const usuario = url.searchParams.get('usuario') ?? '';
 	/* El atacante EXACTO (desde los agentes de IA de Inicio), como se guardó al recibir. */
 	const atacante = url.searchParams.get('atacante')?.slice(0, 120) ?? '';
+	const quien = filtroQuien(url.searchParams.get('quien'));
 	const q = url.searchParams.get('q')?.trim() ?? '';
 	const triaje = triajeDe(url.searchParams.get('triaje'));
 	/* Las visitas de un escáner conocido se ven; aquí se dejan solas o se quitan. */
@@ -47,15 +50,21 @@ export const load = async ({ url, locals }) => {
 	/* Agrupar eventos repetidos (misma IP, trampa y acción) en una fila con cuenta. */
 	const agrupar = url.searchParams.get('agrupar') === '1';
 	const nombres = await nombresTrampas();
+	let busquedaLenta = false;
 	const lista = await eventos({
 		desde,
 		trampa: trampa || undefined,
 		origen: origen || undefined,
 		usuario: usuario || undefined,
 		atacante: atacante || undefined,
+		quien,
 		q: q || undefined,
 		triaje,
 		escaner
+	}).catch((e) => {
+		if (!(e instanceof BusquedaLenta)) throw e;
+		busquedaLenta = true;
+		return [];
 	});
 	const vistos = agrupar ? agruparEventos(lista) : lista;
 
@@ -63,6 +72,8 @@ export const load = async ({ url, locals }) => {
 		ahora: Date.now(),
 		eventos: vistos,
 		agrupado: agrupar,
+		/* La búsqueda libre pasó del tope de tiempo y se cortó. */
+		busquedaLenta,
 		/* Eventos traídos (antes de agrupar): el agrupado y el ×N son solo de estos. */
 		cargados: lista.length,
 		geos: await geoDe(lista),
@@ -73,12 +84,14 @@ export const load = async ({ url, locals }) => {
 			origen,
 			usuario,
 			atacante,
+			quien: quien ?? '',
 			q,
 			triaje: triaje ?? '',
 			escaner: escaner ?? '',
 			agrupar
 		},
 		estadosTriaje: ESTADOS_TRIAJE,
+		quienes: FILTROS_QUIEN.map((id) => ({ id, nombre: NOMBRE_FILTRO_QUIEN[id] })),
 		/* Solo quien puede triar (operador/admin) ve el control; a un lector no se
 		 * le enseña un botón que luego daría 403. Con eventos agrupados no se triaja
 		 * por evento (se marcaría el representante, no el grupo). */

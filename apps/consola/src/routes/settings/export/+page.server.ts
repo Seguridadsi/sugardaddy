@@ -3,10 +3,10 @@
  * exportación, las anteriores (de la auditoría) y cómo comprobarla. La descarga
  * es archive/+server.ts.
  */
-import { exigir } from '$lib/server/auth/permisos';
-import { TABLAS_EXPORT, historialExportaciones } from '$lib/server/exportacion';
-import { FORMATO_EXPORTACION } from '$lib/server/exportacion-formato';
-import { db } from '$lib/server/db';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { TABLAS_EXPORT, historialExportaciones } from '#lib/server/exportacion.ts';
+import { FORMATO_EXPORTACION } from '#lib/server/exportacion-formato.ts';
+import { db } from '#lib/server/db/index.ts';
 
 export const load = async ({ locals }) => {
 	const u = exigir(locals, 'ajustes');

@@ -20,6 +20,7 @@ import {
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
+import { redDe } from './auth/freno';
 
 const VIDA_RETO = 5 * 60_000;
 /* `alta`: el hash del código de alta con el que se pidió el reto, si fue así. Se gasta al registrar. */
@@ -277,15 +278,41 @@ export async function nuevoCodigoEmergencia(quien: string, salvo: string | null 
  */
 const FALLOS_POR_IP = 5;
 const VENTANA_FALLOS = 15 * 60_000;
+/* Tope de redes recordadas: con una IPv6 por intento el mapa crecía sin fin. */
+let maxRedes = 10_000;
 const fallos = new Map<string, number[]>();
 
+/*
+ * Cuesta lo que caduca, no lo que hay: el Map conserva el orden del último fallo de cada red
+ * (anotarFallo borra y vuelve a insertar), así que las redes sin fallos vivos están todas al
+ * principio y se tiran desde allí hasta dar con una viva. Antes se recorrían y reescribían todas
+ * en cada intento, con hasta 10.000 redes recordadas.
+ */
 function frenado(ip: string, ahora: number) {
 	for (const [k, v] of fallos) {
-		const vivos = v.filter((t) => ahora - t < VENTANA_FALLOS);
-		if (vivos.length) fallos.set(k, vivos);
-		else fallos.delete(k);
+		if (ahora - v[v.length - 1] < VENTANA_FALLOS) break;
+		fallos.delete(k);
 	}
-	return (fallos.get(ip)?.length ?? 0) >= FALLOS_POR_IP;
+	const propios = fallos.get(redDe(ip));
+	return (propios?.filter((t) => ahora - t < VENTANA_FALLOS).length ?? 0) >= FALLOS_POR_IP;
+}
+
+function anotarFallo(ip: string, ahora: number) {
+	const red = redDe(ip);
+	const previos = fallos.get(red) ?? [];
+	fallos.delete(red);
+	fallos.set(red, [...previos, ahora].slice(-FALLOS_POR_IP));
+	/* Se tira lo más antiguo (el Map conserva el orden de inserción). */
+	while (fallos.size > maxRedes) fallos.delete(fallos.keys().next().value as string);
+}
+
+export function _tamanoFallos() {
+	return fallos.size;
+}
+
+/* Solo para las pruebas: bajar el tope para no tener que dar miles de vueltas. */
+export function _topeFallos(n: number) {
+	maxRedes = n;
 }
 
 export function _olvidarFallos() {
@@ -313,7 +340,7 @@ export async function canjearCodigoEmergencia(codigo: string, ip: string, ahora 
 					.returning()
 			: [];
 	if (gastado.length === 0) {
-		fallos.set(ip, [...(fallos.get(ip) ?? []), ahora]);
+		anotarFallo(ip, ahora);
 		await auditar('anonymous', 'emergency code rejected', { ip });
 		return { ok: false as const, motivo: 'invalido' as const };
 	}

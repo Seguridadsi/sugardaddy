@@ -1,7 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { loginLocalHabilitado, MIN_CLAVE } from '$lib/server/auth/local';
-import { canjearCodigo, MINUTOS_CODIGO, pedirCodigo } from '$lib/server/auth/recuperar';
-import { despuesDeLaClave } from '$lib/server/auth/segundo-factor';
+import { loginLocalHabilitado, MIN_CLAVE } from '#lib/server/auth/local.ts';
+import { canjearCodigo, MINUTOS_CODIGO, pedirCodigo } from '#lib/server/auth/recuperar.ts';
+import { conPiso } from '#lib/server/auth/latencia.ts';
+import { despuesDeLaClave } from '#lib/server/auth/segundo-factor.ts';
+
+const PISO_PEDIR_MS = 400;
 
 /* La IP de quien pide: la que pone Caddy (ADDRESS_HEADER). null si no se sabe; comparten cupo. */
 function ipDe(getClientAddress: () => string): string | null {
@@ -30,8 +33,10 @@ export const load = ({ url, locals }) => {
 export const actions = {
 	pedir: async ({ request, getClientAddress }) => {
 		const usuario = String((await request.formData()).get('usuario') ?? '').trim();
-		if (!usuario) return fail(400, { paso: 'pedir', usuario, error: 'Enter your username.' });
-		await pedirCodigo(usuario, ipDe(getClientAddress));
+		if (!usuario)
+			return fail(400, { paso: 'pedir', usuario, error: 'Enter your username or email.' });
+		/* Siempre el mismo tiempo, exista el usuario o no (auth/latencia.ts). */
+		await conPiso(PISO_PEDIR_MS, () => pedirCodigo(usuario, ipDe(getClientAddress)));
 		return { paso: 'codigo', usuario, enviado: true };
 	},
 	cambiar: async ({ request, cookies, getClientAddress }) => {
@@ -42,7 +47,10 @@ export const actions = {
 		const repetir = String(f.get('repetir') ?? '');
 		if (nueva !== repetir)
 			return fail(400, { paso: 'codigo', usuario, error: 'The two passwords do not match.' });
-		const r = await canjearCodigo(usuario, codigo, nueva, ipDe(getClientAddress));
+		/* Como al pedirlo: un usuario que no existe no contesta antes que uno que sí (auth/latencia.ts). */
+		const r = await conPiso(PISO_PEDIR_MS, () =>
+			canjearCodigo(usuario, codigo, nueva, ipDe(getClientAddress))
+		);
 		if (!r.ok) return fail(400, { paso: 'codigo', usuario, error: r.error });
 
 		/*

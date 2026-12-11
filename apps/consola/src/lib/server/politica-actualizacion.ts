@@ -8,7 +8,7 @@
  * enseñarlo y contar igual que él.
  */
 import { eq } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
 import {
@@ -20,7 +20,7 @@ import {
 	type AprobacionActualizacion,
 	type Espera,
 	type PoliticaActualizacion
-} from '$lib/politica-actualizacion';
+} from '#lib/politica-actualizacion.ts';
 
 const CLAVE_POLITICA = 'politica-actualizacion';
 const CLAVE_APROBACION = 'aprobacion-actualizacion';

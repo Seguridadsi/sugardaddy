@@ -17,8 +17,8 @@ try {
 	hayBase = !!process.env.DATABASE_URL;
 }
 process.env.CLAVE_SECRETOS ||= '11'.repeat(32);
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 vi.mock('./respuesta/motor', () => ({ alRecibir: vi.fn(async () => {}) }));
 vi.mock('./catalogo', async (original) => {
 	const catalogo = await original<typeof import('./catalogo')>();

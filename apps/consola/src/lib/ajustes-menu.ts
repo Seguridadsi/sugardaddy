@@ -30,6 +30,8 @@ export const PAGINAS_AJUSTES: readonly PaginaAjustes[] = [
 	/* La máquina del nodo y su cortafuegos estricto (anfitrion.ts), en las dos ediciones. */
 	{ id: 'host', texto: 'Host', ruta: '/settings/host' },
 	{ id: 'export', texto: 'Export', ruta: '/settings/export' },
+	/* El paquete de diagnóstico para soporte (lib/server/diagnostico.ts), en las dos ediciones. */
+	{ id: 'diagnostics', texto: 'Diagnostics', ruta: '/settings/diagnostics' },
 	/* mTLS de los sensores remotos (docs/diseno/mtls-sensores.md), en las dos ediciones. */
 	{
 		id: 'sensor-certificates',

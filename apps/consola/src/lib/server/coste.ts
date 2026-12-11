@@ -90,3 +90,14 @@ export function textoCoste(retenidoMs: number, bytes: number): string | null {
 	const t = partes.join(' and ');
 	return t[0].toUpperCase() + t.slice(1);
 }
+
+/*
+ * El coste en corto, para una columna: «2 h 14 min · 3.2MB», o null si no hay
+ * nada que contar.
+ */
+export function costeCorto(retenidoMs: number, bytes: number): string | null {
+	const partes: string[] = [];
+	if (retenidoMs >= 1000) partes.push(duracionLegible(retenidoMs));
+	if (bytes >= 1024) partes.push(`${compacto(bytes)}B`);
+	return partes.length ? partes.join(' · ') : null;
+}

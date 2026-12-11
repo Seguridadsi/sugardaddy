@@ -5,6 +5,7 @@ import type {
 	Fuente,
 	Honeycosa,
 	ManifiestoTrampa,
+	OrigenEvidencia,
 	Requisito,
 	TipoTrampa,
 	Traductor,
@@ -117,6 +118,27 @@ export function normalizar(m: ManifiestoTrampa): Honeycosa {
  */
 export function viaDe(h: Honeycosa, id: string): Via | undefined {
 	return h.vias.find((v) => v.id === id) ?? h.vias.find((v) => v.antes?.includes(id));
+}
+
+/*
+ * De dónde sale la prueba de un evento de esa trampa por esa vía: la fuente de su señal
+ * decide (el fichero de eventos de una trampa nuestra, el registro del sistema, un conector
+ * de nube) y, si es un
+ * relé (el cebo avisa solo), lo que el módulo declare en senal.evidencia: un cebo de AWS
+ * o de Entra avisa desde el log de la nube, uno de URL o DNS lo ve nuestro receptor.
+ */
+export function origenEvidencia(h: Honeycosa, viaId: string | null): OrigenEvidencia {
+	const via = viaId ? viaDe(h, viaId) : undefined;
+	switch (via?.senal.fuente.tipo) {
+		case 'conector':
+			return 'auditoria-nube';
+		case 'registros':
+			return 'registro-destino';
+		case 'rele':
+			return h.senal.evidencia ?? 'directa';
+		default:
+			return 'directa';
+	}
 }
 
 /* El trampa.tipo de los eventos: el nombre de hoy en el contrato del evento. */

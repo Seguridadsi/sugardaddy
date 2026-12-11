@@ -302,3 +302,39 @@ func TestSensorNoCambiaElCamino(t *testing.T) {
 		t.Fatal("la carpeta del sensor suya tenía que rechazarse")
 	}
 }
+
+// Un nodo que salta desde una versión con el sensor como root (0.29) trae licencia.json y
+// config/ de root:root: pasan a root con el grupo del sensor, para que el sensor (que ya
+// no es root) pueda reescribirlos y la trampa leerlos.
+func TestPrepararDatosAdoptaLoDeUnSensorRoot(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("hace falta root para ver los cambios de dueño (se prueba en Docker)")
+	}
+	const uid = 54321
+	datos := filepath.Join(t.TempDir(), "sensor")
+	if err := os.MkdirAll(filepath.Join(datos, "config", "t1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(datos, "licencia.json"), filepath.Join(datos, "config", "t1", "f")} {
+		if err := os.WriteFile(f, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := PrepararDatos(datos, uid); err != nil {
+		t.Fatal(err)
+	}
+	for p, modo := range map[string]fs.FileMode{
+		filepath.Join(datos, "licencia.json"):     modoFicheroMontado,
+		filepath.Join(datos, "config", "t1", "f"): modoFicheroMontado,
+		filepath.Join(datos, "config", "t1"):      modoCompartida,
+	} {
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := fi.Sys().(*syscall.Stat_t)
+		if st.Uid != 0 || int(st.Gid) != uid || fi.Mode()&(fs.ModePerm|fs.ModeSticky) != modo {
+			t.Errorf("%s: %d:%d %v, quería 0:%d %v", p, st.Uid, st.Gid, fi.Mode(), uid, modo)
+		}
+	}
+}

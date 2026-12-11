@@ -1,8 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { entreComillas } from '$lib/formato';
-import { SIN_IDENTIFICADOR, identificador } from '$lib/identificador';
-import { exigir } from '$lib/server/auth/permisos';
-import { permisoDeAlcance } from '$lib/permisos';
+import { entreComillas } from '#lib/formato.ts';
+import { SIN_IDENTIFICADOR, identificador } from '#lib/identificador.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { permisoDeAlcance } from '#lib/permisos.ts';
 import {
 	darDeBajaDestino,
 	edicionDestino,
@@ -10,11 +10,11 @@ import {
 	fichaDestino,
 	leerFormulario,
 	valoresDeFormulario
-} from '$lib/server/destinos';
-import { DestinoNoDisponible, regenerarToken } from '$lib/server/gestion';
-import { ErrorCliente, altaSensorRemoto, consolaParaAlta } from '$lib/server/sensores-remotos';
-import { nombreConsola } from '$lib/server/direccion-consola';
-import { alcanceDeFicha, fijarAlcance, leerAlcance } from '$lib/server/alcance-ficha';
+} from '#lib/server/destinos.ts';
+import { DestinoNoDisponible, regenerarToken } from '#lib/server/gestion.ts';
+import { ErrorCliente, altaSensorRemoto, consolaParaAlta } from '#lib/server/sensores-remotos.ts';
+import { nombreConsola } from '#lib/server/direccion-consola.ts';
+import { alcanceDeFicha, fijarAlcance, leerAlcance } from '#lib/server/alcance-ficha.ts';
 import {
 	abrirPuertos,
 	cortafuegosDeFicha,
@@ -22,7 +22,7 @@ import {
 	guardarCredencialNube,
 	probarCredencialNube,
 	quitarCredencialNube
-} from '$lib/server/cortafuegos-ficha';
+} from '#lib/server/cortafuegos-ficha.ts';
 import {
 	conexionDeDestino,
 	conexionIntuneDeDestino,
@@ -32,7 +32,7 @@ import {
 	probarConexionIntune,
 	quitarConexion,
 	quitarConexionIntune
-} from '$lib/server/conector-ficheros';
+} from '#lib/server/conector-ficheros.ts';
 
 export const load = async ({ params, url }) => {
 	const destino = await fichaDestino(params.id);

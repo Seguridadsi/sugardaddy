@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
-import { leerCaNodo } from '$lib/server/ca-nodo';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { leerCaNodo } from '#lib/server/ca-nodo.ts';
 
 /*
  * La raíz nueva que ha preparado el nodo (docs/diseno/ca-nodo.md), para

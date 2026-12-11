@@ -1,13 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { isIP } from 'node:net';
-import { exigir } from '$lib/server/auth/permisos';
-import { anadirALista, listasDe } from '$lib/server/consultas';
-import { normalizarDominio } from '$lib/server/dominios';
-import { migrados } from '$lib/server/origenes-comun';
-import { fijarTopeListaComun, listaComunEnEspera } from '$lib/server/inteligencia';
-import { cambiarUsoTor, listaTor, usoTor } from '$lib/server/tor';
-import { USUARIO_EDL, tokenEdl } from '$lib/server/edl-acceso';
-import { puede } from '$lib/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { anadirALista, listasDe } from '#lib/server/consultas.ts';
+import { normalizarDominio } from '#lib/server/dominios.ts';
+import { migrados } from '#lib/server/origenes-comun.ts';
+import { fijarTopeListaComun, listaComunEnEspera } from '#lib/server/inteligencia.ts';
+import { cambiarUsoTor, listaTor, usoTor } from '#lib/server/tor.ts';
+import { USUARIO_EDL, tokenEdl } from '#lib/server/edl-acceso.ts';
+import { puede } from '#lib/permisos.ts';
 
 /* Una IP, una red en CIDR o un dominio. Devuelve además el valor ya normalizado
  * (el dominio en minúsculas, sin punto final). null si no es nada de eso. */
@@ -33,7 +33,6 @@ export const load = async ({ url, locals }) => {
 	const pedida = url.searchParams.get('lista');
 	const lista =
 		pedida === 'blanca' ? 'blanca' : pedida === 'tor' ? 'tor' : pedida === 'edl' ? 'edl' : 'negra';
-	const { entradas, cuentas } = await listasDe(lista === 'blanca' ? 'blanca' : 'negra');
 	const tor = await listaTor();
 	/*
 	 * Con Orígenes conocidos, las IP y redes de la blanca viven allí: las que se
@@ -42,18 +41,20 @@ export const load = async ({ url, locals }) => {
 	 */
 	const m = await migrados();
 	const pasadas = new Set(m?.listas ?? []);
-	const blancas = lista === 'blanca' ? entradas.filter((l) => !pasadas.has(l.id)) : entradas;
+	/* De doscientas en doscientas: la negra, con la lista común del panel, llega a decenas de miles. */
+	const { entradas, cuentas, pagina, paginas } = await listasDe(
+		lista === 'blanca' ? 'blanca' : 'negra',
+		{ pagina: Number(url.searchParams.get('pagina')), excluir: [...pasadas] }
+	);
 	return {
 		lista,
 		ahora: Date.now(),
 		origenes: !!m,
 		pasadas: pasadas.size,
-		entradas: lista === 'tor' ? [] : blancas,
-		cuentas: {
-			...cuentas,
-			blanca: lista === 'blanca' ? blancas.length : cuentas.blanca - pasadas.size,
-			tor: tor?.ips.length ?? 0
-		},
+		entradas: lista === 'tor' || lista === 'edl' ? [] : entradas,
+		pagina,
+		paginas,
+		cuentas: { ...cuentas, tor: tor?.ips.length ?? 0 },
 		tor: tor
 			? { ips: lista === 'tor' ? tor.ips : [], emitida: tor.emitida, fuente: tor.fuente }
 			: null,

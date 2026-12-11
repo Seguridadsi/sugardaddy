@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { confianzaDelEntorno, firmarRelease, generarClaves, type Release } from '@sugardaddy/canal';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
 vi.mock('./db', () => ({ db: {}, schema: {} }));
 vi.mock('./canal', () => ({ versionFirmadaDe: async () => null }));
 vi.mock('./consultas', () => ({ cabecera: async () => ({ cliente: { version: '0.33.0' } }) }));

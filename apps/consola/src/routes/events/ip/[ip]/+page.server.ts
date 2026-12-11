@@ -1,6 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { isIP } from 'node:net';
-import { exigir } from '$lib/server/auth/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	anadirALista,
 	etiquetasModulos,
@@ -8,10 +8,10 @@ import {
 	MAX_EVENTOS_PELICULA,
 	nombresTrampas,
 	perfilDeIp
-} from '$lib/server/consultas';
-import { pelicula } from '$lib/pelicula';
-import { migrados, origenDe } from '$lib/server/origenes-comun';
-import { infraestructuraDe } from '$lib/server/infraestructura-atacante-db';
+} from '#lib/server/consultas.ts';
+import { pelicula } from '#lib/pelicula.ts';
+import { migrados, origenDe } from '#lib/server/origenes-comun.ts';
+import { infraestructuraDe } from '#lib/server/infraestructura-atacante-db.ts';
 
 export const load = async ({ params, url }) => {
 	/* SvelteKit ya entrega el parámetro decodificado; no se vuelve a decodificar. */

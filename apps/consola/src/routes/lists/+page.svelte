@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { sinVaciar } from '$lib/guardar';
+	import { sinVaciar } from '#lib/guardar.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { diaCorto } from '$lib/fechas-pantalla';
-	import { haceCuanto } from '$lib/formato';
-	import { puede } from '$lib/permisos';
+	import { diaCorto } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto } from '#lib/formato.ts';
+	import { puede } from '#lib/permisos.ts';
 
 	let { data, form } = $props();
 	let verToken = $state(false);
@@ -169,9 +169,28 @@
 					{/each}
 				</tbody>
 			</table>
-			{#if data.espera?.entradas.length}
+			{#if data.paginas > 1}
+				<nav class="paginas" aria-label="Pages">
+					{#if data.pagina > 1}
+						<a
+							href="?lista={data.lista}&pagina={data.pagina - 1}"
+							rel="prev"
+							data-sveltekit-noscroll>← Previous</a
+						>
+					{/if}
+					<span class="mono">Page {data.pagina} of {data.paginas}</span>
+					{#if data.pagina < data.paginas}
+						<a
+							href="?lista={data.lista}&pagina={data.pagina + 1}"
+							rel="next"
+							data-sveltekit-noscroll>Next →</a
+						>
+					{/if}
+				</nav>
+			{/if}
+			{#if data.espera?.total}
 				<h2 class="espera-titulo">
-					Waiting for the shared list <span class="mono">{data.espera.entradas.length}</span>
+					Waiting for the shared list <span class="mono">{data.espera.total}</span>
 				</h2>
 				<p class="nota">
 					At most {data.espera.tope} new addresses from the shared list reach your firewalls each day.
@@ -197,6 +216,9 @@
 						{/each}
 					</tbody>
 				</table>
+				{#if data.espera.total > data.espera.entradas.length}
+					<p class="nota">Showing the next {data.espera.entradas.length} of {data.espera.total}.</p>
+				{/if}
 			{/if}
 		</section>
 
@@ -481,6 +503,14 @@
 		margin: 22px 0 2px;
 	}
 
+	.paginas {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		justify-content: center;
+		margin: 12px 0;
+		font-size: 13px;
+	}
 	.nota {
 		font-size: 13px;
 		color: var(--ink-3);

@@ -6,8 +6,8 @@ import {
 	generarVerificadorOidc,
 	urlDeAutorizacionOidc
 } from '@sugardaddy/entra/oidc';
-import { exigir } from '$lib/server/auth/permisos';
-import { COOKIE_OIDC_PROPIO, configOidc, oidcActivo } from '$lib/server/auth/oidc-propio';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { COOKIE_OIDC_PROPIO, configOidc, oidcActivo } from '#lib/server/auth/oidc-propio.ts';
 
 /*
  * Ida al proveedor de identidad (OIDC). Con ?probar, un administrador ya
@@ -49,6 +49,8 @@ export const GET = async ({ url, cookies, locals }) => {
 			estado,
 			nonce,
 			verificador
-		})
+		}),
+		/* Al proveedor de identidad: Kit 3 pide decir que la redirección sale fuera. */
+		{ external: true }
 	);
 };

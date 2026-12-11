@@ -48,8 +48,8 @@ procedencia:
   licencia: MIT
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd9@sha256:438ac8ae4bb266228a0d69252c4a005595a4e1c678dc2ee8f50310218ec641cb
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd9@sha256:438ac8ae4bb266228a0d69252c4a005595a4e1c678dc2ee8f50310218ec641cb
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd10@sha256:84cdced964354e5b1b8add956eb05eb5c6dceb72528f47c01c3571cbadf4488c
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd10@sha256:84cdced964354e5b1b8add956eb05eb5c6dceb72528f47c01c3571cbadf4488c
   puertos:
     - { interno: 1053, expuesto: '${puertoDns}', protocolo: udp, si: dns }
     - { interno: 1053, expuesto: '${puertoDns}', protocolo: tcp, si: dns }
@@ -76,6 +76,7 @@ contenedor:
     DDOSPOT_SEED_FILE: persona.semilla
     GOMEMLIMIT: 100MiB
   registros: /var/log/ddospot
+  toque: { protocolo: dns }
 
 aislamiento:
   salida: false

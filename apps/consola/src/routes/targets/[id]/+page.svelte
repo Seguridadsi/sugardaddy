@@ -1,18 +1,18 @@
 <script lang="ts">
-	import AlcancePorSalida from '$lib/components/AlcancePorSalida.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import { pestanaDe } from '$lib/pestanas';
-	import CopiarTexto from '$lib/components/CopiarTexto.svelte';
-	import DireccionesSensor from '$lib/components/DireccionesSensor.svelte';
+	import AlcancePorSalida from '#lib/components/AlcancePorSalida.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import CopiarTexto from '#lib/components/CopiarTexto.svelte';
+	import DireccionesSensor from '#lib/components/DireccionesSensor.svelte';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import EstadoTrampa from '$lib/components/EstadoTrampa.svelte';
-	import FormularioDestino from '$lib/components/FormularioDestino.svelte';
-	import ResultadoPrueba from '$lib/components/ResultadoPrueba.svelte';
-	import { nombreFuente, nombreTipoDestino } from '$lib/destinos';
-	import { enFrase, haceCuanto } from '$lib/formato';
-	import { puede } from '$lib/permisos';
+	import EstadoTrampa from '#lib/components/EstadoTrampa.svelte';
+	import FormularioDestino from '#lib/components/FormularioDestino.svelte';
+	import ResultadoPrueba from '#lib/components/ResultadoPrueba.svelte';
+	import { nombreFuente, nombreTipoDestino } from '#lib/destinos.ts';
+	import { enFrase, haceCuanto } from '#lib/formato.ts';
+	import { puede } from '#lib/permisos.ts';
 
 	let { data, form } = $props();
 
@@ -135,9 +135,8 @@
 		<ul>
 			{#each d.avisos as a (a.codigo)}
 				<li class:grave={a.gravedad === 'error'}>
-					<p>
+					<p title={`Support code: ${a.codigo}`}>
 						<b>{a.titulo}</b>
-						<small class="mono" title="Support code">{a.codigo}</small>
 					</p>
 					<p>{a.texto}</p>
 				</li>
@@ -504,9 +503,8 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 					<p class="ayuda">
 						To create it, download the <a href={nube.script} download>preparation script</a> and run
 						it in Azure Cloud Shell (Bash) with
-						<span class="mono"
-							>bash sugardaddy-azure.sh --abrir-puertos &lt;NSG resource ID&gt;</span
-						>. It creates the application "Sugardaddy puertos en Azure" with only the custom role
+						<span class="mono">bash sugardaddy-azure.sh --open-ports &lt;NSG resource ID&gt;</span>.
+						It creates the application "Sugardaddy puertos en Azure" with only the custom role
 						"Sugardaddy NSG rules" (read the group and edit its rules) on that group, and prints
 						what goes here.
 					</p>
@@ -765,9 +763,8 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 													>
 												</p>
 												{#each v.motivos as x (x.codigo + x.texto)}
-													<p>
+													<p title={`Support code: ${x.codigo}`}>
 														{x.texto}
-														<small class="mono" title="Support code">{x.codigo}</small>
 													</p>
 													{#if x.remedio}<p class="remedio">{x.remedio}</p>{/if}
 												{/each}
@@ -812,9 +809,7 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 			{#if d.sensor && !page.data.community}
 				<!-- Desde aquí la plantilla ya sabe a qué sensor va: no hay que elegirlo otra vez. -->
 				<p>
-					<a
-						class="boton"
-						href="{resolve('/decoys/templates')}?sensor={encodeURIComponent(d.sensor.id)}"
+					<a class="boton" href="{'/decoys/templates'}?sensor={encodeURIComponent(d.sensor.id)}"
 						>Deploy a template on this sensor</a
 					>
 				</p>
@@ -830,7 +825,7 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 				</p>
 				<a
 					class="boton"
-					href="{resolve('/decoys/templates/builder')}?sensor={encodeURIComponent(d.sensor.id)}"
+					href="{'/decoys/templates/builder'}?sensor={encodeURIComponent(d.sensor.id)}"
 					>Save as template</a
 				>
 			</section>
@@ -1159,11 +1154,6 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 		color: var(--ink);
 	}
 
-	.avisos small {
-		font-size: 11.5px;
-		color: var(--ink-3);
-	}
-
 	/* Una columna: los datos y los ajustes van cada uno en su pestaña. */
 	.rejilla {
 		display: grid;
@@ -1364,12 +1354,6 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 	.vias b {
 		color: var(--ink);
 		margin-right: 6px;
-	}
-
-	.vias small {
-		font-size: 11px;
-		color: var(--ink-3);
-		margin-left: 4px;
 	}
 
 	.remedio {

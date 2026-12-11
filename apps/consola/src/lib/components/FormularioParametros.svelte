@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { AVISO_SIN_IMAGENES, TEXTO_AJENO, TEXTO_DERECHO } from '$lib/clonar-derecho';
+	import { AVISO_SIN_IMAGENES, TEXTO_AJENO, TEXTO_DERECHO } from '#lib/clonar-derecho.ts';
 	import type { EsquemaParametros } from '@sugardaddy/contrato';
 	import { regexLineal } from '@sugardaddy/contrato/regex-lineal';
 
@@ -73,7 +73,11 @@
 	} = $props();
 
 	const campos = $derived(Object.entries(esquema.properties) as [string, Campo][]);
-	const valor = (k: string, c: Campo) => String(valores[k] ?? c.default ?? '');
+	/*
+	 * Un desplegable sin default empieza en su primera opción: con '' el
+	 * navegador no marcaba ninguna, salía vacío y el formulario no la mandaba.
+	 */
+	const valor = (k: string, c: Campo) => String(valores[k] ?? c.default ?? c.enum?.[0] ?? '');
 	if (!elegidos)
 		elegidos = untrack(() =>
 			Object.fromEntries(
@@ -261,7 +265,7 @@
 		if (!url || !derecho || (pideAjeno && !ajeno)) return;
 		clon[k] = { ...actual, url, ocupado: true, aviso: '', mal: false };
 		try {
-			const r = await fetch(resolve('/decoys/clone'), {
+			const r = await fetch('/decoys/clone', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ url, derecho, ...(ajeno ? { ajeno } : {}) })

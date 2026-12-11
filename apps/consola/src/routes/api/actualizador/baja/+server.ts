@@ -1,7 +1,8 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { comprobarVersiones } from '$lib/server/actualizaciones';
-import { bajaParaActualizador, pasadoACommunity } from '$lib/server/canal';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { comprobarVersiones } from '#lib/server/actualizaciones.ts';
+import { bajaParaActualizador, pasadoACommunity } from '#lib/server/canal.ts';
 
 /*
  * La baja en el panel y el paso a Community (D3-A, docs/administrador/clientes/baja.md). GET:
@@ -16,7 +17,7 @@ export const GET = async ({ request }) => {
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (!b || typeof b !== 'object') error(400, 'Expected { nodo, cliente, clavesCommunity, aviso }');
 	if (!(await pasadoACommunity(b))) error(409, 'There is no offboarding notice for this node');
 	/* La versión de Community, ya, sin esperar al reloj de 6 horas: lo que sale, a Ajustes. */

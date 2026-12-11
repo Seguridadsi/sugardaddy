@@ -6,17 +6,18 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"strconv"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/evento"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
+	"github.com/kinomakino/sugardaddy/sensor/internal/toque"
 )
 
 // Toques: «Prueba mi detección». La consola pide en el plan una conexión de
-// prueba a una trampa; la hace el sensor, que está junto a ella aunque la
+// prueba a una trampa; la hace el sensor (internal/toque: TCP sin más o la
+// petición inocua del protocolo que declara el manifiesto de la trampa), que está junto a ella aunque la
 // consola no llegue, y marca él mismo los eventos que provoca con el código
 // de la prueba (detalle.toque). Así la consola sabe qué es de la prueba sin
 // fiarse de la IP, y el toque, que suele llegar con la IP del motor, no
@@ -29,11 +30,6 @@ import (
 // donde las IP de la máquina serían también las de cualquier atacante.
 
 const (
-	// Hasta cuándo se le da a conectar.
-	plazoToque = 5 * time.Second
-	// Lo que se aguanta abierta: una trampa que habla primero ya ha visto la
-	// conexión. Es lo que tardaría un «nc -vz».
-	abiertoToque = 300 * time.Millisecond
 	// Hasta cuándo cuentan los eventos. Una sesión cerrada también da evento
 	// y algunas trampas lo escriben con retraso. La prueba de la consola dura
 	// más, pero un evento que llegara después ya no sería de este toque.
@@ -141,9 +137,15 @@ func valido(o plan.Toque) bool {
 func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan.TrampaPlan, informar func(context.Context, string, bool, string) error) *sync.WaitGroup {
 	var todos sync.WaitGroup
 	turno := make(chan struct{}, toquesALaVez)
-	enPlan := map[string]bool{}
+	// La forma del toque sale del manifiesto que el sensor tiene en su plan, no
+	// de la orden: la consola solo dice a qué trampa y a qué puerto.
+	enPlan := map[string]*plan.ToqueManifiesto{}
 	for _, sp := range trampas {
-		enPlan[sp.ID] = true
+		var f *plan.ToqueManifiesto
+		if sp.Manifiesto.Contenedor != nil {
+			f = sp.Manifiesto.Contenedor.Toque
+		}
+		enPlan[sp.ID] = f
 	}
 	hechos := 0
 	for _, o := range ordenes {
@@ -151,7 +153,8 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan
 			slog.Warn("malformed touch", "id", o.ID, "trampa", o.Trampa)
 			continue
 		}
-		if !enPlan[o.Trampa] {
+		forma, esta := enPlan[o.Trampa]
+		if !esta {
 			slog.Warn("touch to a decoy that is not in the plan: not done", "id", o.ID, "trampa", o.Trampa)
 			continue
 		}
@@ -165,17 +168,10 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan
 			turno <- struct{}{}
 			defer func() { <-turno }()
 			a := t.apuntar(o, time.Now())
-			d := net.Dialer{Timeout: plazoToque}
-			c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(o.Direccion, strconv.Itoa(o.Puerto)))
+			err := toque.Tocar(ctx, forma, o.Direccion, o.Puerto, func(p int) { t.conPuerto(a, p) })
 			detalle := ""
 			if err != nil {
 				detalle = motivoToque(err)
-			} else {
-				if l, ok := c.LocalAddr().(*net.TCPAddr); ok {
-					t.conPuerto(a, l.Port)
-				}
-				time.Sleep(abiertoToque)
-				c.Close()
 			}
 			if err := informar(ctx, o.ID, err == nil, detalle); err != nil {
 				slog.Warn("could not count how a touch went", "id", o.ID, "err", err)
@@ -189,6 +185,8 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan
 func motivoToque(err error) string {
 	var ne net.Error
 	switch {
+	case errors.Is(err, toque.ErrTLS):
+		return "connected, but the TLS handshake failed"
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return "connection refused"
 	case errors.As(err, &ne) && ne.Timeout():

@@ -16,7 +16,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { comprobarClave, comprobarClaveAsync, hashClave } from '@sugardaddy/entra/clave';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { and, eq, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
@@ -147,8 +147,14 @@ export async function verificar(usuario: string, clave: string): Promise<Resulta
 		: [];
 	const ahora = Date.now();
 
-	/* Bloqueado por intentos: ni se mira la contraseña. */
+	/*
+	 * Bloqueado por intentos: ni se mira la contraseña. Pero se gasta el mismo scrypt
+	 * (con el hash de descarte): sin él, una respuesta sin scrypt solo da un usuario que
+	 * existe y está bloqueado, y quien falla cinco veces con un nombre sabría por el
+	 * reloj que existe (auditoría 2026-12-06).
+	 */
 	if (u && !(await gastarIntento(u.id, ahora))) {
+		await comprobarClaveAsync(clave, HASH_FALSO);
 		const [b] = await db
 			.select({ hasta: s.usuariosLocales.bloqueadoHasta })
 			.from(s.usuariosLocales)

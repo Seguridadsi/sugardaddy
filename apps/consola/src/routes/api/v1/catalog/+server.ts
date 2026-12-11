@@ -2,8 +2,8 @@
  * El catálogo con su ficha y si este nodo puede desplegar cada trampa
  * (lib/server/api/investigar.ts). ?type=service|file|token|identity&available_only=true
  */
-import { ErrorPeticion, servir } from '$lib/server/api/http';
-import { listaCatalogo } from '$lib/server/api/investigar';
+import { ErrorPeticion, servir } from '#lib/server/api/http.ts';
+import { listaCatalogo } from '#lib/server/api/investigar.ts';
 
 const TIPO = {
 	service: 'contenedor',

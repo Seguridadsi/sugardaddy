@@ -5,7 +5,7 @@
  * pantalla aunque el valor guardado siga activo (Svelte no la vuelve a marcar
  * porque el dato no ha cambiado). Quien guardara otra vez la apagaría sin querer.
  */
-import type { SubmitFunction } from '@sveltejs/kit';
+import type { SubmitFunction } from '$app/forms';
 
 export const sinVaciar: SubmitFunction =
 	() =>

@@ -103,6 +103,11 @@ class SudoTests(Base):
         self.assertIn(b"uid=0(root)", out)
         self.assertTrue(out.endswith(PROMPT), out)
 
+    def test_escape_de_env_con_sh_c(self) -> None:
+        # El -c de sh -c no es una opción de env (antes se perdía y daba una shell).
+        self.assertEqual(esc.escape_gtfobins("env", ["/bin/sh", "-c", "id"]), (True, "id"))
+        self.assertEqual(esc.escape_gtfobins("env", ["-i", "A=1", "sh", "-c", "id"]), (True, "id"))
+
     def test_otra_orden_pide_clave_y_falla_tres_veces(self) -> None:
         esc.binario_sudo = lambda: "find"
         out = self.linea("sudo -i")

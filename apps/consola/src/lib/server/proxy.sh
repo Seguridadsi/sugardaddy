@@ -48,7 +48,8 @@ sd_proxy_sistema() { # carpeta: apt y el almacén de CA del sistema
 	local dir="$1" ancla="" orden=""
 	if [[ -d /etc/apt/apt.conf.d ]]; then
 		if [[ -n "$SD_PROXY" ]]; then
-			printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$SD_PROXY" "$SD_PROXY" > /etc/apt/apt.conf.d/95sugardaddy-proxy
+			# Lleva la contraseña del proxy: se crea ya con 0600 (umask), no con el de quien instala.
+			(umask 077 && printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$SD_PROXY" "$SD_PROXY" > /etc/apt/apt.conf.d/95sugardaddy-proxy)
 			chmod 600 /etc/apt/apt.conf.d/95sugardaddy-proxy
 		else
 			rm -f /etc/apt/apt.conf.d/95sugardaddy-proxy
@@ -123,8 +124,10 @@ sd_proxy_env() { # fichero .env
 			PROXY_EXCEPCIONES_CLIENTE) v="$SD_PROXY_CLIENTE" ;;
 			PROXY_CA) v="$SD_PROXY_CA" ;;
 		esac
-		{ grep -v "^$k=" "$1" || true; echo "$k=$v"; } > "$1.tmp"
-		chmod 600 "$1.tmp" && mv "$1.tmp" "$1"
+		# El .env lleva el proxy con su contraseña: el temporal nace con 0600 (umask), no
+		# con el de quien instala y un chmod después.
+		(umask 077 && { grep -v "^$k=" "$1" || true; echo "$k=$v"; } > "$1.tmp") \
+			&& chmod 600 "$1.tmp" && mv "$1.tmp" "$1" || return 1
 	done
 }
 # Deja en la carpeta un proxy.sh para cambiar o quitar el proxy después, sin la línea de

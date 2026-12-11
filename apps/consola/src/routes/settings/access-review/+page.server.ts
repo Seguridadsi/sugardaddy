@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	confirmarRevision,
 	cuentas,
@@ -9,14 +9,14 @@ import {
 	fijarDiasInactividad,
 	reactivar,
 	revisiones
-} from '$lib/server/revision-accesos';
+} from '#lib/server/revision-accesos.ts';
 import {
 	DIAS_INACTIVIDAD_MAXIMO,
 	DIAS_INACTIVIDAD_MINIMO,
 	diasValidos,
 	origenCuenta,
 	referencia
-} from '$lib/revision-accesos';
+} from '#lib/revision-accesos.ts';
 
 /*
  * Revisión de accesos (plan de fortificación §4.6): quién puede entrar en esta

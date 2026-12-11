@@ -4,7 +4,8 @@
  * escrituras solo se enseñan a un token con el alcance «write».
  */
 import { ID_ESQUEMA_V1, VERSION_CONTRATO_V1 } from '@sugardaddy/contrato/evento-v1';
-import { servir } from '$lib/server/api/http';
+import { PROTOCOLO_SENSOR, VERSION_MINIMA_AGENTE } from '#lib/compatibilidad.ts';
+import { servir } from '#lib/server/api/http.ts';
 
 export const GET = (event) =>
 	servir(event, async (ctx) => ({
@@ -31,5 +32,10 @@ export const GET = (event) =>
 				}
 			: {}),
 		/* El contrato de los eventos de /events: docs/event-contract-v1.md. */
-		event_contract: { schema: ID_ESQUEMA_V1, version: VERSION_CONTRATO_V1 }
+		event_contract: { schema: ID_ESQUEMA_V1, version: VERSION_CONTRATO_V1 },
+		/* Con qué agentes habla esta consola: el protocolo y la versión más antigua que da por buena. */
+		compatibility: {
+			sensor_protocol: PROTOCOLO_SENSOR,
+			min_agent_version: VERSION_MINIMA_AGENTE
+		}
 	}));

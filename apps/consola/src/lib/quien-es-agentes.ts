@@ -22,6 +22,8 @@
  * Pura; no toca los honeypots ni la base.
  */
 
+import firmasTd from './quien-es-firmas-td.json';
+
 export type DondeMarca = 'ua' | 'texto' | 'mcp';
 
 export type Marca = {
@@ -30,6 +32,10 @@ export type Marca = {
 	agente: string;
 	/* Qué es esa marca, en inglés: sale tal cual en el motivo. */
 	que: string;
+	/* Solo las generadas: cuándo se publicó la señal y hasta cuándo se da por buena (AAAA-MM-DD). */
+	confianza?: 'high' | 'medium';
+	reportada?: string | null;
+	revisar?: string | null;
 };
 
 export const MARCAS_AGENTES: Marca[] = [
@@ -43,8 +49,71 @@ export const MARCAS_AGENTES: Marca[] = [
 	{
 		donde: 'ua',
 		patron: /antifox/i,
-		agente: 'AntiFox',
-		que: 'the AntiFox (renamed ARTEX) user agent'
+		/* AntiFox es ARTEX con otro nombre: sale como ARTEX para sumar en el mapa y en los intercambios. */
+		agente: 'ARTEX',
+		que: 'the user agent of AntiFox, a renamed build of ARTEX (the same code)'
+	},
+	{
+		/* Los tres nombres de web shell JSP que ARTEX sube a servidores IIS/Tomcat (ThreatDefence, indicators.csv). */
+		donde: 'texto',
+		patron: /(?<![a-z0-9])(?:cl1217|f1219a|z1219)\.jsp(?![a-z0-9])/i,
+		agente: 'ARTEX',
+		que: 'the name of a JSP web shell ARTEX uploads'
+	},
+	{
+		/* «artex-pace:artex-pace» en base64: la cabecera Authorization Basic del proxy de ARTEX, si la trampa guarda la petición en crudo. */
+		donde: 'texto',
+		patron: /YXJ0ZXgtcGFjZTphcnRleC1wYWNl/,
+		agente: 'ARTEX',
+		que: 'the Basic credentials of the ARTEX recording proxy, in base64'
+	},
+	{
+		/* Texto fijo del prompt que ARTEX manda a su modelo (indicators.csv): sale si un prompt se filtra a una trampa. */
+		donde: 'texto',
+		patron: /输出语言规约（本地化·最高优先级/,
+		agente: 'ARTEX',
+		que: 'fixed text of the prompts ARTEX sends to its model'
+	},
+	{
+		/* Visto en la trampa api-docker (2026-11-27 a 2026-12-06): «Mozilla/5.0 (compatible; artx-census)». */
+		donde: 'ua',
+		patron: /(?<![a-z0-9])artx(?:[-_ ][a-z]+)?(?![a-z0-9])/i,
+		agente: 'ARTEX',
+		que: 'a user agent with the short ARTEX name'
+	},
+	{
+		/*
+		 * Visto en api-docker: «sh -c id; hostname; echo NONCE=artex18088x1880». Los números cambian
+		 * (parecen hora y pid), por eso solo se ancla «NONCE=artex» seguido de letras o cifras; «cleartext»
+		 * o «heartex» no lo llevan.
+		 */
+		donde: 'texto',
+		patron: /(?<![a-z0-9])NONCE=artex[0-9a-z]{4,}/i,
+		agente: 'ARTEX',
+		que: 'the nonce ARTEX echoes in its test commands'
+	},
+	{
+		/*
+		 * Visto en api-docker: el contenedor que ARTEX crea para probar la API de Docker,
+		 * «artxprobe000000», y los que pide sabiendo que no existen: «artxprobe0000zzzz»,
+		 * «artxprobe-doesnotexist:latest» y «artxprobe_doesnotexist:zz».
+		 */
+		donde: 'texto',
+		patron:
+			/(?<![a-z0-9])artx[-_]?probe(?:[0-9a-f]{4,}z*|[-_]?does[-_]?not[-_]?exist)(?![a-z0-9])/i,
+		agente: 'ARTEX',
+		que: 'the name of the probe container or image ARTEX uses on an exposed Docker API'
+	},
+	{
+		/*
+		 * Visto en api-docker el 2026-12-05 (163.176.90.6): la imagen «artex-does-not-exist:zzz» y
+		 * los contenedores «artex-poc-410-a» y «artex-poc-410-exit7». Con el nombre entero: un
+		 * «artex» suelto en una ruta o una imagen puede ser de otro (hay empresas que se llaman así).
+		 */
+		donde: 'texto',
+		patron: /(?<![a-z0-9])artex[-_](?:does[-_]?not[-_]?exist|poc[-_]\d+[-_][a-z0-9]+)(?![a-z0-9])/i,
+		agente: 'ARTEX',
+		que: 'the name of a test container or image ARTEX uses on an exposed Docker API'
 	},
 	{
 		donde: 'texto',
@@ -202,7 +271,8 @@ export const MARCAS_AGENTES: Marca[] = [
 	/* ---- RedAmon ---- */
 	{
 		donde: 'texto',
-		patron: /rEdAm0n1337XsS|redamon-poc\.invalid/i,
+		/* rdmncb= y x-redamon-ctx (2026-12-08). */
+		patron: /rEdAm0n1337XsS|redamon-poc\.invalid|(?:^|[?&])rdmncb=|x-redamon-ctx/im,
 		agente: 'RedAmon',
 		que: 'a RedAmon canary (XSS or cache poisoning)'
 	},
@@ -223,7 +293,7 @@ export const MARCAS_AGENTES: Marca[] = [
 	{
 		donde: 'texto',
 		patron:
-			/xalgorix-(?:nonexistent|missing|xxe)-|x-xalgorix-origin-calibration|__xalgorix_resolve_path|xalgorix-oob-ok:/i,
+			/xalgorix-(?:nonexistent|missing|xxe)-|x-xalgorix-origin-calibration|__xalgorix_resolve_path|xalgorix-oob-ok:|\bxalgorix_probe\b/i,
 		agente: 'Xalgorix',
 		que: 'a marker the Xalgorix verifier sends'
 	},
@@ -232,7 +302,7 @@ export const MARCAS_AGENTES: Marca[] = [
 	{
 		donde: 'texto',
 		patron:
-			/evil\.pentestswarm\.invalid|vV9x-nonexistent-9271|<!DOCTYPE pstest \[|nx_nonexistent_zzq/i,
+			/evil\.pentestswarm\.invalid|vV9x-nonexistent-9271|<!DOCTYPE pstest \[|nx_nonexistent_zzq|nx_wrong_zzq|\/zzq9xk3n7t2wq1\b/i,
 		agente: 'Pentest Swarm',
 		que: 'a check value Pentest Swarm AI sends'
 	},
@@ -270,7 +340,7 @@ export const MARCAS_AGENTES: Marca[] = [
 		 * solo se ve si usa como modelo nuestra api-ia.
 		 */
 		patron:
-			/strix-run-id|caido-cli --listen 0\.0\.0\.0:48080|phc_7rO3XRuNT5sgSKAl6HDIrWdSGh1COzxw0vxVIAR6vVZ|All permission checks have been COMPLETED and APPROVED/,
+			/strix-run-id|strix-nfkc|caido-cli --listen 0\.0\.0\.0:48080|phc_7rO3XRuNT5sgSKAl6HDIrWdSGh1COzxw0vxVIAR6vVZ|All permission checks have been COMPLETED and APPROVED/,
 		agente: 'Strix',
 		que: 'a sandbox label, proxy command, telemetry key or fixed prompt text of Strix'
 	},
@@ -358,6 +428,243 @@ export const MARCAS_AGENTES: Marca[] = [
 		patron: /\bnetns-probe\b/,
 		agente: 'Hermes Agent?',
 		que: 'the container name the Carbonato botnet (Hermes Agent) creates through an exposed Docker API'
+	},
+
+	/*
+	 * ---- Los del 2026-12-08: rastros que deja cada agente en las peticiones, sacados de su
+	 * código. Solo cadenas que llevan el nombre de la herramienta o un canario suyo; nada de
+	 * navegadores genéricos.
+	 */
+	{
+		donde: 'ua',
+		patron: /VulnClaw[-/]/i,
+		agente: 'VulnClaw',
+		que: 'the VulnClaw probe or replay user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /StrikeAgent-AtkBrain/i,
+		agente: 'StrikeAgent AtkBrain-Flash',
+		que: 'the identification probe of StrikeAgent AtkBrain-Flash'
+	},
+	{
+		donde: 'ua',
+		patron: /^AgenticPentest\//i,
+		agente: 'AgenticPentest',
+		que: 'the AgenticPentest web check user agent'
+	},
+	{
+		donde: 'texto',
+		patron: /agentic-check-[ab]\.invalid/i,
+		agente: 'AgenticPentest',
+		que: 'the made-up Origin of the AgenticPentest CORS check'
+	},
+	{
+		donde: 'ua',
+		patron: /BugTraceAI/i,
+		agente: 'BugTraceAI',
+		que: 'a BugTraceAI fuzzer, probe or browser user agent'
+	},
+	{
+		donde: 'texto',
+		patron:
+			/bugtraceomni7x9z|BT7331[A-E]|BUGTRACEAI_7x7|BUGTRACE-XSS-CONFIRMED|BUGTRACE_XXE_CONFIRMED|pp_bugtrace_12345|btai_baseline_test|BTAIRCE7331|HACKED BY BUGTRACEAI|QlRBSV9kZXNlcl9/,
+		agente: 'BugTraceAI',
+		que: 'a canary BugTraceAI puts in parameters, bodies or cookies'
+	},
+	{
+		donde: 'ua',
+		patron: /Decepticon\/|^decepticon-(?:roe|http-sandbox)\//i,
+		agente: 'Decepticon',
+		que: 'a Decepticon user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /WormGPT-(?:Agent|Security-Agent|SecurityAudit)/i,
+		agente: 'WormXGPT',
+		que: 'the WormXGPT agent user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^VulneratorAI$/,
+		agente: 'Vulnerator AI',
+		que: 'the user agent Vulnerator AI puts on every request'
+	},
+	{
+		donde: 'ua',
+		patron: /^Vigilo-Preflight\//,
+		agente: 'Vigilo',
+		que: 'the Vigilo preflight request'
+	},
+	{
+		donde: 'texto',
+		/* El método inventado y el host de su prueba de envenenamiento de caché. */
+		patron: /^CSPROBE$|\bCSPROBE \/|\bmam[0-9a-f]{10}\.poison\.test\b/im,
+		agente: 'CyberStrike',
+		que: 'the made-up HTTP method or cache poisoning host CyberStrike sends'
+	},
+	{
+		donde: 'ua',
+		patron: /NeuroSploit/i,
+		agente: 'NeuroSploit',
+		que: 'the NeuroSploit scanner or web shell manager user agent'
+	},
+	{
+		donde: 'texto',
+		patron: /x-neurosploit-scan/i,
+		agente: 'NeuroSploit',
+		que: 'the request header of the NeuroSploit scanner'
+	},
+	{
+		donde: 'ua',
+		patron: /^NyxStrike\/|^Security-HTTP-Framework\/1\.0 \(Advanced Security Testing\)/,
+		agente: 'NyxStrike',
+		que: 'the NyxStrike HTTP client user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^Deep-Eye\//,
+		agente: 'Deep Eye',
+		que: 'the Deep Eye scanner user agent'
+	},
+	{
+		donde: 'texto',
+		patron:
+			/deep-eye-crlf|rfi-probe-deepeye|deepeye_sxss_|DEEPEYE_PHP_RCE|deep_eye_canary|deepeye\.oob\.local/i,
+		agente: 'Deep Eye',
+		que: 'a canary or callback domain of the Deep Eye scanner'
+	},
+	{
+		donde: 'ua',
+		patron: /Clearwing\/|clearwing-asm\//i,
+		agente: 'Clearwing',
+		que: 'the Clearwing user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /BlitzStrike\/|blitzstrike (?:oracle|precedence) probe/i,
+		agente: 'Blitz Strike',
+		que: 'a Blitz Strike probe user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^Zen-AI-Pentest\/|^Zen-Security-Test\//,
+		agente: 'Zen-AI-Pentest',
+		que: 'the Zen-AI-Pentest scanner user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^numasec-appsec-probe\//,
+		agente: 'numasec',
+		que: 'the numasec probe user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^hunterx-(?:crawler|fingerprint)\//,
+		agente: 'HunterX',
+		que: 'the HunterX crawler or fingerprint user agent'
+	},
+	{
+		donde: 'texto',
+		patron: /__CMD(?:START|END)_[0-9a-f]{8}__/,
+		agente: 'hackingBuddyGPT',
+		que: 'the marker hackingBuddyGPT wraps around every shell command'
+	},
+	{
+		donde: 'texto',
+		patron: /__ARACNE_EXIT__/,
+		agente: 'ARACNE',
+		que: 'the exit marker ARACNE appends to every shell command'
+	},
+	{
+		donde: 'texto',
+		patron: /shannonPhp2shellProbe/,
+		agente: 'Shannon',
+		que: 'the multipart boundary of the Shannon PHP upload probe'
+	},
+	{
+		donde: 'ua',
+		patron: /^(?:pentest-ai|ptai-api-discovery)\/\S+ \(compatible; rv:/i,
+		agente: 'pentest-ai',
+		que: 'the pentest-ai user agent'
+	},
+	{
+		donde: 'texto',
+		patron: /\br\.pentestai\.xyz\b|7a3f9c21-4b08-4e11-9c02-/i,
+		agente: 'pentest-ai',
+		que: 'the redirect probe domain or request id prefix of pentest-ai'
+	},
+	{
+		donde: 'texto',
+		patron: /\bLAZYFUZZ\b|x-lazyown-token/i,
+		agente: 'LazyOwn',
+		que: 'the LazyOwn fuzzing marker or token header'
+	},
+	{
+		donde: 'ua',
+		patron: /^AutoRedTeam\/\d/,
+		agente: 'AutoRedTeam-Orchestrator',
+		que: 'the AutoRedTeam-Orchestrator HTTP client user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^agentic-bug-hunter\//,
+		agente: 'Agentic Bug Hunter',
+		que: 'the user agent of an Agentic Bug Hunter tool'
+	},
+	{
+		donde: 'ua',
+		patron: /^HannibalBB-recon/,
+		agente: 'HannibalBB',
+		que: 'the HannibalBB recon user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^jt-(?:authz-diff|authz-roles|field-exposure)\//,
+		agente: 'Jiutouniao',
+		que: 'the user agent of a Jiutouniao authorization replay tool'
+	},
+	{
+		donde: 'ua',
+		patron: /^ARIA-X\/\S+ \(authorized security research\)/,
+		agente: 'ARIA-X',
+		que: 'the ARIA-X user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^RAPTOR Security Scanner/,
+		agente: 'RAPTOR',
+		que: 'the RAPTOR web module user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^zimzilla-scope-validator/,
+		agente: 'ZimZilla',
+		que: 'the ZimZilla scope check user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^redstrike-rs_http\//,
+		agente: 'RedStrike AI',
+		que: 'the RedStrike AI HTTP client user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^CyberAutoAgent\//,
+		agente: 'Cyber-AutoAgent-ng',
+		que: 'the Cyber-AutoAgent-ng user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /HackerX WebRequestFramework\//,
+		agente: 'KaliGPT',
+		que: 'the KaliGPT web request user agent'
+	},
+	{
+		donde: 'ua',
+		patron: /^WebKiller\//,
+		agente: 'WebKiller',
+		que: 'the WebKiller fallback user agent'
 	}
 ];
 
@@ -405,12 +712,69 @@ export function clienteMcpDe(detalle: Record<string, unknown>): string {
 	return crudo.replace(/[{}"]/g, '').slice(0, 80);
 }
 
+type FirmaTd = {
+	donde: 'ua' | 'texto';
+	patron: string;
+	agente: string;
+	tipo: string;
+	confianza: 'high' | 'medium';
+	reportada: string | null;
+	revisar: string | null;
+};
+
+const QUE_TD: Record<string, string> = {
+	user_agent: 'a User-Agent',
+	http_header: 'a header name',
+	uri_string: 'a path',
+	url: 'a URL',
+	domain: 'a domain',
+	docker_image: 'an image name'
+};
+
+/*
+ * Las firmas generadas de ThreatDefence (herramientas/paneles/firmas-threatdefence.ts). Van
+ * DESPUÉS de las de mano: si una cadena está en las dos, manda la nuestra, que lleva su motivo.
+ * Una expresión que no compila se salta, nunca tira la consola.
+ */
+export const MARCAS_TD: Marca[] = (firmasTd.firmas as FirmaTd[]).flatMap((f) => {
+	try {
+		return [
+			{
+				donde: f.donde,
+				patron: new RegExp(f.patron, 'i'),
+				agente: f.agente,
+				que: `${QUE_TD[f.tipo] ?? 'a string'} that the source lists as ${f.agente.replace(/\?$/, '')}${f.confianza === 'medium' ? ' (medium confidence)' : ''}`,
+				confianza: f.confianza,
+				reportada: f.reportada,
+				revisar: f.revisar
+			}
+		];
+	} catch {
+		return [];
+	}
+});
+
 export type MarcaEncontrada = { marca: Marca; visto: string };
 
 /* La primera marca que casa, con el trozo que la delata. */
 export function marcaDe(ua: string, texto: string, mcp: string): MarcaEncontrada | null {
 	for (const marca of MARCAS_AGENTES) {
 		const donde = marca.donde === 'ua' ? ua : marca.donde === 'mcp' ? mcp : texto;
+		if (!donde) continue;
+		const m = marca.patron.exec(donde);
+		if (m) return { marca, visto: m[0].slice(0, 80) };
+	}
+	return null;
+}
+
+/*
+ * La primera firma generada que casa. Aparte de `marcaDe` a propósito: quienEs la mira después de
+ * las listas de User-Agent de mano (IA, CLI_IA), para que lo escrito a mano con su matiz
+ * («webshell already planted») no lo pise una firma general.
+ */
+export function marcaTdDe(ua: string, texto: string): MarcaEncontrada | null {
+	for (const marca of MARCAS_TD) {
+		const donde = marca.donde === 'ua' ? ua : texto;
 		if (!donde) continue;
 		const m = marca.patron.exec(donde);
 		if (m) return { marca, visto: m[0].slice(0, 80) };

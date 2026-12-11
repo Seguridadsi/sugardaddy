@@ -116,3 +116,31 @@ func TestGrupoDeLaTrampa(t *testing.T) {
 		t.Error("una imagen con el grupo de Docker pasó")
 	}
 }
+
+// Docker casa las claves con el plegado de mayúsculas de Unicode (bytes.EqualFold), que
+// junta «s» con «ſ» (U+017F) y «k» con «K» (U+212A); strings.ToLower no junta la «ſ». Con
+// «Binds» y «Bindſ» en el mismo objeto, sd-motor revisaba una y Docker aplicaba la última
+// (revisión del 2026-12-05).
+func TestClavesQueDockerPlegaConOtroAlfabeto(t *testing.T) {
+	for _, par := range [][2]string{
+		{"Binds", "Bindſ"},
+		{"Options", "Optionſ"},
+		{"Links", "LinKs"},
+		{"Name", "name"},
+	} {
+		texto := `{"HostConfig":{"` + par[0] + `":[],"` + par[1] + `":["/:/host"]}}`
+		var m map[string]any
+		if err := json.Unmarshal([]byte(texto), &m); err != nil {
+			t.Fatal(err)
+		}
+		if err := sinClavesAmbiguas(m, ""); err == nil {
+			t.Errorf("%q y %q pasaron como claves distintas", par[0], par[1])
+		}
+	}
+	// Dos claves de verdad distintas siguen valiendo.
+	var m map[string]any
+	_ = json.Unmarshal([]byte(`{"Binds":[],"Bindings":[],"s":1,"S2":2}`), &m)
+	if err := sinClavesAmbiguas(m, ""); err != nil {
+		t.Fatal(err)
+	}
+}

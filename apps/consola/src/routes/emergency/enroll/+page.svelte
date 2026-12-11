@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { startRegistration } from '@simplewebauthn/browser';
-	import { sinLlavePorIp } from '$lib/llave-por-ip';
+	import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
 
 	let nombre = $state('');
 	let estado = $state<'listo' | 'esperando' | 'hecho' | 'error'>('listo');

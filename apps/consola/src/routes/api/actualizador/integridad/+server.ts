@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { leerInforme, recibirIntegridad } from '$lib/server/integridad';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { leerInforme, recibirIntegridad } from '#lib/server/integridad.ts';
 
 /*
  * El actualizador cuenta lo que no casa entre la máquina y su versión firmada
@@ -8,7 +9,7 @@ import { leerInforme, recibirIntegridad } from '$lib/server/integridad';
  */
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const informe = leerInforme(await request.json().catch(() => null));
+	const informe = leerInforme(await leerJson(request));
 	if (!informe) error(400, 'Expected { version, desviaciones: [{ tipo, detalle }] }');
 	return json({ ok: true, cambio: await recibirIntegridad(informe) });
 };

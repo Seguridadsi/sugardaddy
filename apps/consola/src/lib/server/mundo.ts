@@ -28,7 +28,7 @@
  * Puro (sin base ni red).
  */
 import { createHash } from 'node:crypto';
-import { prefijoDe, proponer } from '$lib/camuflaje';
+import { prefijoDe, proponer } from '#lib/camuflaje.ts';
 import { migaValida, MAX_MIGAS, type Miga } from './migas';
 
 export const MAX_PERSONAS = 6;

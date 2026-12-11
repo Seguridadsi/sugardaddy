@@ -18,7 +18,7 @@
 import { eq } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
-import { esBanca, POLITICA_BANCA } from '$lib/politica-actualizacion';
+import { esBanca, POLITICA_BANCA } from '#lib/politica-actualizacion.ts';
 import { guardarPoliticaActualizacion, politicaActualizacion } from './politica-actualizacion';
 import { fijarPosturaSoporte, posturaSoporte } from './soporte';
 

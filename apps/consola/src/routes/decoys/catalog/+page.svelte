@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { casa } from '$lib/buscar';
+	import { casa } from '#lib/buscar.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import LogoTrampa from '$lib/components/LogoTrampa.svelte';
-	import { nombreTipo } from '$lib/formato';
-	import { puede } from '$lib/permisos';
+	import LogoTrampa from '#lib/components/LogoTrampa.svelte';
+	import { nombreTipo } from '#lib/formato.ts';
+	import { puede } from '#lib/permisos.ts';
 
 	let { data } = $props();
 	const opera = $derived(puede(page.data.usuario?.roles ?? [], 'desplegar'));

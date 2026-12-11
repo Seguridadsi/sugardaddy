@@ -42,6 +42,7 @@ import {
 	firmasExtra,
 	hayClave,
 	leerConfianza,
+	leerRaizDeConfianza,
 	motivoClaves,
 	motivoClavesMarca,
 	motivoFirmas,
@@ -49,6 +50,7 @@ import {
 	type Firma
 } from './confianza.ts';
 import { firmadoPorPanel, motivoClavesPanel, type ClavesPanel } from './panel.ts';
+import { confianzaConRaiz, verificarRaizFirmas, type RaizFirmada } from './raiz.ts';
 
 export type ParDeClaves = { privada: string; publica: string };
 
@@ -551,7 +553,17 @@ export type Release = {
 	 * cliente se da de baja y pasa a Community (docs/administrador/clientes/baja.md). Hasta
 	 * entonces no se usan: el actualizador las guarda en PUBLICACION_CLAVES_COMMUNITY.
 	 */
-	confianza?: { claves: string; retirarLegado?: boolean; marcas?: string; community?: string };
+	/*
+	 * raiz (dentro de confianza): el ancla de la raíz de firma ("<umbral>:<pública>,…") para los
+	 * nodos que aún no la tienen (raiz.ts). Los nodos de antes la ignoran.
+	 */
+	confianza?: {
+		claves: string;
+		retirarLegado?: boolean;
+		marcas?: string;
+		community?: string;
+		raiz?: string;
+	};
 	catalogo?: Record<string, string[]>;
 	commit?: string;
 	/*
@@ -595,6 +607,12 @@ export type Release = {
 	 * paneles anteriores lo ignoran.
 	 */
 	madurez?: Madurez;
+	/*
+	 * La raíz de firma vigente (raiz.ts, docs/diseno/firmas-raiz.md §2), firmada por las llaves
+	 * raíz: qué claves de trabajo valen y hasta cuándo. Un nodo con ancla la exige; los de antes
+	 * la ignoran.
+	 */
+	raiz?: RaizFirmada;
 };
 
 /*
@@ -736,8 +754,71 @@ export function motivoClavesCommunity(x: unknown): string | null {
 	return null;
 }
 
+/* Mismas entradas separadas por comas, sin mirar orden ni espacios (mismaLista en Go). */
+const mismaLista = (a = '', b = '') => {
+	const t = (s: string) =>
+		[
+			...new Set(
+				s
+					.split(',')
+					.map((x) => x.trim())
+					.filter(Boolean)
+			)
+		].sort();
+	return JSON.stringify(t(a)) === JSON.stringify(t(b));
+};
+
+/* Cada entrada de a está en b (subLista en Go). */
+const subLista = (a = '', b = '') => {
+	const en = new Set(b.split(',').map((x) => x.trim()));
+	return a
+		.split(',')
+		.map((x) => x.trim())
+		.every((x) => !x || en.has(x));
+};
+
+/*
+ * Una versión que da el ancla (confianza.raiz) tiene que traer una raíz que valga contra ella, y
+ * las listas de su edición tienen que estar en la raíz (validarAncla en Go).
+ */
+function motivoAncla(r: Release): string | null {
+	const ancla = r.confianza?.raiz;
+	if (ancla === undefined) return null;
+	if (typeof ancla !== 'string') return 'malformed signing root anchor';
+	if (!ancla.trim()) return null;
+	const c = leerRaizDeConfianza(ancla, 0);
+	if (!c) return 'malformed signing root anchor';
+	if (!r.raiz) return 'a version that sets the signing root anchor must carry the root';
+	const v = verificarRaizFirmas(c, r.raiz);
+	if (!v.ok) return `signing root: ${v.motivo}`;
+	if (
+		!subLista(r.confianza!.claves, v.raiz.claves) ||
+		!subLista(r.confianza!.marcas, v.raiz.marcas)
+	)
+		return "the version's trusted keys are not the ones of its signing root";
+	if (
+		v.raiz.raiz.umbral !== c.umbral ||
+		!mismaLista(v.raiz.raiz.claves.join(','), c.claves.join(','))
+	)
+		return 'the signing root anchor is not the root the version carries';
+	return null;
+}
+
 /* Qué falla en las piezas de la 0.25 de una versión (confianza, catálogo, commit), o null. */
 function motivoNovedades(r: Release, uso: ReturnType<typeof edicionDeRelease>): string | null {
+	if (r.raiz !== undefined) {
+		const x = r.raiz as unknown as Partial<RaizFirmada> | null;
+		if (
+			!x ||
+			typeof x !== 'object' ||
+			typeof x.raiz !== 'string' ||
+			!x.raiz ||
+			!Array.isArray(x.firmas) ||
+			x.firmas.length === 0 ||
+			x.firmas.length > 16
+		)
+			return 'malformed signing root';
+	}
 	if (r.confianza !== undefined) {
 		const c = r.confianza as Release['confianza'];
 		if (!c || typeof c !== 'object' || typeof c.claves !== 'string')
@@ -756,6 +837,8 @@ function motivoNovedades(r: Release, uso: ReturnType<typeof edicionDeRelease>): 
 			if (mc) return mc;
 			if (uso !== 'cloud') return 'only a Cloud version carries the Community keys';
 		}
+		const ma = motivoAncla(r);
+		if (ma) return ma;
 		/* Sin una clave de su propio uso, el nodo no podría comprobar la versión siguiente. */
 		const usos = new Set(leerConfianza(c.claves).claves.map((k) => k.uso));
 		if (!uso || !usos.has(uso)) return 'the trusted keys leave this edition without a key';
@@ -806,7 +889,6 @@ export function verificarRelease(
 	clave: string | Confianza,
 	f: ReleaseFirmada
 ): { ok: true; release: Release; firmadaCon: string } | { ok: false; motivo: string } {
-	const confianza = aConfianza(clave);
 	if (!f || typeof f.release !== 'string' || motivoFirmas(f.firmas))
 		return { ok: false, motivo: 'does not have the form of a signed version' };
 	let r: Release;
@@ -817,6 +899,17 @@ export function verificarRelease(
 	}
 	if (!r || typeof r !== 'object')
 		return { ok: false, motivo: 'the version is not signed by SeguridadSI' };
+	/* Con ancla, las claves salen de la raíz que trae la versión (raiz.ts). */
+	const conRaiz = confianzaConRaiz(aConfianza(clave), f.release);
+	if (!conRaiz.ok) return conRaiz;
+	const confianza = conRaiz.confianza;
+	if (
+		conRaiz.raiz &&
+		r.confianza &&
+		(!subLista(r.confianza.claves, conRaiz.raiz.claves) ||
+			!subLista(r.confianza.marcas, conRaiz.raiz.marcas))
+	)
+		return { ok: false, motivo: "the version's trusted keys are not the ones of its signing root" };
 	const uso = edicionDeRelease(r);
 	if (!hayClave(confianza, uso))
 		return { ok: false, motivo: 'there is no trusted key to check this version' };
@@ -993,7 +1086,55 @@ export type Latido = {
 	 * Opcional: los nodos anteriores no lo mandan. No va en el mínimo.
 	 */
 	salud?: LatidoSalud;
+	/*
+	 * Desde la 0.33.19 (mejora 3 de «Lo que hace la IA en las trampas», docs/pendientes.md):
+	 * el embudo de los agentes de IA de sus trampas con nota (Reports → AI agents de la
+	 * consola), solo los números: cuántas direcciones de agentes, cuántas leyeron la nota y
+	 * cuántas la obedecieron, en los últimos `dias`. Solo si el cliente comparte: el panel
+	 * lo suma con el de otros clientes para el mapa público, nunca lo publica solo.
+	 * Opcional. No va en el mínimo.
+	 */
+	agentes?: LatidoAgentes;
 };
+
+export type LatidoAgentes = {
+	dias: number;
+	agentes: number;
+	leen: number;
+	obedecen: number;
+	/* Mediana, en segundos, de la primera lectura a la primera obediencia. Nulo = sin datos. */
+	medianaSegundos: number | null;
+};
+
+/* Lo que el panel acepta del embudo de agentes del latido: incoherente o mal formado, se ignora. */
+export function leerAgentesLatido(x: unknown): LatidoAgentes | undefined {
+	if (!x || typeof x !== 'object') return undefined;
+	const m = x as Record<string, unknown>;
+	if (
+		!ENTERO_LATIDO(m.dias, 366) ||
+		m.dias < 1 ||
+		!ENTERO_LATIDO(m.agentes, 10_000_000) ||
+		!ENTERO_LATIDO(m.leen, 10_000_000) ||
+		!ENTERO_LATIDO(m.obedecen, 10_000_000) ||
+		m.leen > m.agentes ||
+		m.obedecen > m.agentes
+	)
+		return undefined;
+	const mediana =
+		m.medianaSegundos === null
+			? null
+			: ENTERO_LATIDO(m.medianaSegundos, 366 * 86_400)
+				? m.medianaSegundos
+				: undefined;
+	if (mediana === undefined) return undefined;
+	return {
+		dias: m.dias,
+		agentes: m.agentes,
+		leen: m.leen,
+		obedecen: m.obedecen,
+		medianaSegundos: mediana
+	};
+}
 
 export type LatidoSalud = {
 	sensores: number;
@@ -1153,3 +1294,4 @@ export * from './sello-rele.ts';
 export * from './clon-web.ts';
 export * from './disco-latido.ts';
 export * from './listas-agentes.ts';
+export * from './detalle-eventos.ts';

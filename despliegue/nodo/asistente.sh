@@ -88,6 +88,9 @@ quien_escucha() { # puerto → nombre del proceso, si se sabe
 # sudo borra SSH_CLIENT, así que se busca en los procesos de los que cuelga este).
 ip_ssh() {
 	local pid=$$ ip
+	# Sin sudo (root por SSH con la orden en la misma línea: Ansible, un guion) no hay
+	# proceso padre con la variable: la tiene este.
+	[[ -n "${SSH_CLIENT:-}" ]] && { echo "${SSH_CLIENT%% *}"; return 0; }
 	for _ in 1 2 3 4 5 6 7 8; do
 		pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
 		[[ -n "$pid" && "$pid" -gt 1 ]] || return 0

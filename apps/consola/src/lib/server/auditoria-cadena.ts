@@ -13,7 +13,7 @@
  * máquina.
  */
 import { desc, eq } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { db, schema as s } from './db';
 import { firmarSello, verificarAuditoria, type ClaveSello } from '../../../scripts/auditoria.mjs';
 

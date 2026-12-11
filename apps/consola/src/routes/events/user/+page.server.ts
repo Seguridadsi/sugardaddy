@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { etiquetasModulos, nombresTrampas, perfilDeUsuario } from '$lib/server/consultas';
+import { etiquetasModulos, nombresTrampas, perfilDeUsuario } from '#lib/server/consultas.ts';
 
 /*
  * El perfil va por query (?u=…), no por segmento de ruta: un usuario lo escribe

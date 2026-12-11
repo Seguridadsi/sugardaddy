@@ -11,9 +11,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/confianza"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 	"github.com/kinomakino/sugardaddy/sensor/internal/relevo"
 )
@@ -24,6 +26,12 @@ import (
 const (
 	topePlan      = 64 << 20
 	topeRespuesta = 4 << 20
+	// Cuántas trampas y toques admite un plan: lo que pase de aquí no es de un nodo (el catálogo
+	// entero son unas 150; con varias copias de cada una, unas cuantas más). Sin tope, una consola
+	// tomada repetiría un manifiesto del catálogo firmado con miles de ids y llenaría la máquina de
+	// contenedores. Se rechaza el plan entero: truncarlo haría retirar las trampas que quedaran fuera.
+	TopeTrampasPlan = 1000
+	TopeToquesPlan  = 1000
 )
 
 // leerConTope lee el cuerpo entero si no pasa del tope; si pasa, error.
@@ -50,10 +58,12 @@ type Cliente struct {
 	planMu     sync.Mutex
 	planEtag   string
 	planCuerpo []byte
+	// Lo que la consola dijo de versiones en su última respuesta del plan.
+	compat Compatibilidad
 }
 
 func Nuevo(base, token string) *Cliente {
-	return NuevoCon(base, token, &http.Client{Timeout: 30 * time.Second})
+	return NuevoCon(base, token, &http.Client{Timeout: 30 * time.Second, CheckRedirect: confianza.SoloMismoSitio})
 }
 
 // NuevoCon usa un cliente HTTP ya armado (p. ej., con la CA de la consola).
@@ -99,6 +109,9 @@ func (c *Cliente) Plan(ctx context.Context) (plan.Plan, error) {
 		return p, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNotModified {
+		c.anotarCompatibilidad(resp.Header)
+	}
 	cuerpo := guardado
 	switch {
 	case resp.StatusCode == http.StatusNotModified && etag != "":
@@ -117,9 +130,17 @@ func (c *Cliente) Plan(ctx context.Context) (plan.Plan, error) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return p, fmt.Errorf("plan: %d %s", resp.StatusCode, b)
 	}
+	// Los topes, ANTES de decodificar: un cuerpo de 64 MiB de «{},{},…» son 20 millones de
+	// trampas vacías, y decodificarlas enteras para luego contarlas llena la memoria.
+	if err := contarPlan(cuerpo); err != nil {
+		return plan.Plan{}, err
+	}
 	err = json.Unmarshal(cuerpo, &p)
 	if p.Trampas == nil {
 		p.Trampas = p.Senuelos
+	}
+	if err == nil && (len(p.Trampas) > TopeTrampasPlan || len(p.Toques) > TopeToquesPlan) {
+		return plan.Plan{}, fmt.Errorf("plan: %d decoys and %d probes are more than a node can have (limits %d and %d): it is not applied", len(p.Trampas), len(p.Toques), TopeTrampasPlan, TopeToquesPlan)
 	}
 	return p, err
 }
@@ -302,6 +323,58 @@ func (c *Cliente) InformarRelevo(ctx context.Context, estado, detalle string) er
 	// 409: la consola no da el cerrojo (otro relevo en curso, o ya no toca).
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("handover: %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// contarPlan cuenta, sin decodificarlas, las trampas (y las «senuelos» de las consolas
+// anteriores) y los toques de un plan, y falla en cuanto una lista pasa del tope. Los
+// nombres de campo se comparan sin distinguir mayúsculas, como hace encoding/json: con
+// «TRAMPAS» la lista se decodificaría igual. Un cuerpo que no es JSON se deja a Unmarshal,
+// que dará su error.
+func contarPlan(cuerpo []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(cuerpo))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		nombre, _ := k.(string)
+		tope := 0
+		switch {
+		case strings.EqualFold(nombre, "trampas"), strings.EqualFold(nombre, "senuelos"):
+			tope = TopeTrampasPlan
+		case strings.EqualFold(nombre, "toques"):
+			tope = TopeToquesPlan
+		}
+		if tope == 0 {
+			var salto json.RawMessage
+			if dec.Decode(&salto) != nil {
+				return nil
+			}
+			continue
+		}
+		if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+			if err != nil {
+				return nil
+			}
+			continue // null u otra cosa: Unmarshal decide
+		}
+		for n := 0; dec.More(); n++ {
+			if n >= tope {
+				return fmt.Errorf("plan: more than %d entries in %q: more than a node can have, it is not applied", tope, nombre)
+			}
+			var elemento json.RawMessage
+			if dec.Decode(&elemento) != nil {
+				return nil
+			}
+		}
+		if _, err := dec.Token(); err != nil { // el ]
+			return nil
+		}
 	}
 	return nil
 }

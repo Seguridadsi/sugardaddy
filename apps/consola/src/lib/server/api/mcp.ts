@@ -28,6 +28,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
+import { QUIENES_API } from '#lib/filtro-quien.ts';
 import {
 	DIAS_COBERTURA,
 	MAX_PIEZAS_BORRADOR,
@@ -48,6 +49,7 @@ import {
 import type { ContextoApi } from './tokens';
 import { LIMITE_POR_HORA, LIMITE_POR_MINUTO, desplegarDirecto } from './desplegar';
 import { permitidas, type Herramienta } from './herramientas';
+import { DIAS_REVISION, NOMBRE_PROMPT_REVISION, textoRevisionCobertura } from './prompts';
 import { ID_ESQUEMA_V1, VERSION_CONTRATO_V1 } from '@sugardaddy/contrato/evento-v1';
 import { MAX_NOTA, TRIAJE_API, escribir, type Entrada } from './escritura';
 import {
@@ -59,6 +61,7 @@ import {
 	unaTrampa
 } from './investigar';
 import { Freno } from '../auth/freno';
+import { textoSinTokensCebo } from '../cebo-enmascarado';
 import {
 	AVISO_NO_CONFIABLE,
 	MAX_EVENTOS,
@@ -121,9 +124,9 @@ const SOLO_LECTURA = {
 	openWorldHint: false
 } as const;
 
-/* Lo que devuelve una herramienta: JSON, como texto. */
+/* Lo que devuelve una herramienta: JSON, como texto, sin rutas de baliza enteras (cebo-enmascarado.ts). */
 const resultado = (datos: unknown) => ({
-	content: [{ type: 'text' as const, text: JSON.stringify(datos, null, 1) }]
+	content: [{ type: 'text' as const, text: textoSinTokensCebo(JSON.stringify(datos, null, 1)) }]
 });
 const noExiste = (que: string) => ({
 	isError: true,
@@ -191,7 +194,7 @@ export function servidorMcp(version: string, ctx?: ContextoApi) {
 	const mcp = new McpServer(
 		{ name: 'sugardaddy-control', version },
 		{
-			capabilities: { tools: {} },
+			capabilities: { tools: {}, prompts: {} },
 			instructions:
 				'View of this Sugardaddy node: sensors, targets, decoys, placements, events, statistics, IP lookups, the decoy catalog and coverage, plus tools that check coverage, propose decoys and draft deployments.' +
 				(despliega
@@ -220,12 +223,41 @@ export function servidorMcp(version: string, ctx?: ContextoApi) {
 		return t;
 	}) as typeof mcp.registerTool;
 
+	mcp.registerPrompt(
+		NOMBRE_PROMPT_REVISION,
+		{
+			title: 'Coverage review',
+			description: `Reviews the last days of alerts against the decoys and the coverage of this node and proposes up to 5 new decoys, without deploying anything. Default the last ${DIAS_REVISION.defecto} days, at most ${DIAS_REVISION.max}.`,
+			argsSchema: {
+				days: z
+					.string()
+					.regex(/^\d{1,2}$/)
+					.optional()
+					.describe(`Days to review, 1 to ${DIAS_REVISION.max}.`)
+			}
+		},
+		({ days }) => {
+			const n = Math.min(
+				Math.max(Number(days ?? DIAS_REVISION.defecto) || 0, 1),
+				DIAS_REVISION.max
+			);
+			return {
+				messages: [
+					{
+						role: 'user' as const,
+						content: { type: 'text' as const, text: textoRevisionCobertura(puede, n) }
+					}
+				]
+			};
+		}
+	);
+
 	mcp.registerTool(
 		'list_sensors',
 		{
 			title: 'List sensors',
 			description:
-				'Lists the sensors of this node with their status (online, offline, degraded or retired), last heartbeat, network and number of decoys.',
+				'Lists the sensors of this node with their status (online, offline, degraded or retired), last heartbeat, network, number of decoys, the agent and updater versions and whether the agent meets the minimum version (meets_minimum).',
 			inputSchema: {},
 			annotations: SOLO_LECTURA
 		},
@@ -292,7 +324,7 @@ export function servidorMcp(version: string, ctx?: ContextoApi) {
 		{
 			title: 'List events',
 			description:
-				`Lists events in the Sugardaddy event contract v1 (${ID_ESQUEMA_V1}), most recent first. Filter by date range, minimum severity and decoy. By default console tests, known scanners and known sources (test_event, benign_infra) are left out; include_benign returns them too. Events inside a pentest window come back as expected_test. For the next page, pass until = time of the last event and drop repeated ids. Attempted passwords are never returned.` +
+				`Lists events in the Sugardaddy event contract v1 (${ID_ESQUEMA_V1}), most recent first. Filter by date range, minimum severity, decoy and kind of attacker (attacker: ai_agent for AI attack agents). By default console tests, known scanners and known sources (test_event, benign_infra) are left out; include_benign returns them too. Events inside a pentest window come back as expected_test. For the next page, pass until = time of the last event and drop repeated ids. Attempted passwords are never returned.` +
 				NOTA,
 			inputSchema: {
 				since: z.iso.datetime({ offset: true }).optional().describe('ISO 8601; events since then.'),
@@ -303,6 +335,12 @@ export function servidorMcp(version: string, ctx?: ContextoApi) {
 					.regex(/^[a-z0-9][a-z0-9._-]{0,199}$/i)
 					.optional()
 					.describe('Only the events of this decoy.'),
+				attacker: z
+					.enum(QUIENES_API)
+					.optional()
+					.describe(
+						'Who is behind the event, as recognised from what it sent (a hint, not proof). ai_agent: AI attack agents.'
+					),
 				include_benign: z
 					.boolean()
 					.optional()
@@ -321,6 +359,7 @@ export function servidorMcp(version: string, ctx?: ContextoApi) {
 					until: a.until ? new Date(a.until) : undefined,
 					minSeverity: a.min_severity,
 					decoy: a.decoy_id,
+					attacker: a.attacker,
 					includeBenign: a.include_benign,
 					limit: a.limit
 				})

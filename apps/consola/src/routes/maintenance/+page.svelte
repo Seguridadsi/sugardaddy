@@ -5,9 +5,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import { pestanaDe } from '$lib/pestanas';
-	import { semanaHora as cuando } from '$lib/fechas-pantalla';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { semanaHora as cuando } from '#lib/fechas-pantalla.ts';
 
 	let { data, form } = $props();
 

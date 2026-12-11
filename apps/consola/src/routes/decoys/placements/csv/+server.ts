@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
-import { auditar } from '$lib/server/consultas';
-import { inventario } from '$lib/server/colocaciones';
+import { auditar } from '#lib/server/consultas.ts';
+import { inventario } from '#lib/server/colocaciones.ts';
 import {
 	MAX_HISTORIA_COLOCACIONES,
 	construirCsvColocaciones
-} from '$lib/server/exportar-colocaciones';
+} from '#lib/server/exportar-colocaciones.ts';
 
 /*
  * Descarga del inventario de colocaciones (D7) en CSV: lo mismo que la pestaña Placements de

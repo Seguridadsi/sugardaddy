@@ -193,9 +193,10 @@ func (a *Acceso) leerUltima() (listaConsola, bool) {
 func (a *Acceso) guardarUltima(l listaConsola) {
 	b, _ := json.Marshal(l)
 	f := filepath.Join(a.Local, FicheroUltima)
-	if err := os.WriteFile(f+".tmp", b, 0o600); err == nil {
-		_ = os.Rename(f+".tmp", f)
-	}
+	// Escritura atómica común: temporal propio (O_EXCL), fsync y rename. Un fallo no
+	// se puede propagar (es estado de ayuda), pero tampoco deja un temporal ni un
+	// fichero a medias.
+	_ = escribirAtomico(f, b, 0o600)
 }
 
 // Tope de lo que el actualizador lee de una respuesta de la consola (auditoría

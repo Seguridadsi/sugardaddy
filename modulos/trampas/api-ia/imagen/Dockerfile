@@ -10,7 +10,7 @@
 #
 # La base de construcción es la MISMA imagen de Go que usa sensor/Dockerfile
 # (mismo digest): no hay ninguna base nueva que auditar.
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS construccion
+FROM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS construccion
 # Sin red al construir: no hay dependencias que bajar (go.mod no tiene ningún
 # require) y la toolchain es la de la imagen; GOTOOLCHAIN=local impide que se
 # descargue otra, y GOPROXY=off, que se busque nada por la red. Las pruebas

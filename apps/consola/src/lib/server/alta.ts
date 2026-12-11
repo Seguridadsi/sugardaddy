@@ -33,9 +33,9 @@ import type {
 	PasosGenerados,
 	Via
 } from '@sugardaddy/contrato';
-import { plataformaDe } from '$lib/destinos';
-import { porDireccion } from '$lib/red';
-import { noSeCambiaPor } from '$lib/formato';
+import { plataformaDe } from '#lib/destinos.ts';
+import { porDireccion } from '#lib/red.ts';
+import { noSeCambiaPor } from '#lib/formato.ts';
 import { hechosNodo, receptorDelNodo } from './balizas';
 import { honeycosas, nombresModulos, textoDeFicha } from './catalogo';
 import { datosDelObjetivo, tituloDe } from './colocacion';
@@ -184,7 +184,8 @@ export async function sondeoDeDestinos() {
 		.select({ destino: s.destinos, sensor: s.sensores })
 		.from(s.destinos)
 		.leftJoin(s.sensores, eq(s.sensores.id, s.destinos.sensor))
-		.where(eq(s.destinos.activo, true))
+		/* El destino de un sensor retirado se queda (gestion.ts), pero no se ofrece (repaso de KEBAPS). */
+		.where(and(eq(s.destinos.activo, true), isNull(s.sensores.retirado)))
 		.orderBy(asc(s.destinos.creado), asc(s.destinos.id));
 	const puertos = await trampasConPuertos(catalogo);
 	const trampas = await trampasDelCliente();

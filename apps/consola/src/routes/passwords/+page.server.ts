@@ -4,10 +4,10 @@ import {
 	contrasenasRecientes,
 	palabras,
 	revelarPorHuella
-} from '$lib/server/credenciales';
-import { nombresTrampas } from '$lib/server/consultas';
-import { exigir } from '$lib/server/auth/permisos';
-import { puede } from '$lib/permisos';
+} from '#lib/server/credenciales.ts';
+import { nombresTrampas } from '#lib/server/consultas.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { puede } from '#lib/permisos.ts';
 
 type Fila = Awaited<ReturnType<typeof contrasenasRecientes>>[number];
 const paraPagina = (filas: Fila[]) =>

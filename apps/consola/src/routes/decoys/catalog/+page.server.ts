@@ -1,9 +1,9 @@
 import { tipoEvento } from '@sugardaddy/contrato';
 import { tipoDeServicio } from '@sugardaddy/estilo/pictogramas';
-import { catalogoConSuscripcion, desplegable, porQueNo } from '$lib/server/catalogo';
-import { usoDeModulos } from '$lib/server/consultas';
-import { madurezDelNodo, vistaDeMadurez } from '$lib/server/madurez';
-import { plantillasDisponibles } from '$lib/server/plantillas';
+import { catalogoConSuscripcion, desplegable, porQueNo } from '#lib/server/catalogo.ts';
+import { usoDeModulos } from '#lib/server/consultas.ts';
+import { madurezDelNodo, vistaDeMadurez } from '#lib/server/madurez.ts';
+import { plantillasDisponibles } from '#lib/server/plantillas.ts';
 
 /*
  * El catálogo de trampas para añadir nuevas. Las ya puestas viven en /decoys;

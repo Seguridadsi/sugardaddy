@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { compacto, costeDe, duracionLegible, textoCoste, tokensEstimados } from './coste';
+import {
+	compacto,
+	costeCorto,
+	costeDe,
+	duracionLegible,
+	textoCoste,
+	tokensEstimados
+} from './coste';
 
 describe('coste causado al atacante', () => {
 	const campos = { tiempo: 'duration', bytes: 'bytes' };
@@ -53,5 +60,10 @@ describe('coste causado al atacante', () => {
 		expect(textoCoste(60_000, 3_200_000)).toBe(
 			'Held the attacker for 1 min and sent it 3.2MB of decoy data (~800K tokens if an AI agent read it)'
 		);
+	});
+
+	it('en corto, para la lista y el inicio', () => {
+		expect(costeCorto(0, 0)).toBeNull();
+		expect(costeCorto(125_000, 3 * 1024 * 1024)).toMatch(/^2 min .*· 3\.?\d*MB$/);
 	});
 });

@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { abiertaPorEmergencia, guardarCortafuegos, paraElCortafuegos } from '$lib/server/acceso';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { abiertaPorEmergencia, guardarCortafuegos, paraElCortafuegos } from '#lib/server/acceso.ts';
 
 /*
  * El actualizador pregunta a quién deja pasar el cortafuegos de la máquina
@@ -13,7 +14,7 @@ export const GET = async ({ request }) => {
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (!b || typeof b.estado !== 'string') error(400, 'Expected { estado, detalle }');
 	const detalle = typeof b.detalle === 'string' ? b.detalle : '';
 	const huella = typeof b.huella === 'string' ? b.huella : null;

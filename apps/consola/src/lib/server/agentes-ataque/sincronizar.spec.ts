@@ -40,7 +40,7 @@ function listas(fecha: string, commit = 'b'.repeat(40)): string {
 	return JSON.stringify({
 		...base,
 		fuente: { ...base.fuente, commit, fecha },
-		emitida: '2026-12-01T10:00:00Z',
+		emitida: '2026-12-11T10:00:00Z',
 		consolas: { ...base.consolas, [NUEVA_IP]: ['HexStrike', 8888, '2026-11-30'] }
 	});
 }
@@ -84,7 +84,7 @@ const info = (texto: string, emitida = '2026-01-01T00:00:00Z') => ({
 
 describe('por el canal', () => {
 	it('una más nueva y bien firmada se usa, se guarda y sobrevive a un reinicio', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		const r = await porCanal({
 			nodo: NODO,
 			info: info(t),
@@ -102,7 +102,7 @@ describe('por el canal', () => {
 	});
 
 	it('la misma huella no se vuelve a pedir', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		let pedidas = 0;
 		const pedir = async () => {
 			pedidas++;
@@ -115,7 +115,7 @@ describe('por el canal', () => {
 	});
 
 	it('firma mala: no se usa, se apunta una vez y se reintenta pasada la pausa', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		const otra = generarClaves();
 		let pedidas = 0;
 		const pedir = async () => {
@@ -138,8 +138,8 @@ describe('por el canal', () => {
 	});
 
 	it('otra cosa que lo que anunciaba el estado firmado: no', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
-		const otro = listas('2026-12-02T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
+		const otro = listas('2026-12-12T00:00:00Z');
 		expect(
 			await porCanal({
 				nodo: NODO,
@@ -167,14 +167,14 @@ describe('por el canal', () => {
 	});
 
 	it('más vieja que una ya bajada: no la sustituye', async () => {
-		const nueva = listas('2026-12-01T00:00:00Z');
+		const nueva = listas('2026-12-11T00:00:00Z');
 		await porCanal({
 			nodo: NODO,
 			info: info(nueva),
 			claves: [panel.publica],
 			pedir: responder(porPanel(nueva))
 		});
-		const menos = listas('2026-11-30T00:00:00Z', 'c'.repeat(40));
+		const menos = listas('2026-12-09T00:00:00Z', 'c'.repeat(40));
 		expect(
 			await porCanal({
 				nodo: NODO,
@@ -187,7 +187,7 @@ describe('por el canal', () => {
 	});
 
 	it('demasiado grande, por Content-Length o al leer: no se lee entera ni se usa', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		const grande = async () =>
 			new Response('x', { headers: { 'content-length': String(MAX_RESPUESTA + 1) } });
 		expect(
@@ -202,7 +202,7 @@ describe('por el canal', () => {
 				else c.enqueue(trozo);
 			}
 		});
-		const t2 = listas('2026-12-02T00:00:00Z');
+		const t2 = listas('2026-12-12T00:00:00Z');
 		expect(
 			await porCanal({
 				nodo: NODO,
@@ -216,7 +216,7 @@ describe('por el canal', () => {
 	});
 
 	it('sin conexión o con el panel fallando: se queda con la que tiene y lo reintenta', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		const o = { nodo: NODO, info: info(t), claves: [panel.publica] };
 		expect(
 			await porCanal({
@@ -244,8 +244,8 @@ describe('por el canal', () => {
 	});
 
 	it('cada nodo espera su escalón tras un cambio: no bajan todos a la vez', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
-		const emitida = '2026-12-01T10:00:00Z';
+		const t = listas('2026-12-11T00:00:00Z');
+		const emitida = '2026-12-11T10:00:00Z';
 		const desde = Date.parse(emitida);
 		const nodos = Array.from({ length: 200 }, (_, i) => `nodo-${i}`);
 		const retardos = nodos.map(retardoDe);
@@ -283,7 +283,7 @@ describe('por el registro de Community', () => {
 		JSON.stringify({ lista: texto, firma: firmar(registro.privada, texto), delegacion: cert(msp) });
 
 	it('se baja con el certificado del registro, y luego pregunta con su huella y recibe 304', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		const vistas: (string | null)[] = [];
 		const pedir = async (h: string | null) => {
 			vistas.push(h);
@@ -300,7 +300,7 @@ describe('por el registro de Community', () => {
 	});
 
 	it('el certificado de un MSP o una firma suelta del panel no valen para un Community', async () => {
-		const t = listas('2026-12-01T00:00:00Z');
+		const t = listas('2026-12-11T00:00:00Z');
 		expect(
 			await porRegistro({
 				publicacion: confianza,

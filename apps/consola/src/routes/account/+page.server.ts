@@ -8,13 +8,13 @@ import {
 	correoValido,
 	loginLocalHabilitado,
 	pendientesAlEntrar
-} from '$lib/server/auth/local';
-import { cambiarCorreoSesiones, renombrarSesiones, sesionActual } from '$lib/server/auth/sesion';
-import { zonaValida } from '$lib/fechas';
-import { guardarZona } from '$lib/server/zona-horaria';
-import { sinLlavePorIp } from '$lib/llave-por-ip';
-import { qrDataUri } from '$lib/server/qr';
-import { generarSecreto, secretoLegible, uriOtpauth } from '$lib/server/auth/totp';
+} from '#lib/server/auth/local.ts';
+import { cambiarCorreoSesiones, renombrarSesiones, sesionActual } from '#lib/server/auth/sesion.ts';
+import { zonaValida } from '#lib/fechas.ts';
+import { guardarZona } from '#lib/server/zona-horaria.ts';
+import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { qrDataUri } from '#lib/server/qr.ts';
+import { generarSecreto, secretoLegible, uriOtpauth } from '#lib/server/auth/totp.ts';
 import {
 	altaTotp,
 	codigosRestantes,
@@ -23,7 +23,7 @@ import {
 	nuevosCodigos,
 	quitarFactor,
 	totpDisponible
-} from '$lib/server/auth/segundo-factor';
+} from '#lib/server/auth/segundo-factor.ts';
 
 /*
  * «Mi cuenta»: cada usuario de login LOCAL gestiona lo suyo (su nombre, su

@@ -2,8 +2,8 @@
 
 Thank you for your interest in Sugardaddy.
 
-**For now we do not accept code from outside.** If a pull request arrives, we will
-close it with a note. This is temporary, while we sort out the project's licenses.
+**Contributions to the code start as an issue:** describe your proposal and we will
+reply there. A pull request that arrives from outside is closed with a note.
 
 Welcome:
 

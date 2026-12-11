@@ -19,6 +19,8 @@ type dockerFalso struct {
 	mu        sync.Mutex
 	recibidas []string
 	creada    map[string]any
+	// consultaEventos: la consulta de cada GET /events que llegó a Docker.
+	consultaEventos []string
 }
 
 func (d *dockerFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -26,6 +28,11 @@ func (d *dockerFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.recibidas = append(d.recibidas, r.Method+" "+r.URL.Path)
 	d.mu.Unlock()
 	switch {
+	case strings.HasSuffix(r.URL.Path, "/events"):
+		d.mu.Lock()
+		d.consultaEventos = append(d.consultaEventos, r.URL.RawQuery)
+		d.mu.Unlock()
+		w.WriteHeader(200)
 	case strings.HasSuffix(r.URL.Path, "/containers/json"):
 		w.WriteHeader(204)
 	case r.URL.Path == "/info":

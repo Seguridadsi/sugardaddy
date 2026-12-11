@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
 vi.mock('./db', () => ({ db: {}, schema: {} }));
 vi.mock('./canal', () => ({ gestionadoPorPanel: async () => false, urlPanelValida: () => true }));
 vi.mock('./consultas', () => ({ auditar: async () => {}, cabecera: async () => ({}) }));

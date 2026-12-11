@@ -28,7 +28,7 @@
 	],
 	"sugardaddy": {
 		"schema": "sugardaddy.notice",
-		"schema_version": "1.1",
+		"schema_version": "1.2",
 		"kind": "notice",
 		"id": "a0000000-0000-4000-8000-000000000001",
 		"time": "2026-10-19T09:50:00.000Z",

@@ -3,8 +3,8 @@
  * «write» (lib/server/api/escritura.ts). Es la marca del operador; no cambia
  * la detección.
  */
-import { ErrorPeticion, servirEscritura } from '$lib/server/api/http';
-import { TRIAJE_API, type TriajeApi } from '$lib/server/api/escritura';
+import { ErrorPeticion, servirEscritura } from '#lib/server/api/http.ts';
+import { TRIAJE_API, type TriajeApi } from '#lib/server/api/escritura.ts';
 
 export const PUT = (event) =>
 	servirEscritura(event, ['status', 'note'], (c) => {

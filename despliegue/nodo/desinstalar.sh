@@ -33,17 +33,35 @@ for a in "$@"; do
 	*) DIR="$a" ;;
 	esac
 done
-DIR="${DIR%/}"
+# «/opt//», «/opt/sugardaddy///»: collapse repeated slashes and strip the trailing ones, so that
+# the checks below see the same path rm would.
+while [[ "$DIR" == *//* ]]; do DIR="${DIR//\/\//\/}"; done
+while [[ "$DIR" == */ && "$DIR" != / ]]; do DIR="${DIR%/}"; done
 
 [[ "$(id -u)" == 0 ]] || { echo "Run it as root: sudo $0 $*" >&2; exit 1; }
+# An absolute path with no «..» and no line breaks: «.», a relative path or one that climbs
+# out of the folder would delete something else under root.
+if [[ "$DIR" != /* || "$DIR" == */../* || "$DIR" == */.. || "$DIR" == *[[:cntrl:]]* ]]; then
+	echo "Refusing to remove $DIR: give the node's folder as an absolute path without «..»." >&2
+	exit 1
+fi
+# Where the path really leads: a link such as /opt/sugardaddy -> /home must be judged by its
+# target, not by its name (the list below is of real folders).
+if [[ -e "$DIR" ]]; then
+	REAL="$(cd -P -- "$DIR" 2>/dev/null && pwd -P)"
+	[[ -n "$REAL" ]] || { echo "Refusing to remove $DIR: it cannot be resolved." >&2; exit 1; }
+	DIR="$REAL"
+fi
 case "$DIR" in
-"" | / | /usr | /usr/* | /etc | /etc/* | /var | /home | /root | /bin | /sbin | /boot | /lib*)
+"" | / | /usr | /usr/* | /etc | /etc/* | /var | /var/lib | /var/log | /home | /root | /bin | /sbin | /boot | /lib* | /opt | /srv | /mnt | /media | /tmp | /run | /proc | /sys | /dev)
 	echo "Refusing to remove $DIR: give the node's own folder (usually /opt/sugardaddy)." >&2
 	exit 1
 	;;
 esac
-if [[ -d "$DIR" && ! -f "$DIR/compose.yml" && ! -f "$DIR/.env" ]]; then
-	echo "$DIR does not look like a Sugardaddy node (no compose.yml or .env): nothing removed." >&2
+# A folder with a compose.yml or an .env is not necessarily ours (the customer's own
+# projects have both): it has to carry what the installer of a node or a remote sensor writes.
+if [[ -d "$DIR" ]] && ! { grep -qs '^SUGARDADDY_VERSION=' "$DIR/versiones.env" || grep -qs '^NODO_ID=' "$DIR/.env" || grep -qs 'sugardaddy' "$DIR/compose.yml"; }; then
+	echo "$DIR does not look like a Sugardaddy node (no versiones.env, no node id in .env): nothing removed." >&2
 	exit 1
 fi
 
@@ -55,26 +73,30 @@ HAY_SYSTEMD=""
 # What there is, gathered before anything changes.
 ETIQUETAS=(sugardaddy.trampa sugardaddy.sonda sugardaddy.captura sugardaddy.auxiliar sugardaddy.sensor sugardaddy.servicio sugardaddy.senuelo)
 CONTENEDORES=() REDES=() VOLUMENES=() IMAGENES=()
+# The compose projects: «sugardaddy» for a node, «sugardaddy-sensor» for a remote sensor
+# (its volumes were left behind when only the first one was looked for). Not the folder's
+# name: it could be another project of the customer's.
+PROYECTOS=(sugardaddy sugardaddy-sensor)
 if [[ -n "$HAY_DOCKER" ]]; then
 	mapfile -t CONTENEDORES < <(
 		{
-			docker ps -aq --filter label=com.docker.compose.project=sugardaddy
+			for p in "${PROYECTOS[@]}"; do docker ps -aq --filter "label=com.docker.compose.project=$p"; done
 			for e in "${ETIQUETAS[@]}"; do docker ps -aq --filter "label=$e"; done
 			docker ps -aq --filter name=^sd-local-
 		} | sort -u
 	)
 	mapfile -t REDES < <(
 		{
-			docker network ls -q --filter label=com.docker.compose.project=sugardaddy
+			for p in "${PROYECTOS[@]}"; do docker network ls -q --filter "label=com.docker.compose.project=$p"; done
 			for e in "${ETIQUETAS[@]}"; do docker network ls -q --filter "label=$e"; done
 			docker network ls --format '{{.ID}} {{.Name}}' | awk '$2 ~ /^(sugardaddy[-_]|sd-trampas)/ { print $1 }'
 		} | sort -u
 	)
 	mapfile -t VOLUMENES < <(
 		{
-			docker volume ls -q --filter label=com.docker.compose.project=sugardaddy
+			for p in "${PROYECTOS[@]}"; do docker volume ls -q --filter "label=com.docker.compose.project=$p"; done
 			for e in "${ETIQUETAS[@]}"; do docker volume ls -q --filter "label=$e"; done
-			docker volume ls -q | grep -E '^(sugardaddy_|sd_(disco|captura|sonda|trampa)_)' || true
+			docker volume ls -q | grep -E '^(sugardaddy(-sensor)?_|sd_(disco|captura|sonda|trampa)_)' || true
 		} | sort -u
 	)
 	# By id: an image pulled by digest has no tag to remove it by. Ours by name, and
@@ -243,11 +265,18 @@ if [[ " ${PRESENTES[*]-} " == *"sugardaddy-proxy.crt "* ]]; then
 	command -v update-ca-certificates >/dev/null && update-ca-certificates --fresh >/dev/null 2>&1
 	command -v update-ca-trust >/dev/null && update-ca-trust >/dev/null 2>&1
 fi
+# Never through a mount: if a decoy disk (or anything else) is still mounted under the folder,
+# rm would empty what is mounted there; --one-file-system leaves it, and it is reported.
 for c in ${CARPETAS[@]+"${CARPETAS[@]}"}; do
+	if command -v findmnt >/dev/null && [[ -n "$(findmnt -rn -o TARGET | awk -v d="$c/" 'index($0, d) == 1')" ]]; then
+		echo "  could not: remove $c (something is still mounted under it; unmount it and run this again)"
+		FALLOS=1
+		continue
+	fi
 	if [[ "$c" == "$DIR" && -n "$CONSERVAR_COPIAS" && -d "$DIR/copias" ]]; then
-		find "$DIR" -mindepth 1 -maxdepth 1 ! -name copias -exec rm -rf {} + 2>/dev/null || FALLOS=1
+		find "$DIR" -xdev -mindepth 1 -maxdepth 1 ! -name copias -exec rm -rf --one-file-system {} + 2>/dev/null || FALLOS=1
 	else
-		hacer "remove $c" rm -rf "$c"
+		hacer "remove $c" rm -rf --one-file-system "$c"
 	fi
 done
 

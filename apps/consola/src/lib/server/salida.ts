@@ -11,7 +11,7 @@
  * respuesta HTTP cuenta como alcanzado (el registro contesta 401 sin credencial);
  * lo que falla es no llegar: DNS, conexión, el proxy que no deja, un TLS que no casa.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 export type Alcance = { destino: string; ok: boolean; detalle: string | null };
 export type Salida = { proxy: boolean; destinos: Alcance[]; cuando: string };

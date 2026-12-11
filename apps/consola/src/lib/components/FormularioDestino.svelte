@@ -9,7 +9,7 @@
 		nombreSo,
 		sistemasDe,
 		versionesWindows
-	} from '$lib/destinos';
+	} from '#lib/destinos.ts';
 
 	/*
 	 * El formulario corto de un destino (docs/diseno/modulo-despliegue.md §5.2):

@@ -95,6 +95,11 @@ print(v, c)
 PY
 ) || termina 20 "The signed version does not name a version and a commit. Nothing was installed."
 di "Signed version $VERSION (commit $COMMIT)."
+# Firmada no basta: una versión más antigua que la mínima de esta imagen puede traer fallos ya
+# corregidos, y quien sirva el fichero (un proxy que inspecciona TLS, una cuenta comprometida)
+# podría dejarnos en ella con una firma buena de su día.
+version_aceptable "$VERSION" \
+	|| termina 20 "The signed version on GitHub ($VERSION) is older than the oldest this image installs. Nothing was installed. Tell SeguridadSI."
 
 # 3. El código de ese commit exacto. git comprueba que cada objeto es el que dice su hash.
 estado alta "in progress: downloading version $VERSION…"

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
-import { sbomDe } from '$lib/server/sbom';
-import { SinSbom } from '$lib/server/sbom-verificar';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { sbomDe } from '#lib/server/sbom.ts';
+import { SinSbom } from '#lib/server/sbom-verificar.ts';
 
 /*
  * El SBOM (CycloneDX) de una de las imágenes instaladas en este nodo, leído de su registro

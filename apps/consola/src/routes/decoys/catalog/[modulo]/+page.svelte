@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import LogoTrampa from '$lib/components/LogoTrampa.svelte';
-	import { licenciaVisible, nombreTipo } from '$lib/formato';
-	import { iconoTrampa } from '$lib/logos';
-	import { puede } from '$lib/permisos';
+	import LogoTrampa from '#lib/components/LogoTrampa.svelte';
+	import { licenciaVisible, nombreTipo } from '#lib/formato.ts';
+	import { iconoTrampa } from '#lib/logos.ts';
+	import { puede } from '#lib/permisos.ts';
 
 	let { data } = $props();
 	const m = $derived(data.modulo);

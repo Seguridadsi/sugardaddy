@@ -2,7 +2,7 @@
  * El plan de un nodo Community con el registro, contra una base de verdad y con
  * firmas de verdad (claves de usar y tirar): sin registro, las de registro se quedan
  * fuera; con él, entran y el plan lleva la licencia para montarla; caducada, se
- * paran y cowrie sigue. Y en Cloud, su licencia las cubre. DATABASE_URL de .env; si
+ * paran y cowrie sigue. Y en Cloud, su licencia las cubre. DATABASE_URL del entorno o de .env; si
  * no hay, se salta.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,12 +25,12 @@ try {
 		const m = l.match(/^([A-Z_]+)=(.*)$/);
 		if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
 	}
-	hayBase = !!process.env.DATABASE_URL;
 } catch {
-	hayBase = false;
+	/* sin .env: vale DATABASE_URL del entorno */
 }
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+hayBase = !!process.env.DATABASE_URL;
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const kino = generarClaves();
 const panel = generarClaves();

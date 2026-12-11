@@ -33,6 +33,7 @@ export const CPU_ALTA = 90;
 export const MINUTOS_CPU = 15;
 export const REINICIOS_BUCLE = 3;
 export const MINUTOS_REINICIOS = 30;
+const MAX_MUESTRAS_RECIENTES = 500;
 export const HORAS_CALLADA = 48;
 export const EVENTOS_ANTES_CALLADA = 14;
 export const DIAS_ANTES_CALLADA = 3;
@@ -118,13 +119,20 @@ export function leerMuestra(x: unknown, ahora = new Date()): Muestra | null {
 				typeof r.desde === 'string' && !Number.isNaN(Date.parse(r.desde)) && r.desde.length <= 40
 					? r.desde
 					: undefined;
+			const oom =
+				typeof r.sinMemoriaDesde === 'string' &&
+				r.sinMemoriaDesde.length <= 40 &&
+				!Number.isNaN(Date.parse(r.sinMemoriaDesde))
+					? r.sinMemoriaDesde
+					: undefined;
 			trampas.push({
 				id: r.id,
 				enMarcha: r.enMarcha === true,
 				estado,
 				reinicios: reinicios === null ? 0 : Math.floor(reinicios),
 				...(desde ? { desde } : {}),
-				...(r.sinMemoria === true ? { sinMemoria: true } : {})
+				...(r.sinMemoria === true ? { sinMemoria: true } : {}),
+				...(r.sinMemoria === true && oom ? { sinMemoriaDesde: oom } : {})
 			});
 		}
 	const cpus = numero(m.cpus, 4096);
@@ -333,14 +341,22 @@ export function problemasDeMuestras(
 			(vieja && vieja !== ultima ? vieja.trampas : []).map((t) => [t.id, t.reinicios])
 		);
 		/*
-		 * Sin memoria: el motor apunta OOMKilled en la última parada y lo deja puesto mientras
-		 * corre, así que solo cuenta si se ha parado en la media hora (reinicios que suben) o
-		 * sigue parada. Lo que reinicia en bucle ya lo dice su aviso: este dice por qué.
+		 * Sin memoria: un sensor que cuenta los eventos «oom» del motor manda la hora del último
+		 * (sinMemoriaDesde) y vale mientras sea de la última media hora, haya parado la trampa o
+		 * no (a veces el sistema solo mata un proceso hijo). Uno anterior manda solo la bandera
+		 * OOMKilled del motor, que se deja puesta mientras corre: ahí solo cuenta si se ha parado
+		 * en la media hora (reinicios que suben) o sigue parada. Lo que reinicia en bucle ya lo
+		 * dice su aviso: este dice por qué.
 		 */
 		for (const t of ultima.trampas) {
 			if (!t.sinMemoria) continue;
 			const a = antes.get(t.id);
-			const reciente = !t.enMarcha || (a !== undefined && t.reinicios > a);
+			const hora = t.sinMemoriaDesde ? Date.parse(t.sinMemoriaDesde) : NaN;
+			const porEvento =
+				Number.isFinite(hora) &&
+				ahora - hora < MINUTOS_REINICIOS * MINUTO &&
+				hora - ahora < 5 * MINUTO;
+			const reciente = porEvento || !t.enMarcha || (a !== undefined && t.reinicios > a);
 			const nombre = nombresTrampa.get(t.id);
 			if (!reciente || !nombre) continue;
 			r.push({
@@ -391,7 +407,9 @@ async function muestrasRecientes(ahora: number) {
 				gte(s.saludMuestras.cuando, new Date(ahora - (MINUTOS_REINICIOS + 1) * MINUTO))
 			)
 		)
-		.orderBy(desc(s.saludMuestras.cuando));
+		.orderBy(desc(s.saludMuestras.cuando))
+		/* Un sensor que manda muestras de más (o con la hora adelantada) no hace crecer la lectura sin fin. */
+		.limit(Math.max(MAX_MUESTRAS_RECIENTES, sensores.length * 100));
 	const por = new Map<string, Muestra[]>();
 	for (const f of filas) {
 		const l = por.get(f.sensor) ?? [];

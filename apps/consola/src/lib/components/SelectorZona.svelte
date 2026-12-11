@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { nombreZona, zonasConocidas } from '$lib/fechas';
+	import { nombreZona, zonasConocidas } from '#lib/fechas.ts';
 
 	let { guardada, navegador }: { guardada: string | null; navegador: string } = $props();
 

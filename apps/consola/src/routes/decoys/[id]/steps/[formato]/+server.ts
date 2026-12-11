@@ -1,9 +1,9 @@
-import { operador } from '$lib/server/operador';
+import { operador } from '#lib/server/operador.ts';
 import { error } from '@sveltejs/kit';
 import type { FormatoPasos, PartePasos } from '@sugardaddy/contrato';
-import { exigir } from '$lib/server/auth/permisos';
-import { FORMATOS, PARTES, descargarPasos } from '$lib/server/pasos';
-import { adjunto } from '$lib/server/cabeceras';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { FORMATOS, PARTES, descargarPasos } from '#lib/server/pasos.ts';
+import { adjunto } from '#lib/server/cabeceras.ts';
 
 /*
  * Los pasos de una trampa a mano para descargar (docs/diseno/modulo-despliegue.md

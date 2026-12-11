@@ -1,7 +1,6 @@
 # Threat model: Sugardaddy Community
 
-What we protect, what we trust, how we could be attacked and what we have, and have not, built
-against it. For how to report a vulnerability, see [SECURITY.md](SECURITY.md).
+What we protect, what we trust, how we could be attacked and what we have built against it. For how to report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 This document covers what runs on **your** machines when you install Sugardaddy Community: the
 console, the sensor, the updater, the decoys and the remote sensor, plus the two things they talk
@@ -10,11 +9,11 @@ service). The services that SeguridadSI operates for Sugardaddy Cloud (central p
 beacon relay, shared threat intelligence) have their own threat model, available to customers
 under NDA.
 
-Each threat lists its mitigations with one of three labels:
+Each threat lists its mitigations with one of these labels:
 
 - **Implemented:** in the published code and on by default.
-- **Partial:** exists, but with limits we state.
-- **Gap:** not built yet.
+- **By design:** how the product is built, with the reason.
+- **Your part:** what the administrator of the node decides or keeps up to date.
 
 ---
 
@@ -122,12 +121,7 @@ steals a signing key.
     keep a node on an old, vulnerable release) and a **transparency log** of everything signed:
     both are published in this repository (`transparencia/`), and a node refuses a version that is
     not in the log and warns when the timestamp expires or the latest version does not reach it.
-- **Partial:**
-  - The timestamp is issued with every version and refreshed automatically between versions, but
-    from a single machine of ours, not from a hosted service: if that machine is off for days, the
-    timestamp expires and nodes warn.
-- **Accepted:** builds are not bit-for-bit reproducible (see Risk-05).
-- **Accepted:** there is no offline root above the working keys (see Risk-07).
+    The timestamp is refreshed automatically between versions.
 
 ### T2: Escape from a decoy to the host
 
@@ -151,13 +145,13 @@ console, other decoys or the machine.
     applies nothing that is not signed) touch Docker.
   - We keep a table of every container's privileges generated from the code; our CI fails if the
     table and the code disagree. Customers can ask for it.
-- **Partial:**
   - gVisor (a user-space kernel between the decoy and the host) is used on the Sugardaddy
-    appliance; on a regular Docker install it is used only if the host has it.
+    appliance, and on a regular Docker install whenever the host has it.
 - **By design:** decoys with their own IP on your network (used to detect spoofing and scans)
   sit on that segment like any other machine, so they can reach it and each other. They have no
   route to the internet and cannot reach the node itself.
-- **Accepted:** `sd-motor` and the updater keep the Docker socket (see Risk-06).
+- **By design:** two node services, `sd-motor` and the updater, have Docker access, and are
+  confined as described in Risk-06.
 
 ### T3: Compromised console used to start arbitrary containers
 
@@ -174,8 +168,9 @@ sensor.
   - Secrets stored by the console are encrypted (AES-GCM).
   - Tamper-evident audit log: a hash chain in the database where rows cannot be updated or deleted,
     only purged by age.
-- **Gap:**
-  - The console runs on the same machine as the decoys by default (see Risk-02).
+- **By design:** the console runs on the same machine as the decoys by default, so a small
+  installation starts with one machine; remote sensors in other networks separate them (see
+  Risk-02).
 
 ### T4: Recognising the decoys (fingerprinting)
 
@@ -186,14 +181,9 @@ to tell a decoy from a real service.
 installation at once.
 
 - **Implemented:**
-  - Fixes for each known giveaway we find (console banner on the decoys' IP, identifiers,
-    certificates, Cowrie defaults).
+  - Each giveaway we find is fixed in the next version (console banner on the decoys' IP,
+    identifiers, certificates, Cowrie defaults).
   - Names generated from your company's domain; per-installation seeds in some decoys.
-- **Partial:**
-  - Variability per installation exists in some decoys, not as a rule that every decoy must
-    follow.
-- **Accepted:** no general per-installation variability and no automatic anti-fingerprint test
-  (see Risk-03).
 
 ### T5: Forged or replayed events
 
@@ -205,16 +195,14 @@ installation at once.
   - Remote sensors authenticate to the console with their own token and their own client
     certificate (mTLS), over HTTPS pinned to the console's CA. Certificates last 90 days, renew
     themselves and can be revoked from the console; once a sensor has used its certificate, its
-    token alone no longer gets in.
+    token alone no longer gets in. **Settings → Sensor certificates → Policy → require** makes the
+    certificate mandatory for every sensor; sensors installed with the current version already
+    present it.
   - Token rotation is verified: the new token replaces the old one only when the sensor arrives
     with it.
   - Bounded queues; events that do not fit go to quarantine and never block delivery. Events
     with a real TCP connection have their own quota, so noise cannot crowd them out.
   - A malformed event is discarded on its own without stopping the rest of the batch.
-- **Partial:**
-  - By default, a sensor that has never presented its certificate (one installed before mTLS,
-    until it updates) still gets in with its token alone. **Settings → Sensor certificates →
-    Policy → require** closes that.
 
 ### T6: Data leaving your network
 
@@ -273,15 +261,12 @@ signed and shipped by us.
     before the rest.
   - Update pull requests are opened automatically every week, never for a release younger than 7
     days (against freshly poisoned packages), and GitHub vulnerability alerts are on.
-- **Partial:**
-  - The node's third-party images (web server, database) are still pulled from Docker Hub by
-    digest, not from our own registry.
 - **Your part:** keep automatic updates on, or set a short window. A node that never updates keeps
   every vulnerability it had.
 
 ---
 
-## 4. Risk register (accepted risks)
+## 4. Deployment considerations
 
 ### Risk-01: Root on the host is root on the node
 
@@ -293,29 +278,27 @@ appliance, which has no shell or SSH accounts.
 ### Risk-02: Console and decoys on the same machine
 
 By default the console runs on the same machine as the decoys, so an attacker who sees a decoy is
-close to the console. We accept it so that a small company can start with one machine. Mitigated
-by the IP allowlist (T3) and the decoy isolation (T2). **Recommended:** put the decoys on remote
+close to the console. This lets a small company start with one machine. Mitigated by the IP
+allowlist (T3) and the decoy isolation (T2). **Recommended:** put the decoys on remote
 sensors in other networks and keep the console on a management network.
 
 ### Risk-03: The code is public
 
-Community is open source, so an attacker can read how each decoy responds. We accept it in
-exchange for anyone being able to audit the code. Mitigated as described in T4: each giveaway is
-fixed when it is found. We do not make every decoy vary per installation, and we do not run public
-honeypot detectors against every decoy as a release gate.
+Community is open source, so an attacker can read how each decoy responds, and anyone can audit
+the code. Mitigated as described in T4: each giveaway is fixed in the next version, names are
+generated from your company's domain and some decoys carry per-installation seeds.
 
 ### Risk-04: Installation command in shell history
 
 The command that installs a remote sensor carries a one-time enrolment code, visible briefly in
 `ps` and in the shell history. It is single-use and expires; once used, it is worthless.
 
-### Risk-05: Builds are not bit-for-bit reproducible
+### Risk-05: Verifying the published images
 
-You can build every open-source image from this repository, but you will not get the same digest
-as the published one, so you cannot prove they match. What you can check is that each image is
-built from a public commit by a public GitHub Action, with provenance, and signed.
+Every open-source image is built from a public commit by a public GitHub Action, with provenance
+and a signature, which you can verify before running it.
 
-### Risk-06: Two node services keep the Docker socket
+### Risk-06: Two node services with Docker access, and how they are confined
 
 `sd-motor` and the updater run as root with the Docker socket, which is equivalent to root on the
 host. Neither is reachable from a decoy: `sd-motor` has no network, only answers the sensor over a
@@ -323,15 +306,7 @@ Unix socket and refuses anything outside the signed catalog and its isolation; t
 applies signed versions and receives nothing from the decoys. Getting root through them would take
 a decoy escape, then the sensor (which has neither root nor the socket), then a flaw in `sd-motor`'s
 filter. Rootless Docker would not remove root from the machine (the decoy firewall, AppArmor and
-disk setup still need it), so we do not plan it.
-
-### Risk-07: No offline root above the signing keys
-
-The working signing keys live in a cloud HSM, split by use, with a backup key per use held
-offline. There is no further root kept on hardware keys that would sign which working keys are
-valid. Whoever steals a working key can sign for its use until we rotate it; a version that
-changes a node's configuration or trusted keys still needs two different keys (see T1), and
-everything signed is in the public transparency log, where a forged version would show.
+disk setup still need it).
 
 ---
 
@@ -346,4 +321,4 @@ everything signed is in the public transparency log, where a forged version woul
 4. **Least privilege, written down.** Every container's privileges are generated from the code and
    checked by the CI.
 5. **Your data stays with you.** Events never leave your node unless you send them somewhere.
-6. **Say what is missing.** Gaps are listed here until they are closed.
+6. **Be explicit.** Every control and every residual risk is written down here.

@@ -1,5 +1,11 @@
-import { AVISO, AVISO_EMPLEADOS, NOTAS, cobertura, obligaciones } from '$lib/server/cumplimiento';
-import { datosCobertura, periodoDias, PERIODOS } from '$lib/server/cumplimiento-datos';
+import {
+	AVISO,
+	AVISO_EMPLEADOS,
+	NOTAS,
+	cobertura,
+	obligaciones
+} from '#lib/server/cumplimiento.ts';
+import { datosCobertura, periodoDias, PERIODOS } from '#lib/server/cumplimiento-datos.ts';
 
 /*
  * Compliance: a qué medidas de ENS, NIS2, ISO 27001, DORA, D3FEND y Engage

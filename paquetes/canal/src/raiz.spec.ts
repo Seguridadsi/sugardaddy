@@ -5,7 +5,10 @@ import {
 	firmarRaiz,
 	generarClaves,
 	leerRaizDeConfianza,
+	confianzaDelEntorno,
+	raizVigente,
 	verificarRaiz,
+	verificarRelease,
 	type Raiz
 } from './index.ts';
 
@@ -28,7 +31,7 @@ const raiz = (extra: Partial<Raiz> = {}): Raiz => ({
 });
 const confianza = leerRaizDeConfianza(`2:${llaveA.publica},${llaveB.publica}`)!;
 
-describe('raíz fuera de línea (formato TUF, sin usar aún)', () => {
+describe('raíz fuera de línea (formato TUF)', () => {
 	it('vale con las dos llaves y dice las claves de trabajo', () => {
 		const v = verificarRaiz(confianza, firmarRaiz(raiz(), [f(llaveA), f(llaveB)]), AHORA);
 		expect(v.ok && v.raiz.claves).toBe(`cloud:${trabajo.publica}`);
@@ -49,7 +52,7 @@ describe('raíz fuera de línea (formato TUF, sin usar aún)', () => {
 		const firmada = firmarRaiz(raiz(), [f(llaveA), f(llaveB)]);
 		expect(verificarRaiz(confianza, firmada, Date.parse('2028-01-01T00:00:00Z'))).toMatchObject({
 			ok: false,
-			motivo: 'the root has expired'
+			motivo: 'the signing root has expired (2027-11-14T00:00:00Z): SeguridadSI has to renew it'
 		});
 		const tocada = { ...firmada, raiz: firmada.raiz.replace('cloud:', 'licencias:') };
 		expect(verificarRaiz(confianza, tocada, AHORA).ok).toBe(false);
@@ -85,4 +88,31 @@ describe('raíz fuera de línea (formato TUF, sin usar aún)', () => {
 		expect(r.ok && r.raiz.claves).toBe(v.claves);
 		expect(verificarRaiz(c, v.firmada, Date.parse('2030-01-01T00:00:00Z')).ok).toBe(false);
 	});
+});
+
+/*
+ * La raíz en las versiones (vectores/raiz-version.json, el mismo que lee raiz_version_test.go):
+ * sin ancla todo va como antes; con ancla, las claves salen de la raíz que trae la versión.
+ */
+describe('versiones con raíz (vector común con Go)', () => {
+	const v = JSON.parse(
+		readFileSync(new URL('./vectores/raiz-version.json', import.meta.url), 'utf8')
+	) as {
+		ahora: string;
+		casos: {
+			nombre: string;
+			entorno: Record<string, string>;
+			firmada: { release: string; firma: string; firmas?: { clave: string; firma: string }[] };
+			vale: boolean;
+			vigente?: boolean;
+		}[];
+	};
+	for (const c of v.casos)
+		it(c.nombre, () => {
+			const conf = confianzaDelEntorno(c.entorno);
+			const r = verificarRelease(conf, c.firmada);
+			expect(r.ok, r.ok ? '' : r.motivo).toBe(c.vale);
+			if (c.vale)
+				expect(raizVigente(conf, c.firmada.release, Date.parse(v.ahora)) === null).toBe(c.vigente);
+		});
 });

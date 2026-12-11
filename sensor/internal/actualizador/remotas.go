@@ -225,9 +225,10 @@ func (c *CopiasFuera) leerEstado() estadoRemotas {
 func (c *CopiasFuera) guardarEstado(e estadoRemotas) {
 	b, _ := json.Marshal(e)
 	f := filepath.Join(c.dir(), FicheroRemotas)
-	if err := os.WriteFile(f+".tmp", b, 0o600); err == nil {
-		_ = os.Rename(f+".tmp", f)
-	}
+	// Escritura atómica común: temporal propio (O_EXCL), fsync y rename. Un fallo no
+	// se puede propagar (es estado de ayuda), pero tampoco deja un temporal ni un
+	// fichero a medias.
+	_ = escribirAtomico(f, b, 0o600)
 }
 
 // Vuelta: una pasada. Devuelve error solo si no pudo hablar con la consola.
@@ -378,7 +379,8 @@ func (c *CopiasFuera) probar(ctx context.Context, d copias.Destino, remotas []co
 	if err != nil {
 		return copias.Comprobacion{Resultado: copias.PruebaFallo, Nombre: ultima.Nombre, Detalle: err.Error()}
 	}
-	err = d.Bajar(ctx, ultima.Nombre, f)
+	// Lo que dijo el listado y un poco más: un servidor que no acaba no llena el disco del nodo.
+	err = d.Bajar(ctx, ultima.Nombre, &topeEscritura{w: f, resto: ultima.Bytes + 1<<20})
 	if e := f.Close(); err == nil {
 		err = e
 	}
@@ -392,7 +394,7 @@ func (c *CopiasFuera) probar(ctx context.Context, d copias.Destino, remotas []co
 	// Su firma: si no se puede bajar, es que no la tiene (una copia de antes de firmar).
 	var firma []byte
 	var bf bytes.Buffer
-	if err := d.Bajar(ctx, ultima.Nombre+copias.SufijoFirma, &bf); err == nil && bf.Len() > 0 && bf.Len() < 64*1024 {
+	if err := d.Bajar(ctx, ultima.Nombre+copias.SufijoFirma, &topeEscritura{w: &bf, resto: 64 * 1024}); err == nil && bf.Len() > 0 && bf.Len() < 64*1024 {
 		firma = bf.Bytes()
 	}
 	p := copias.Comprobar(ctx, ruta, ultima.Nombre, est.Subidas[ultima.Nombre].Sha256, firma, c.publicaFirma(), identidad, c.Age)
@@ -414,6 +416,25 @@ func (c *CopiasFuera) publicaFirma() string {
 		return ""
 	}
 	return copias.PublicaDeTexto(string(b))
+}
+
+var errTopeBajada = errors.New("the download is longer than expected")
+
+// topeEscritura corta lo que se escribe pasado un tope: lo que baja de un almacenamiento
+// que apunta el panel no tiene por qué acabar.
+type topeEscritura struct {
+	w     io.Writer
+	resto int64
+}
+
+func (t *topeEscritura) Write(p []byte) (int, error) {
+	if int64(len(p)) > t.resto {
+		n, _ := t.w.Write(p[:max(t.resto, 0)])
+		t.resto = 0
+		return n, errTopeBajada
+	}
+	t.resto -= int64(len(p))
+	return t.w.Write(p)
 }
 
 func esFichero(ruta string) bool {

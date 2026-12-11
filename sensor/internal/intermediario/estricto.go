@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode"
 )
 
 // Defensas de la frontera sensor → sd-motor halladas en la auditoría del
@@ -29,7 +30,7 @@ func sinClavesAmbiguas(v any, donde string) error {
 	case map[string]any:
 		vistas := make(map[string]string, len(x))
 		for k, hijo := range x {
-			plegada := strings.ToLower(k)
+			plegada := plegarClave(k)
 			if otra, ok := vistas[plegada]; ok {
 				return rechazar("%s has the keys %q and %q, which differ only in case", nombreDe(donde), recortar(otra, 40), recortar(k, 40))
 			}
@@ -46,6 +47,24 @@ func sinClavesAmbiguas(v any, donde string) error {
 		}
 	}
 	return nil
+}
+
+// plegarClave deja una clave como la ve el decodificador de encoding/json, que casa las
+// claves con bytes.EqualFold (plegado simple de Unicode): además de las mayúsculas, junta
+// «s» con «ſ» (U+017F) y «k» con «K» (U+212A). strings.ToLower no junta la «ſ»: «Binds» y
+// «Bind\u017f» parecían claves distintas y Docker aplicaba la última.
+func plegarClave(k string) string {
+	var b strings.Builder
+	for _, r := range k {
+		menor := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			if f < menor {
+				menor = f
+			}
+		}
+		b.WriteRune(menor)
+	}
+	return b.String()
 }
 
 func nombreDe(donde string) string {

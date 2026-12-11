@@ -144,7 +144,7 @@ export function proteger(
 	contrasena: string | null = null,
 	base: Clave | null = claveDelNodo()
 ): Protegida {
-	let dato: { detalle?: Record<string, unknown> } | null = null;
+	let dato: { detalle?: Record<string, unknown>; crudo?: unknown } | null = null;
 	try {
 		const x = JSON.parse(linea);
 		if (x && typeof x === 'object' && !Array.isArray(x)) dato = x;
@@ -170,15 +170,33 @@ export function proteger(
 	if (laContrasena && laContrasena.length >= MINIMO_DENTRO)
 		for (const [k, v] of Object.entries(detalle))
 			if (!(k in campos) && typeof v === 'string' && v.includes(laContrasena)) campos[k] = v;
-	if (!Object.keys(campos).length && !laContrasena)
+	/*
+	 * `crudo`: la línea nativa de la trampa tal cual, con la contraseña dentro. Va tapada
+	 * igual que el detalle (campo a campo por texto y la contraseña ya sacada): si no, se
+	 * guardaba en claro a su lado y salía con el detalle compartido (mapa privado).
+	 */
+	const crudoTapado = (): string | null => {
+		if (!dato || typeof dato.crudo !== 'string' || !dato.crudo) return null;
+		const larga = laContrasena && laContrasena.length >= MINIMO_DENTRO ? laContrasena : null;
+		let t = enmascararLinea(dato.crudo, declarado ? [declarado] : [], larga);
+		/* Y la contraseña ya sacada, donde esté escrita (otro nombre de campo, un cuerpo de formulario). */
+		if (larga) {
+			const escrita = JSON.stringify(larga).slice(1, -1);
+			t = t.split(escrita).join(JSON.stringify(mascara(larga)).slice(1, -1));
+		}
+		return t === dato.crudo ? null : t;
+	};
+	if (!Object.keys(campos).length && !laContrasena) {
+		const c = crudoTapado();
 		return {
-			linea,
+			linea: c && dato ? JSON.stringify({ ...dato, crudo: c }) : linea,
 			credencial: null,
 			contrasenaHuella: null,
 			contrasenaMascara: null,
 			protegida: false,
 			perdida: false
 		};
+	}
 
 	const recortada = laContrasena?.slice(0, MAXIMO_CREDENCIAL) ?? null;
 	const cifra = claveCredenciales(base);
@@ -186,10 +204,11 @@ export function proteger(
 	/* '' (y no null): se protegió pero no se pudo cifrar. Así no se vuelve a tomar por de antes. */
 	const credencial = cifra ? cifrar({ d: JSON.stringify(sobre) }, contextoDe(hash), cifra) : '';
 	let nueva = linea;
-	if (dato && Object.keys(campos).length) {
+	const c = crudoTapado();
+	if (dato && (Object.keys(campos).length || c)) {
 		const tapado = { ...detalle };
 		for (const [k, v] of Object.entries(campos)) tapado[k] = enmascarar(v);
-		nueva = JSON.stringify({ ...dato, detalle: tapado });
+		nueva = JSON.stringify({ ...dato, detalle: tapado, ...(c ? { crudo: c } : {}) });
 	}
 	return {
 		linea: nueva,

@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { env } = vi.hoisted(() => ({ env: {} as Record<string, string | undefined> }));
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('#lib/server/entorno.ts', () => ({ env }));
 
 /* La fila del ajuste «modulos» que devuelve la base, configurable por prueba. */
 const bd = vi.hoisted(() => ({ filas: [] as { valor: unknown }[] }));

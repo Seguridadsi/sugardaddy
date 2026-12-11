@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	/*
 	 * La infraestructura que el atacante dejó en las trampas: su relé, su proxy,
 	 * su webhook, adónde intentó salir, dominios OAST y sus claves (siempre
 	 * enmascaradas). Se enseña tal cual; nada de esto se visita ni se usa.
 	 */
-	import { NOMBRE_CLASE_INFRA, type InfraVista } from '$lib/infraestructura-nombres';
-	import { haceCuanto } from '$lib/formato';
+	import { NOMBRE_CLASE_INFRA, type InfraVista } from '#lib/infraestructura-nombres.ts';
+	import { haceCuanto } from '#lib/formato.ts';
 
 	let { filas, ahora }: { filas: InfraVista[]; ahora: number } = $props();
 </script>
@@ -34,7 +35,7 @@
 				<tr>
 					<td>{NOMBRE_CLASE_INFRA[f.clase] ?? f.clase}</td>
 					<td class="mono valor">
-						{f.valor}
+						{ver(f.valor)}
 						{#if f.otrasIps > 0}
 							<span
 								class="tag"
@@ -43,7 +44,7 @@
 							>
 						{/if}
 					</td>
-					<td class="mono campo">{f.campos.join(', ')}</td>
+					<td class="mono campo">{ver(f.campos.join(', '))}</td>
 					<td class="num mono">{f.eventos}</td>
 					<td>{haceCuanto(f.ultima, ahora)}</td>
 				</tr>

@@ -4,9 +4,9 @@
  * administra los ajustes, y queda en la auditoría.
  */
 import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { exigir } from '$lib/server/auth/permisos';
-import { kitParaDescargar } from '$lib/server/copias-fuera';
+import { env } from '#lib/server/entorno.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { kitParaDescargar } from '#lib/server/copias-fuera.ts';
 
 export const GET = async ({ locals }) => {
 	const u = exigir(locals, 'ajustes');

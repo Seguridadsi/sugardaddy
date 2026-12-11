@@ -4,16 +4,16 @@
  * se confirma lo que solo sabe la persona y se deja para más adelante lo que no toca hoy.
  */
 import { fail, redirect } from '@sveltejs/kit';
-import { leerDominio, sugerirDominio } from '$lib/camuflaje';
-import { exigir } from '$lib/server/auth/permisos';
+import { leerDominio, sugerirDominio } from '#lib/camuflaje.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	abrirConfiguracion,
 	confirmarPaso,
 	omitirPaso,
 	terminarConfiguracion
-} from '$lib/server/configuracion-inicial';
-import { estadoEstadisticas } from '$lib/server/estadisticas-uso';
-import { guardarIdentidad, identidad } from '$lib/server/identidad';
+} from '#lib/server/configuracion-inicial.ts';
+import { estadoEstadisticas } from '#lib/server/estadisticas-uso.ts';
+import { guardarIdentidad, identidad } from '#lib/server/identidad.ts';
 
 export const load = async ({ locals, url }) => {
 	const u = exigir(locals, 'ajustes');

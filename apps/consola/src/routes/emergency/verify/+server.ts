@@ -1,16 +1,15 @@
+import { leerJson, LIMITES_PEQUENOS } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { abrir } from '$lib/server/auth/sesion';
-import { auditar } from '$lib/server/consultas';
-import { verificarEntrada } from '$lib/server/emergencia';
+import { abrir } from '#lib/server/auth/sesion.ts';
+import { auditar } from '#lib/server/consultas.ts';
+import { verificarEntrada } from '#lib/server/emergencia.ts';
 
 /* Entrar con la llave: rol de administrador, y que se sepa. */
 export const POST = async ({ url, cookies, request }) => {
-	const llave = await verificarEntrada(
-		cookies.get('sd_reto'),
-		await request.json(),
-		url.origin,
-		url.hostname
-	);
+	const cuerpo = await leerJson(request, LIMITES_PEQUENOS);
+	if (!cuerpo || typeof cuerpo !== 'object' || typeof cuerpo.id !== 'string')
+		error(400, 'Malformed request');
+	const llave = await verificarEntrada(cookies.get('sd_reto'), cuerpo, url.origin, url.hostname);
 	cookies.delete('sd_reto', { path: '/emergency' });
 	if (!llave) {
 		await auditar('anonymous', 'emergency sign-in failed');

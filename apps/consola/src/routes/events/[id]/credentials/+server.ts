@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
-import { revelarDeEvento } from '$lib/server/credenciales';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { revelarDeEvento } from '#lib/server/credenciales.ts';
 
 /*
  * Revela las credenciales capturadas de un evento (en la línea van enmascaradas).

@@ -376,6 +376,22 @@
 					"description": "Carpeta del contenedor donde el honeypot escribe sus registros. El sensor la monta y la lee; es lo único escribible.",
 					"type": "string",
 					"pattern": "^/"
+				},
+				"toque": {
+					"description": "Cómo toca el sensor el primer puerto TCP publicado en «Prueba mi detección» y en el canario (docs/diseno/salud.md). Sin él, abre y cierra una conexión TCP, que basta a la trampa que apunta la conexión. La que solo apunta una petición de su protocolo pide la suya: http o https (un GET a ruta, «/» si no se dice), tls (solo el saludo TLS) o dns (una consulta por TCP). La petición es inocua: no lleva credenciales ni nada que la trampa trate como ataque, y el sensor marca lo que provoca como prueba.",
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["protocolo"],
+					"properties": {
+						"protocolo": {
+							"enum": ["http", "https", "tls", "dns"]
+						},
+						"ruta": {
+							"description": "Solo con http o https: la ruta del GET, con su consulta si hace falta. Sin espacios ni caracteres de control.",
+							"type": "string",
+							"pattern": "^/[!-~]{0,199}$"
+						}
+					}
 				}
 			}
 		},

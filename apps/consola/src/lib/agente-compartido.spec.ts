@@ -18,7 +18,10 @@ describe('el agente de IA que se comparte', () => {
 			{ agente: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
 			'CyberStrike/RedAmon?'
 		],
-		[{ agente: 'Claude-User (claude-cli/2.1.325)', ruta: '/admin' }, 'Claude Code']
+		[{ agente: 'Claude-User (claude-cli/2.1.325)', ruta: '/admin' }, 'Claude Code'],
+		[{ input: 'copy x.exe svchosts.exe' }, 'CyberStrikeAI?'],
+		[{ agente: 'VulnClaw-replay/1.0', ruta: '/' }, 'VulnClaw'],
+		[{ agente: 'HermesAgent/1.0', ruta: '/admin' }, 'Hermes Agent']
 	])('%j → %s', (detalle, nombre) => {
 		expect(agenteCompartido(detalle)).toBe(nombre);
 		expect(AGENTES_IA).toContain(nombre);

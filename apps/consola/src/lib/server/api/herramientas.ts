@@ -38,6 +38,12 @@ export const HERRAMIENTAS_LEER = [
 export const HERRAMIENTAS_PROPONER = ['request_approval'] as const;
 /* Solo con el alcance «write». */
 export const HERRAMIENTAS_ESCRIBIR = ['triage_event'] as const;
+/*
+ * También con «write», pero solo por la API, nunca por el MCP: el script de
+ * colocar de un cebo lleva su baliza entera, y un agente no debe tenerla (lo
+ * usa la GitHub Action que lo pone en un repositorio, herramientas/accion-canario).
+ */
+export const HERRAMIENTAS_SOLO_API = [] as const;
 /* Solo con el alcance «deploy»: despliega sin aprobación (desplegar.ts). */
 export const HERRAMIENTAS_DESPLEGAR = ['deploy_decoys'] as const;
 
@@ -45,6 +51,7 @@ export const TODAS = [
 	...HERRAMIENTAS_LEER,
 	...HERRAMIENTAS_PROPONER,
 	...HERRAMIENTAS_ESCRIBIR,
+	...HERRAMIENTAS_SOLO_API,
 	...HERRAMIENTAS_DESPLEGAR
 ] as const;
 export type Herramienta = (typeof TODAS)[number];
@@ -55,7 +62,7 @@ export const esHerramienta = (x: unknown): x is Herramienta =>
 export const POR_ALCANCE: Record<Alcance, readonly Herramienta[]> = {
 	read: HERRAMIENTAS_LEER,
 	propose: HERRAMIENTAS_PROPONER,
-	write: HERRAMIENTAS_ESCRIBIR,
+	write: [...HERRAMIENTAS_ESCRIBIR, ...HERRAMIENTAS_SOLO_API],
 	deploy: HERRAMIENTAS_DESPLEGAR
 };
 

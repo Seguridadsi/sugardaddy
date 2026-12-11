@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { exigir } from '$lib/server/auth/permisos';
+import { env } from '#lib/server/entorno.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	aprobarCambio,
 	huellaDe,
@@ -8,9 +8,9 @@ import {
 	nombreDe,
 	raizActiva,
 	sensoresSinRaizNueva
-} from '$lib/server/ca-nodo';
-import { nombreConsola } from '$lib/server/direccion-consola';
-import { normalizarIp } from '$lib/server/pruebas';
+} from '#lib/server/ca-nodo.ts';
+import { nombreConsola } from '#lib/server/direccion-consola.ts';
+import { normalizarIp } from '#lib/server/pruebas.ts';
 
 /*
  * Por dónde entra quien mira y para qué nombre es el certificado. El certificado

@@ -16,8 +16,8 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { EJECUTORES, motivo, validarParametros, viaDe } from '@sugardaddy/contrato';
 import type { Capacidades, Colocacion, Honeycosa, Motivo } from '@sugardaddy/contrato';
-import { avisosSensor } from '$lib/capacidades';
-import { EN_ESPERA, enEspera } from '$lib/espera';
+import { avisosSensor } from '#lib/capacidades.ts';
+import { EN_ESPERA, enEspera } from '#lib/espera.ts';
 import { honeycosas } from './catalogo';
 import { db, schema as s } from './db';
 import { hechosDe } from './hechos';
@@ -205,13 +205,16 @@ export function trasParar(f: FilaColocacion, ahora: Date): CambioColocacion {
  * «Retirar»: con retirada automática (contenedor@1), la fila se borra y el
  * sensor quita el contenedor en su siguiente plan; con retirada confirmada
  * (manual@1), queda retirando hasta que alguien diga que ya la ha quitado.
+ * Una a mano que nunca se marcó como puesta (por colocar) se borra sin más:
+ * no hay nada que quitar (repaso de KEBAPS, 2026-12-03). Quien ya siguió sus
+ * pasos la marca antes como puesta, y la ficha se lo dice junto al botón.
  */
 export function trasRetirar(
 	f: FilaColocacion,
 	retirada: 'automatica' | 'confirmada',
 	ahora: Date
 ): 'borrar' | CambioColocacion {
-	if (retirada === 'automatica') return 'borrar';
+	if (retirada === 'automatica' || f.colocacion === 'por-colocar') return 'borrar';
 	return f.colocacion === 'retirando' ? {} : hacia(f, 'retirando', 'retirada.pendiente', ahora);
 }
 

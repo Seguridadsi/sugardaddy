@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { diaCorto } from '$lib/fechas-pantalla';
-	import { haceCuanto } from '$lib/formato';
-	import { mismoOperador, textoToma } from '$lib/mismo-operador';
+	import { diaCorto } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto } from '#lib/formato.ts';
+	import { mismoOperador, textoToma } from '#lib/mismo-operador.ts';
 
 	let { data, form } = $props();
 
@@ -92,11 +93,11 @@
 					<tr class:con-alerta={!!f.alerta}>
 						<td>
 							{#if revelada?.huella === f.huella}
-								<code class="mono valor revelada">{revelada.contrasena}</code>
+								<code class="mono valor revelada">{ver(revelada.contrasena)}</code>
 							{:else}
-								<code class="mono valor" title="Masked">{f.mascara}</code>
+								<code class="mono valor" title="Masked">{ver(f.mascara)}</code>
 							{/if}
-							{#if f.alerta}<span class="alerta" title={f.alerta}>alert</span>{/if}
+							{#if f.alerta}<span class="alerta" title={ver(f.alerta)}>alert</span>{/if}
 							{#if mismoOperador(f)}<span class="operador" title={textoToma(f)}>same operator</span
 								>{:else if textoToma(f)}<span class="elegida" title={textoToma(f)}>chosen</span
 								>{/if}
@@ -109,7 +110,7 @@
 						</td>
 						<td class="num mono">{f.veces}</td>
 						<td class="num mono">{f.ips}</td>
-						<td class="mono usuarios">{(f.usuarios ?? []).join(', ')}</td>
+						<td class="mono usuarios">{ver((f.usuarios ?? []).join(', '))}</td>
 						<td class="trampas">{f.trampas.map((t) => data.nombres[t] ?? t).join(', ')}</td>
 						<td class="fecha">
 							{haceCuanto(f.ultima, data.ahora)}

@@ -20,8 +20,8 @@ try {
 } catch {
 	hayBase = !!process.env.DATABASE_URL;
 }
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 const VENENO = 'zz-veneno';
 vi.mock('./pruebas', async (original) => {
 	const o = await original<typeof import('./pruebas')>();

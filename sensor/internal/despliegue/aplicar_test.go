@@ -111,6 +111,7 @@ func (m *motorFalso) servir(w http.ResponseWriter, r *http.Request) {
 
 func preparar(t *testing.T, m *motorFalso) *docker.Cliente {
 	t.Helper()
+	reiniciarDescargas()
 	base, err := os.MkdirTemp("", "dp")
 	if err != nil {
 		t.Fatal(err)
@@ -585,4 +586,15 @@ func TestPartnerCaducadoSeParaYNoArranca(t *testing.T) {
 	if len(m.creados) != 1 || m.creados[0]["Labels"].(map[string]any)[etiquetaTrampa] != "t3" {
 		t.Fatalf("solo se crea la que no es del partner caducado: %v", m.creados)
 	}
+}
+
+// reiniciarDescargas deja el estado global de descargas como al arrancar el proceso: sin
+// ello, un fallo de una ejecución (-count=2) o de otra prueba con la misma imagen se
+// queda recordado cinco minutos y la siguiente ve «could not download» donde esperaba
+// «downloading».
+func reiniciarDescargas() {
+	descargas.wg.Wait()
+	descargas.Lock()
+	descargas.en = map[string]*descarga{}
+	descargas.Unlock()
 }

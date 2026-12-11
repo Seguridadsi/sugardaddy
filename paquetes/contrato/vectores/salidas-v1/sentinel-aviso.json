@@ -13,10 +13,10 @@
 	"SobreId": "sensor-oficina",
 	"SobreNombre": "Sensor de la oficina",
 	"Resuelto": false,
-	"SchemaVersion": "1.1",
+	"SchemaVersion": "1.2",
 	"ContractV1": {
 		"schema": "sugardaddy.notice",
-		"schema_version": "1.1",
+		"schema_version": "1.2",
 		"kind": "notice",
 		"id": "a0000000-0000-4000-8000-000000000001",
 		"time": "2026-10-19T09:50:00.000Z",

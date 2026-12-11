@@ -18,8 +18,8 @@ try {
 const hayBase = !!process.env.DATABASE_URL;
 process.env.CLAVE_SECRETOS ||= '0'.repeat(64);
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 let payload: Record<string, unknown> = {};
 const canjes: { tenant: string; clientId: string; secret: string }[] = [];

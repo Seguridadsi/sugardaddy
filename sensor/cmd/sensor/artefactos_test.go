@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/evento"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
@@ -117,4 +119,15 @@ func strings_ToUpper(s string) string {
 		}
 	}
 	return string(b)
+}
+
+// El nombre lo escribe el atacante: una URL enorme no se manda entera a la consola.
+func TestEncolarArtefactoRecortaElNombreDelAtacante(t *testing.T) {
+	s := conArtefactos()
+	ev := descarga("ev-1", shaBueno, "/tmp/"+shaBueno)
+	ev.Detalle["filename"] = strings.Repeat("ñ", 2000)
+	s.encolarArtefacto(ev)
+	if len(s.artefactos) != 1 || len(s.artefactos[0].nombre) > maxNombreArtefacto || !utf8.ValidString(s.artefactos[0].nombre) {
+		t.Fatalf("name not trimmed: %d bytes", len(s.artefactos[0].nombre))
+	}
 }

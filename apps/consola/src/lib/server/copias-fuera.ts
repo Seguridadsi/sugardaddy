@@ -528,6 +528,7 @@ export async function kitGuardado(quien: string, huella: string): Promise<boolea
 export const kitPendiente = (e: EstadoCopias) =>
 	!!e.firma && e.kitGuardado?.huella !== e.firma.huella;
 const SHA = /^[0-9a-f]{64}$/;
+export const MAX_SUBIDAS_INFORME = 20;
 
 /* Lo que manda el actualizador (POST): se guarda, se audita y se limpian los pedidos hechos. */
 export async function guardarInforme(
@@ -571,7 +572,10 @@ export async function guardarInforme(
 			});
 		}
 		n.huella = huella;
-		for (const x of Array.isArray(b.subidas) ? b.subidas : []) {
+		/* Una ronda sube una copia (o unas pocas): más de MAX_SUBIDAS_INFORME no es el actualizador
+		 * y cada una escribe una fila de auditoría. Van de la más vieja a la más nueva: se quedan
+		 * las últimas, para que «última subida» sea de verdad la última. */
+		for (const x of (Array.isArray(b.subidas) ? b.subidas : []).slice(-MAX_SUBIDAS_INFORME)) {
 			const sub = x as Record<string, unknown>;
 			if (!NOMBRE.test(texto(sub.nombre)) || !SHA.test(texto(sub.sha256))) continue;
 			n.ultimaSubida = {

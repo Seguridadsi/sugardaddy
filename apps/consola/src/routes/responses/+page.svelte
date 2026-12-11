@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Teaser from '$lib/Teaser.svelte';
+	import Teaser from '#lib/Teaser.svelte';
 </script>
 
 <Teaser

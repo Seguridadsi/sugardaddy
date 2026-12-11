@@ -211,6 +211,11 @@ func (v *Vigia) comprobarRegistro(ctx context.Context, edicion, textoVersion, hu
 		v.registro = "could not check the transparency log: no timestamp with a log head is known on this node"
 		return RegistroSinPrueba, v.registro
 	}
+	if v.incoherencia != "" {
+		// Las marcas firmadas no pueden ser del mismo registro: no se da por comprobada.
+		v.registro = "could not check the transparency log: " + v.incoherencia
+		return RegistroSinPrueba, v.registro
+	}
 	if u, ok := m.Marca.Ultimas[edicion]; ok && u.Prueba != nil && VersionEnRegistro(textoVersion, *m.Marca.Registro, *u.Prueba) {
 		v.registro = ""
 		return RegistroIncluida, ""

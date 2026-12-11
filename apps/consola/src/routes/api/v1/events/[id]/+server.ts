@@ -1,6 +1,6 @@
 /* Un evento en el contrato de eventos v1 (D9). */
-import { servir } from '$lib/server/api/http';
-import { AVISO_NO_CONFIABLE, unEvento } from '$lib/server/api/recursos';
+import { servir } from '#lib/server/api/http.ts';
+import { AVISO_NO_CONFIABLE, unEvento } from '#lib/server/api/recursos.ts';
 
 export const GET = (event) =>
 	servir(event, async () => {

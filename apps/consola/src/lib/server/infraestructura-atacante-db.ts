@@ -7,7 +7,7 @@ import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Evento } from '@sugardaddy/contrato';
 import { db, schema as s } from './db';
 import type { ClaseInfra, InfraVista } from '../infraestructura-nombres';
-import { recolectar } from './infraestructura-atacante';
+import { ejecucionCebo, recolectar } from './infraestructura-atacante';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -18,24 +18,27 @@ export async function guardarInfraestructura(
 	ip: string | null
 ): Promise<number> {
 	if (e.accion === 'baliza') return 0;
-	const infra = recolectar(e.detalle);
-	if (!infra.length) return 0;
+	const filas = recolectar(e.detalle).map((i) => ({ ...i, ip }));
+	/* La IP que ejecutó la herramienta cebo, en la ficha de quien la descargó. */
+	const cebo = ejecucionCebo(e.detalle, ip);
+	if (cebo) filas.push({ ...cebo.infra, ip: cebo.ip });
+	if (!filas.length) return 0;
 	await tx
 		.insert(s.infraestructuraAtacante)
 		.values(
-			infra.map((i) => ({
+			filas.map((i) => ({
 				evento: e.id,
 				clase: i.clase,
 				campo: i.campo,
 				valor: i.valor,
 				host: i.host,
 				huella: i.huella,
-				ip,
+				ip: i.ip,
 				cuando: new Date(e.cuando)
 			}))
 		)
 		.onConflictDoNothing();
-	return infra.length;
+	return filas.length;
 }
 
 const MAXIMO_VISTA = 200;

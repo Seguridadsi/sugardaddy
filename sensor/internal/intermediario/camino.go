@@ -134,12 +134,17 @@ func crearRegistros(reg *os.Root, id string, uid int) {
 // adoptar: una carpeta o un fichero que ha creado el sensor (su usuario) pasa a root, con
 // el grupo del sensor. Por el descriptor de lo que se miró: si el sensor lo cambia entre
 // medias, no se toca nada que no sea suyo. Un fichero con más de un nombre no se adopta.
+//
+// También lo que ya es de root: lo escribió un sensor de antes, que corría como root (un
+// nodo que salta de la 0.29 a esta sin pasar por las de en medio). Se quedaba root:root
+// 0644, el sensor (otro usuario) no podía reescribir licencia.json, no la montaba y las
+// trampas de pago no arrancaban («could not read the license»). Visto en una VM de Azure.
 func adoptar(r *os.Root, nombre string, carpeta bool, uid int) {
 	if r == nil || uid <= 0 || uid == duenoCamino {
 		return
 	}
 	fi, err := r.Lstat(nombre)
-	if err != nil || duenoDe(fi) != uid {
+	if err != nil || duenoDe(fi) != uid && (duenoDe(fi) != 0 || duenoCamino != 0) {
 		return
 	}
 	if carpeta && !fi.IsDir() || !carpeta && (!fi.Mode().IsRegular() || enlacesDe(fi) != 1) {

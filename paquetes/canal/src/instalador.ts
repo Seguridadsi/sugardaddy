@@ -182,6 +182,9 @@ export function motivoInstaladorSensor(r: Release, textoFirmado: string): string
 
 const LINEA_CLAVES = /^SD_CLAVES='([^'\n]*)'$/m;
 const LINEA_LEGADO = /^SD_LEGADO='([^'\n]*)'$/m;
+const LINEA_RAIZ = /^SD_RAIZ='([^'\n]*)'$/m;
+/* El ancla de la raíz de firma: "<umbral>:<pública>,<pública>" (raiz.ts), en el alfabeto del .env. */
+const FORMA_ANCLA = /^[0-9]+:[A-Za-z0-9+/=,]+$/;
 /* Lo que un nodo Cloud necesita: sus versiones, sus licencias y las delegaciones. */
 const USOS_CLOUD = ['cloud', 'licencias', 'delegaciones'];
 
@@ -191,6 +194,9 @@ export function clavesDeEtapa1(texto: string): { claves: string; legado: string 
 	const l = LINEA_LEGADO.exec(texto);
 	return c && l ? { claves: c[1], legado: l[1] } : null;
 }
+
+/* El ancla de la raíz que lleva grabada una etapa 1: '' si no la tiene (o aún no hubo ceremonia). */
+export const anclaDeEtapa1 = (texto: string) => LINEA_RAIZ.exec(texto)?.[1] ?? '';
 
 /* De una lista PUBLICACION_CLAVES, las de un nodo Cloud (sin las de Community). */
 export const clavesDeCloud = (claves: string) =>
@@ -205,7 +211,13 @@ export const clavesDeCloud = (claves: string) =>
  * quedan solo las de Cloud) y la de legado, o vacía si está retirada. El resto del guion no
  * se toca: el mismo texto con las mismas claves da siempre la misma huella.
  */
-export function sellarEtapa1(texto: string, claves: string, legado: string): string {
+export function sellarEtapa1(
+	texto: string,
+	claves: string,
+	legado: string,
+	/* El ancla de la raíz; sin darla, la que lleve el guion no se toca. */
+	raiz?: string
+): string {
 	if (!clavesDeEtapa1(texto)) throw new Error('la etapa 1 no tiene el bloque de claves');
 	const deCloud = clavesDeCloud(claves);
 	const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -214,9 +226,15 @@ export function sellarEtapa1(texto: string, claves: string, legado: string): str
 	if (legado && !B64.test(legado)) throw new Error('clave de legado mal formada');
 	if (!deCloud.split(',').some((k) => k.startsWith('cloud:')) && !legado)
 		throw new Error('sin clave de Cloud ni de legado, la etapa 1 no podría comprobar nada');
-	return texto
+	let r = texto
 		.replace(LINEA_CLAVES, `SD_CLAVES='${deCloud}'`)
 		.replace(LINEA_LEGADO, `SD_LEGADO='${legado}'`);
+	if (raiz !== undefined) {
+		if (raiz && !FORMA_ANCLA.test(raiz)) throw new Error('ancla de la raíz mal formada');
+		if (!LINEA_RAIZ.test(r)) throw new Error('la etapa 1 no tiene la línea SD_RAIZ');
+		r = r.replace(LINEA_RAIZ, `SD_RAIZ='${raiz}'`);
+	}
+	return r;
 }
 
 /* ---------- la versión mínima grabada en la etapa 1 (V15) ---------- */
@@ -301,6 +319,59 @@ export function tamanoParaNodos(f: { release: string; firma: string; firmas?: Fi
 	let n = Buffer.byteLength(t, 'utf8');
 	for (const c of t) if (c === '<' || c === '>' || c === '&' || c === ' ' || c === ' ') n += 5;
 	return n;
+}
+
+/*
+ * Lo que se reserva para las firmas al medir antes de firmar: hoy son unos 400 bytes (la
+ * principal y dos más); con esto caben ocho.
+ */
+export const RESERVA_FIRMAS_NODOS = 2048;
+
+/*
+ * Las listas seccomp que caben en la versión para los nodos (0.33.19). Cada trampa con lista
+ * suma medio KB y la 0.33.18, con 69, medía 102 KB: no se pudo firmar. Una trampa sin lista
+ * va con el perfil común (aislamiento-trampas.md §4c), así que se dejan fuera las que no
+ * caben, en este orden de preferencia: primero se conservan las que ya la llevaban en la
+ * versión anterior (ninguna trampa pierde la suya), luego las que no son la lista más
+ * repetida (programas de terceros, con llamadas propias) y al final el resto; dentro de cada
+ * grupo, por nombre. Devuelve la versión con las que caben y los módulos que se quedan sin ella.
+ */
+export function recortarSeccomp(
+	r: Release,
+	anteriores: ReadonlySet<string> = new Set(),
+	max: number = MAX_VERSION_NODOS - RESERVA_FIRMAS_NODOS
+): { release: Release; fuera: string[] } {
+	const mide = (x: Release) =>
+		tamanoParaNodos({ release: JSON.stringify(releaseParaNodos(x)), firma: '' });
+	if (!r.seccomp || mide(r) <= max) return { release: r, fuera: [] };
+	const veces = new Map<string, number>();
+	const clave = (m: string) => JSON.stringify(r.seccomp![m]);
+	for (const m of Object.keys(r.seccomp)) veces.set(clave(m), (veces.get(clave(m)) ?? 0) + 1);
+	const masRepetida = Math.max(...veces.values());
+	const grupo = (m: string) =>
+		anteriores.has(m) ? 0 : masRepetida > 1 && veces.get(clave(m)) === masRepetida ? 2 : 1;
+	const orden = Object.keys(r.seccomp).sort(
+		(a, b) => grupo(a) - grupo(b) || (a < b ? -1 : a > b ? 1 : 0)
+	);
+	const con = (n: number): Release => {
+		const dentro = new Set(orden.slice(0, n));
+		const seccomp = Object.fromEntries(
+			Object.entries(r.seccomp!).filter(([m]) => dentro.has(m))
+		) as NonNullable<Release['seccomp']>;
+		const copia = { ...r };
+		if (n > 0) copia.seccomp = seccomp;
+		else delete copia.seccomp;
+		return copia;
+	};
+	/* Cada lista suma: el mayor número que cabe, por bisección. */
+	let cabe = 0;
+	let no = orden.length;
+	while (no - cabe > 1) {
+		const medio = (cabe + no) >> 1;
+		if (mide(con(medio)) <= max) cabe = medio;
+		else no = medio;
+	}
+	return { release: con(cabe), fuera: orden.slice(cabe).sort() };
 }
 
 /*

@@ -1,6 +1,7 @@
 import { text } from '@sveltejs/kit';
-import { rechazoEdl } from '$lib/server/edl-acceso';
-import { edlDominios } from '$lib/server/inteligencia';
+import { respuestaTextoEdl } from '#lib/server/edl-respuesta.ts';
+import { rechazoEdl } from '#lib/server/edl-acceso.ts';
+import { edlDominios } from '#lib/server/inteligencia.ts';
 
 /*
  * Lista dinámica externa (EDL) de DOMINIOS para filtros de DNS, proxies web y
@@ -10,7 +11,6 @@ import { edlDominios } from '$lib/server/inteligencia';
 export const GET = async ({ request }) => {
 	const no = rechazoEdl(request);
 	if (no) return no;
-	return text((await edlDominios()).join('\n') + '\n', {
-		headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' }
-	});
+	const { cuerpo, headers } = await respuestaTextoEdl('dominios', () => edlDominios());
+	return text(cuerpo, { headers });
 };

@@ -6,8 +6,15 @@
  */
 export type Pestana = { id: string; texto: string };
 
+/* Lo que se lee de la dirección: vale una URL y el page.url de solo lectura de Kit 3. */
+type Direccion = {
+	readonly pathname: string;
+	readonly search: string;
+	readonly searchParams: { get(nombre: string): string | null };
+};
+
 export function pestanaDe<const T extends readonly Pestana[]>(
-	url: URL,
+	url: Direccion,
 	pestanas: T
 ): T[number]['id'] {
 	const pedida = url.searchParams.get('tab');
@@ -15,8 +22,8 @@ export function pestanaDe<const T extends readonly Pestana[]>(
 }
 
 /* El enlace a una pestaña, conservando el resto de la dirección. */
-export function enlacePestana(url: URL, pestanas: readonly Pestana[], id: string): string {
-	const p = new URLSearchParams(url.searchParams);
+export function enlacePestana(url: Direccion, pestanas: readonly Pestana[], id: string): string {
+	const p = new URLSearchParams(url.search);
 	if (id === pestanas[0].id) p.delete('tab');
 	else p.set('tab', id);
 	const q = p.toString();

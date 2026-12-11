@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { pendientes, type IdPaso, type Paso } from '$lib/configuracion-inicial';
+	import { pendientes, type IdPaso, type Paso } from '#lib/configuracion-inicial.ts';
 
 	let { data, form } = $props();
 

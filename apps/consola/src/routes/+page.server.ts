@@ -1,12 +1,15 @@
-import { necesitaAtencion } from '$lib/server/atencion';
-import { agentesIaDeInicio, DIAS_AGENTES } from '$lib/server/agentes-vistos';
-import { etiquetasModulos, geoDe, resumen } from '$lib/server/consultas';
+import { necesitaAtencion } from '#lib/server/atencion.ts';
+import { agentesIaDeInicio, DIAS_AGENTES } from '#lib/server/agentes-vistos.ts';
+import { etiquetasModulos, geoDe, resumen } from '#lib/server/consultas.ts';
+import { costeCorto } from '#lib/server/coste.ts';
 
 export const load = async () => {
 	/* Los recuentos del día, del último minuto: con miles de orígenes al día eran 2 s por carga. */
 	const r = await resumen({ enFondo: true });
 	return {
 		...r,
+		/* Lo que les costó a los atacantes del día (coste.ts), o null si nada. */
+		coste: costeCorto(r.cifras.retenidoMs, r.cifras.bytesEnviados),
 		modulos: etiquetasModulos(),
 		geos: await geoDe(r.ultimos),
 		/* Lo roto o a medias del propio despliegue, en una sola lista. */

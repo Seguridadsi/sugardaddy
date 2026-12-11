@@ -8,8 +8,8 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 /* La licencia tiene su banco (plan-licencia-base.spec): aquí el nodo cuenta como licenciado. */
 vi.mock('../candado', () => ({
 	coberturaLicencia: async () => () => 'cubierta',

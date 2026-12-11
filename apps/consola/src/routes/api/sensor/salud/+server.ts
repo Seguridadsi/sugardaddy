@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { sensorDe } from '$lib/server/sensor';
-import { guardarMuestra, leerMuestra } from '$lib/server/salud-maquina';
+import { sensorDe } from '#lib/server/sensor.ts';
+import { guardarMuestra, leerMuestra } from '#lib/server/salud-maquina.ts';
 
 /*
  * La muestra de salud de un sensor, cada minuto (docs/diseno/salud.md): su
@@ -9,7 +10,7 @@ import { guardarMuestra, leerMuestra } from '$lib/server/salud-maquina';
  */
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
-	const muestra = leerMuestra(await request.json().catch(() => null));
+	const muestra = leerMuestra(await leerJson(request));
 	if (!muestra) error(400, 'Expected a health sample');
 	await guardarMuestra(sensor.id, muestra);
 	return json({ ok: true });

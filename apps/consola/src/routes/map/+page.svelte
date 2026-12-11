@@ -9,7 +9,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { haceCuanto } from '$lib/formato';
+	import { haceCuanto } from '#lib/formato.ts';
 	import {
 		ORDEN_ESTADOS,
 		detalleNodo,
@@ -21,13 +21,13 @@
 		type SensorMapa,
 		type SistemaMapa,
 		type ZonaMapa
-	} from '$lib/mapa-despliegue';
+	} from '#lib/mapa-despliegue.ts';
 	import {
 		CENTRO_SITIO,
 		armarGrafo,
 		grafoDeSensor,
 		grafoDeSistema
-	} from '$lib/mapa-despliegue-grafo';
+	} from '#lib/mapa-despliegue-grafo.ts';
 	import {
 		trazarFilas,
 		trazarLineas,
@@ -36,8 +36,8 @@
 		type RamaEntrada,
 		type RamaFila,
 		type Trazado
-	} from '$lib/mapa-despliegue-lineas';
-	import { puede } from '$lib/permisos';
+	} from '#lib/mapa-despliegue-lineas.ts';
+	import { puede } from '#lib/permisos.ts';
 	import DetalleMapa from './DetalleMapa.svelte';
 	import GlifoEstado from './GlifoEstado.svelte';
 	import GrafoEquipo from './GrafoEquipo.svelte';

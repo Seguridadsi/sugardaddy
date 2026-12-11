@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { TIPOS_DESTINO } from '$lib/destinos';
-import { exigir } from '$lib/server/auth/permisos';
-import { crearDestino, leerFormulario, valoresDeFormulario } from '$lib/server/destinos';
-import { esCommunity } from '$lib/server/edicion';
+import { TIPOS_DESTINO } from '#lib/destinos.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { crearDestino, leerFormulario, valoresDeFormulario } from '#lib/server/destinos.ts';
+import { esCommunity } from '#lib/server/edicion.ts';
 
 /* En community no hay señuelos manuales: añadir un destino a mano está oculto. */
 export const load = ({ locals }) => {

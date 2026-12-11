@@ -56,6 +56,10 @@ type Prueba struct {
 	// Mundo: lo que la consola mandaría en ${sd.mundo} (la empresa común a las
 	// trampas del sensor). Vacío: la trampa usa el suyo.
 	Mundo string `json:"mundo"`
+	// Marca y Migas: lo que la consola mandaría en ${sd.marca} (64 hex) y
+	// ${sd.migas} («modulo,ip,puerto;…»). Vacíos: la trampa no marca ni nombra.
+	Marca string `json:"marca"`
+	Migas string `json:"migas"`
 	// Segundos que se deja arrancar a la trampa antes de atacarla.
 	Arranque int      `json:"arranque"`
 	Ataques  []Ataque `json:"ataques"`
@@ -63,6 +67,10 @@ type Prueba struct {
 	Espera []Esperado `json:"espera"`
 	// Segundos que se esperan los eventos tras el último ataque.
 	Tiempo int `json:"tiempo"`
+	// Canario: antes de atacarla se le hace el toque del canario de la consola
+	// y tiene que dar un evento (canario.go). Lo pone manifiesto-json.ts: sí
+	// en las que la consola toca sola.
+	Canario bool `json:"canario"`
 }
 
 type Ataque struct {
@@ -93,11 +101,16 @@ func main() {
 	motorSeguro := flag.String("motor", "", "socket de sd-motor: la trampa se crea a través de él, como en un nodo (docs/diseno/aislamiento-trampas.md); el atacante y la red de banco, con -docker")
 	licenciaRuta := flag.String("licencia", "", "fichero con la licencia de pago firmada, que se monta en la trampa")
 	flag.BoolVar(&conservar, "conservar", false, "no retirar la trampa al acabar (para mirar qué ha pasado)")
+	flag.BoolVar(&soloCanario, "solo-canario", false, "solo desplegarla y comprobar el toque del canario, sin atacarla (herramientas/probar-canario.sh)")
 	flag.BoolVar(&lleno, "lleno", false, "llenar antes sus tmpfs con ficheros viejos y darle tiempo a recuperarse (docs/diseno/espacio-trampas.md)")
 	flag.Parse()
 	if err := probar(*rutaM, *rutaP, *imagen, *atacante, *socket, *motorSeguro, *datos, *licenciaRuta); err != nil {
 		fmt.Fprintln(os.Stderr, "FALLA:", err)
 		os.Exit(1)
+	}
+	if soloCanario {
+		fmt.Println("BIEN: el toque del canario da evento")
+		return
 	}
 	fmt.Println("BIEN: la trampa da los eventos esperados")
 }
@@ -210,7 +223,7 @@ func probar(rutaM, rutaP, imagen, atacante, socket, motorSeguro, datos, licencia
 		}
 		fmt.Println("modo IP propia: red de banco", redBanco, "con subred", subredBanco)
 	}
-	trampa := plan.TrampaPlan{ID: "prueba-" + m.ID, Nombre: "Prueba", Manifiesto: m, Parametros: p.Parametros, Mundo: p.Mundo}
+	trampa := plan.TrampaPlan{ID: "prueba-" + m.ID, Nombre: "Prueba", Manifiesto: m, Parametros: p.Parametros, Mundo: p.Mundo, Marca: p.Marca, Migas: p.Migas}
 	// Un sensor por módulo: dos pruebas a la vez no se retiran las trampas.
 	sensor := "banco-" + m.ID
 	pl := plan.Plan{Sensor: sensor, Trampas: []plan.TrampaPlan{trampa}}
@@ -330,7 +343,20 @@ func probar(rutaM, rutaP, imagen, atacante, socket, motorSeguro, datos, licencia
 		}
 	}
 
-	pos, err := pasada(seguidor.Posicion{})
+	inicio := seguidor.Posicion{}
+	if soloCanario && !p.Canario {
+		fmt.Println("canario: la consola no la toca sola (se prueba con los pasos de su vía)")
+		return nil
+	}
+	if p.Canario {
+		ruta := filepath.Join(despliegue.Registros(o, trampa.ID), m.Eventos.Fuente.Ruta)
+		pos, err := probarCanario(ctx, sensor, trampa, o.Escucha, ruta)
+		if err != nil || soloCanario {
+			return err
+		}
+		inicio = pos
+	}
+	pos, err := pasada(inicio)
 	if err != nil || !lleno {
 		return err
 	}

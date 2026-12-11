@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { enlacePestana, type Pestana } from '$lib/pestanas';
+	import { enlacePestana, type Pestana } from '#lib/pestanas.ts';
 
 	let {
 		pestanas,

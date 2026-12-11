@@ -12,7 +12,7 @@
  * retirar. Una que se está retirando ya no impide retirar su objetivo
  * (gestion.ts, dependientesDeTrampa): quien la retira ya sabe que se va.
  */
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { validarParametros, viaDe, type Honeycosa } from '@sugardaddy/contrato';
 import { db } from './db';
 import * as s from './db/schema';
@@ -101,6 +101,24 @@ export async function reapuntar(
 	}
 
 	/* Puesta: una gemela con el objetivo nuevo y valores al azar nuevos; la vieja, a retirar. */
+	return ponerGemela(quien, t, h, p, nuevo, actuales);
+}
+
+/*
+ * La gemela de una credencial ya puesta: otro id, el objetivo que se pida, valores al azar
+ * nuevos, la misma política de caducidad y rotación (la gemela empieza su reloj de cero) y la
+ * vieja a retirar. La vieja sigue avisando hasta que el cliente confirma que la ha quitado:
+ * la señal es su usuario en la trampa de destino y esa fila no se borra antes, así que no hay
+ * un tramo ciego mientras se sustituye.
+ */
+async function ponerGemela(
+	quien: string,
+	t: Fila,
+	h: Honeycosa,
+	p: string,
+	objetivo: string,
+	actuales: Record<string, unknown>
+): Promise<Reapuntada | FalloAlta> {
 	const props = h.parametros.properties as Record<string, { 'x-aleatorio'?: unknown }>;
 	const propuestas = await propuestasDeAlta(h, t.destino ?? '');
 	const alAzar = Object.fromEntries(
@@ -113,15 +131,67 @@ export async function reapuntar(
 		nombre: t.nombre,
 		destino: t.destino ?? '',
 		via: t.via,
-		parametros: { ...actuales, ...alAzar, [p]: nuevo },
+		parametros: { ...actuales, ...alAzar, [p]: objetivo },
 		...(t.plantilla ? { plantilla: t.plantilla } : {})
 	});
 	if (r !== 'creada' && r !== 'con-pasos') return r;
-	if (t.entorno)
-		await db.update(s.trampas).set({ entorno: t.entorno }).where(eq(s.trampas.id, gemela));
-	const x = await retirarTrampa(quien, id);
-	if (x === 'retirando-conector') await retirarPorConector(id, quien).catch(() => undefined);
+	const heredado = {
+		...(t.entorno ? { entorno: t.entorno } : {}),
+		...(t.caduca ? { caduca: t.caduca } : {}),
+		...(t.rotarDias ? { rotarDias: t.rotarDias } : {})
+	};
+	if (Object.keys(heredado).length)
+		await db.update(s.trampas).set(heredado).where(eq(s.trampas.id, gemela));
+	const x = await retirarTrampa(quien, t.id);
+	if (x === 'retirando-conector') await retirarPorConector(t.id, quien).catch(() => undefined);
 	return { id: gemela, nombre: t.nombre, gemela: true };
+}
+
+/*
+ * Rotar a mano una credencial cebo que avisa por otra trampa (D7, sin baliza: su señal no es
+ * un token que la consola pueda cambiar). Es la misma gemela de reapuntar, con el mismo
+ * objetivo: valores nuevos, pasos para ponerla y pasos para quitar la vieja.
+ */
+export async function rotarCredencial(quien: string, id: string): Promise<Reapuntada | FalloAlta> {
+	const mal = (x: string): FalloAlta => ({ errores: [x], motivos: [] });
+	const t = await fila(id);
+	if (!t) return mal('That honeypot no longer exists.');
+	if (!puedeRotarCredencial(t)) return mal(NO_ROTA_CREDENCIAL);
+	const [baliza] = await db
+		.select({ token: s.balizas.token })
+		.from(s.balizas)
+		.where(and(eq(s.balizas.trampa, id), isNull(s.balizas.rotacion)));
+	if (baliza) return mal('It has a beacon of its own: use "Rotate now", which mints a new token.');
+	const h = await moduloDe(t);
+	const p = h && parametroDelObjetivo(h, t);
+	if (!h || !p || !viaDe(h, t.via))
+		return mal('Its module no longer allows it: remove it and deploy it again.');
+	const v = validarParametros(h.parametros, t.parametros);
+	if (!v.ok)
+		return mal(
+			'Its settings do not fit the current version of the module: remove it and deploy it again.'
+		);
+	return ponerGemela(quien, t, h, p, t.senalTrampa as string, v.valor);
+}
+
+const NO_ROTA_CREDENCIAL =
+	'Only a deployed credential that alerts through another honeypot can be rotated this way.';
+
+/*
+ * Una credencial puesta, a mano, que recibe su señal de otra trampa y no se está retirando.
+ * Las que llevan baliza propia rotan con su token (rotacion-manual.ts).
+ */
+export function puedeRotarCredencial(t: {
+	ejecutor: string;
+	senalTrampa: string | null;
+	colocacion: string;
+}): boolean {
+	return (
+		t.ejecutor === 'manual@1' &&
+		!!t.senalTrampa &&
+		t.colocacion !== 'por-colocar' &&
+		t.colocacion !== 'retirando'
+	);
 }
 
 /* Lo sembrado que apunta a una trampa y no se está retirando: lo que hay que llevarse. */

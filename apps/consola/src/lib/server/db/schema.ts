@@ -789,6 +789,11 @@ export const colocaciones = pgTable(
 		sembrada: timestamp('sembrada', { withTimezone: true }),
 		/* La última vez que se comprobó que seguía ahí (por inventario, en las de conector). */
 		vista: timestamp('vista', { withTimezone: true }),
+		/*
+		 * La última vez que un conector fue a mirar, estuviera o no: da el ritmo con que se
+		 * recomprueba una colocación «Missing» (en `vista` queda cuándo se la vio por última vez).
+		 */
+		mirada: timestamp('mirada', { withTimezone: true }),
 		sustituye: text('sustituye'),
 		retirada: timestamp('retirada', { withTimezone: true }),
 		/* manual, caducada, rotada, trampa-retirada, rotacion-cancelada. */
@@ -968,7 +973,13 @@ export const ejecuciones = pgTable(
 		/* Qué guarda la paró, qué devolvió el ejecutor. Nunca secretos. */
 		motivo: text('motivo'),
 		aprobacion: uuid('aprobacion').references(() => aprobaciones.id),
-		cuando: timestamp('cuando', { withTimezone: true }).notNull().defaultNow()
+		cuando: timestamp('cuando', { withTimezone: true }).notNull().defaultNow(),
+		/*
+		 * Cuándo y quién la deshizo desde la consola (respuesta/deshacer.ts). El estado
+		 * se queda en «ejecutada»: se hizo, y luego se quitó.
+		 */
+		retirada: timestamp('retirada', { withTimezone: true }),
+		retiradaPor: text('retirada_por')
 	},
 	(t) => [index('ejecuciones_objetivo').on(t.objetivo, t.regla, t.cuando)]
 );
@@ -1276,6 +1287,8 @@ export type SaludTrampaMuestra = {
 	desde?: string;
 	/* El sistema mató alguno de sus contenedores por falta de memoria (OOMKilled). */
 	sinMemoria?: boolean;
+	/* Cuándo avisó el motor del último «oom» (RFC 3339), de los sensores que lo cuentan por eventos. */
+	sinMemoriaDesde?: string;
 };
 
 /* Un trabajo del sensor (plan, despliegue, estado): segundos desde que salió bien y fallos seguidos. */
@@ -1917,6 +1930,23 @@ export const origenesConocidos = pgTable(
 );
 
 /*
+ * «¿Es tu escáner?» que alguien descartó (origenes.ts): la IP y la hora de la semana en que
+ * se repite. Una fila por descarte, sin tope: antes eran las últimas 500 claves en un ajuste
+ * (`origenes_descartados`), y en un nodo grande volvían las más viejas.
+ */
+export const origenesDescartados = pgTable(
+	'origenes_propuestas_descartadas',
+	{
+		ip: text('ip').notNull(),
+		dia: integer('dia').notNull(),
+		hora: integer('hora').notNull(),
+		quien: text('quien').notNull(),
+		cuando: timestamp('cuando', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.ip, t.dia, t.hora] })]
+);
+
+/*
  * Modo pentest (pentest.ts): una ventana en la que lo que llega de las IP del
  * equipo de pentest (o de cualquiera, sin IP) se guarda sin avisar, sin abrir
  * incidentes y sin que Respuesta lo bloquee. Al terminar se hace su informe.
@@ -2425,6 +2455,29 @@ export const ejecucionesFuente = pgTable(
 	(t) => [
 		index('ejecuciones_fuente_fuente').on(t.fuente, t.cuando),
 		index('ejecuciones_fuente_objetivo').on(t.modulo, t.objetivo, t.estado)
+	]
+);
+
+/*
+ * Con qué huella TLS (JA4) ha hablado cada IP a las trampas, para ver «la misma huella
+ * desde otras IP» en la ficha del incidente. Una fila por pareja (JA4, IP), no por
+ * evento: con millones de eventos sigue siendo pequeña. Solo entran las JA4 que no son
+ * de una biblioteca común (quien-es-huellas.ts). Sin clave a `eventos`: la poda por
+ * plazo de conservación la hace borrarAntesDe por «ultima».
+ */
+export const huellasTls = pgTable(
+	'huellas_tls',
+	{
+		ja4: text('ja4').notNull(),
+		ip: text('ip').notNull(),
+		primera: timestamp('primera', { withTimezone: true }).notNull(),
+		ultima: timestamp('ultima', { withTimezone: true }).notNull(),
+		eventos: integer('eventos').notNull().default(1)
+	},
+	(t) => [
+		primaryKey({ columns: [t.ja4, t.ip] }),
+		index('huellas_tls_ip').on(t.ip),
+		index('huellas_tls_ultima').on(t.ultima)
 	]
 );
 

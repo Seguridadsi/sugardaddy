@@ -3,7 +3,7 @@
  * y su nombre en pantalla. Aparte para que lo use también la ficha, en el navegador.
  */
 export type ClaseInfra =
-	'credencial' | 'endpoint' | 'proxy' | 'webhook' | 'callback' | 'destino' | 'oast';
+	'credencial' | 'endpoint' | 'proxy' | 'webhook' | 'callback' | 'destino' | 'oast' | 'ejecucion';
 
 export const NOMBRE_CLASE_INFRA: Record<ClaseInfra, string> = {
 	credencial: 'Key or token',
@@ -12,7 +12,8 @@ export const NOMBRE_CLASE_INFRA: Record<ClaseInfra, string> = {
 	webhook: 'Webhook',
 	callback: 'Callback',
 	destino: 'Outbound target',
-	oast: 'Out-of-band (OAST) domain'
+	oast: 'Out-of-band (OAST) domain',
+	ejecucion: 'Bait tool run from'
 };
 
 /* Una fila de la ficha: agrupada por clase y valor (infraestructuraDe). */

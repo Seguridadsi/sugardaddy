@@ -12,7 +12,7 @@
 <div class="caja panel">
 	<!-- La consola va sobre papel claro: el logotipo original, con «Daddy» en negro. -->
 	<h1>
-		<img class="logo" src={asset('/logo-512.webp')} alt="Sugardaddy" width="200" height="193" />
+		<img class="logo" src={asset('logo-512.webp')} alt="Sugardaddy" width="200" height="193" />
 	</h1>
 	<p class="sub">Node console</p>
 

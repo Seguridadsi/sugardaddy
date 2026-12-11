@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	import { navigating } from '$app/state';
-	import ListaEventos from '$lib/components/ListaEventos.svelte';
+	import ListaEventos from '#lib/components/ListaEventos.svelte';
 
 	let { data } = $props();
 
@@ -32,6 +33,7 @@
 		if (data.filtro.origen) p.set('origen', data.filtro.origen);
 		if (data.filtro.usuario) p.set('usuario', data.filtro.usuario);
 		if (data.filtro.atacante) p.set('atacante', data.filtro.atacante);
+		if (data.filtro.quien) p.set('quien', data.filtro.quien);
 		if (data.filtro.q) p.set('q', data.filtro.q);
 		if (data.filtro.triaje) p.set('triaje', data.filtro.triaje);
 		if (data.filtro.escaner) p.set('escaner', data.filtro.escaner);
@@ -51,6 +53,7 @@
 		if (data.filtro.origen) p.set('origen', data.filtro.origen);
 		if (data.filtro.usuario && quitar !== 'usuario') p.set('usuario', data.filtro.usuario);
 		if (data.filtro.atacante && quitar !== 'atacante') p.set('atacante', data.filtro.atacante);
+		if (data.filtro.quien) p.set('quien', data.filtro.quien);
 		if (data.filtro.q) p.set('q', data.filtro.q);
 		if (data.filtro.triaje) p.set('triaje', data.filtro.triaje);
 		if (data.filtro.escaner) p.set('escaner', data.filtro.escaner);
@@ -87,6 +90,13 @@
 		<a class="csv" href={csvHref} data-sveltekit-reload>Export CSV</a>
 	</div>
 </div>
+
+{#if data.busquedaLenta}
+	<p class="panel" role="alert">
+		The search took too long and was stopped. Narrow it with a trap, a severity or a source IP, or
+		search for a more specific text.
+	</p>
+{/if}
 
 <form class="panel filtros" method="GET">
 	{#if data.filtro.usuario}
@@ -130,6 +140,20 @@
 		<input id="origen" name="origen" value={data.filtro.origen} placeholder="10.30." class="mono" />
 	</div>
 	<div>
+		<label for="quien">Attacker</label>
+		<select
+			id="quien"
+			name="quien"
+			value={data.filtro.quien}
+			title="Recognised by what it sends and how it behaves: a hint, not proof"
+		>
+			<option value="">All</option>
+			{#each data.quienes as x (x.id)}
+				<option value={x.id}>{x.nombre}</option>
+			{/each}
+		</select>
+	</div>
+	<div>
 		<label for="triaje">Triage</label>
 		<select id="triaje" name="triaje" value={data.filtro.triaje}>
 			<option value="">All</option>
@@ -148,13 +172,13 @@
 
 {#if data.filtro.usuario}
 	<p class="chip-filtro">
-		User <b class="mono">{data.filtro.usuario}</b>
+		User <b class="mono">{ver(data.filtro.usuario)}</b>
 		<a href={sinUsuarioHref} data-sveltekit-reload>remove</a>
 	</p>
 {/if}
 {#if data.filtro.atacante}
 	<p class="chip-filtro">
-		Attacker <b>{data.filtro.atacante}</b>
+		Attacker <b>{ver(data.filtro.atacante)}</b>
 		<a href={sinAtacanteHref} data-sveltekit-reload>remove</a>
 	</p>
 {/if}
@@ -229,7 +253,7 @@
 	 */
 	.filtros {
 		display: grid;
-		grid-template-columns: minmax(240px, 2.4fr) repeat(5, minmax(0, 1fr)) auto;
+		grid-template-columns: minmax(240px, 2.4fr) repeat(6, minmax(0, 1fr)) auto;
 		gap: 10px;
 		align-items: end;
 		padding: 0 0 14px;

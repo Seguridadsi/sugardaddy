@@ -18,8 +18,8 @@ try {
 	/* sin .env */
 }
 const hayBase = !!process.env.DATABASE_URL;
-vi.mock('$env/dynamic/private', () => ({ env: { ...process.env, LOGIN_LOCAL: '1' } }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: { ...process.env, LOGIN_LOCAL: '1' } }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('../db') : ({} as never);
 const local = hayBase ? await import('./local') : ({} as never);

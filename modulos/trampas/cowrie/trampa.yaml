@@ -29,7 +29,7 @@ ficha:
   detecta: >-
     Anyone trying to get in over SSH or Telnet: the passwords they try, the
     commands they type, what they try to download and whether they want to use
-    the machine as a stepping stone to others. With "Let the attacker act" on,
+    the machine as a stepping stone to others. With "When the attacker gets in" set to "Let it act",
     also how it tries to become root (sudo, su with a reused password, known
     exploits such as PwnKit), the passwords it types and what it does as root:
     whether it takes the customer and payroll backups and where it sends them,
@@ -43,7 +43,7 @@ ficha:
     - Open in that machine's firewall the port you choose.
   instalacion:
     automatica: true
-versionModulo: 0.3.1
+versionModulo: 0.3.3
 tipo: contenedor
 procedencia:
   proyecto: Cowrie
@@ -55,8 +55,8 @@ contenedor:
   # sin JA4H ni el resto de JA4+ con licencia FoxIO 1.1 (no comercial), y con
   # tope en lo que apunta del atacante (ver COWRIE_OUTPUT_JSONLOG_MAX_BYTES_DAY).
   # La construye y deja aquí su digest herramientas/publicar-trampa.sh cowrie.
-  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd19@sha256:1c037968d2f9447ac330144ed25b0f704f3402d7116e9bbd5afa6e42509e80d6
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd19@sha256:1c037968d2f9447ac330144ed25b0f704f3402d7116e9bbd5afa6e42509e80d6
+  imagen: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd23@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd23@sha256:0000000000000000000000000000000000000000000000000000000000000000
   # Sin imagen pública: la de Docker Hub (cowrie/cowrie) lleva JA4+ con
   # licencia FoxIO 1.1 y no tiene el tope de cowrie.json. A un sensor sin
   # credencial del registro (anterior a la 0.12.1, o sin relevo) la consola
@@ -78,10 +78,14 @@ contenedor:
     # imagen borra cada fichero a los 15 minutos y no deja pasar de 64 MB en
     # total (podar_descargas; docs/diseno/espacio-trampas.md).
     COWRIE_HONEYPOT_DOWNLOAD_PATH: /cowrie/cowrie-git/var/lib/cowrie/downloads
-    # Sin ttylog: nadie lo lee, y con el tmpfs lleno Cowrie no abre la shell ni
-    # ejecuta comandos si tiene que escribirlo. Si se enciende, que sea en /tmp.
-    COWRIE_HONEYPOT_TTYLOG: 'false'
-    COWRIE_HONEYPOT_TTYLOG_PATH: /tmp
+    # La grabación de la sesión (ttylog): apagada de serie (grabarSesion = no).
+    # Si se enciende va al volumen de la trampa, no al tmpfs (con el tmpfs lleno
+    # Cowrie no abre la shell ni ejecuta comandos), con tope por sesión (256 KiB
+    # de datos), 32 MiB entre todas y una hora de vida (imagen propia:
+    # cowrie.core.sugardaddy.ttylog_escribir y la poda de jsonlog; diseño en
+    # docs/diseno/grabacion-sesiones.md). Sin imagen propia el parámetro no hace nada.
+    COWRIE_HONEYPOT_TTYLOG: ${grabarSesion}
+    COWRIE_HONEYPOT_TTYLOG_PATH: /cowrie/cowrie-git/var/lib/cowrie/tty
     # Tope de cowrie.json (solo en la imagen propia). Cada valor que manda el
     # atacante se recorta antes de apuntarlo (usuario y contraseña a 256
     # bytes, comandos a 4 KB, cualquier otro campo a 2 KB, y message con lo ya
@@ -154,6 +158,12 @@ contenedor:
     # mundo): quien administra es el usuario del sistema, y /etc/hosts y el
     # historial nombran las demás trampas. Vacío: la identidad de siempre.
     COWRIE_HONEYPOT_SD_MUNDO: ${sd.mundo}
+    # La clave de marca del nodo y las demás trampas del sensor (imagen/
+    # sugardaddy_migas.py): las pone el sensor. Con la clave, el AGENTS.md lleva
+    # un token marcado; con las migas, el .bash_history y ~/.ssh/config nombran
+    # las otras trampas con un acceso temporal «Tmp-», que todas aceptan.
+    COWRIE_HONEYPOT_SD_MARCA: ${sd.marca}
+    COWRIE_HONEYPOT_SD_MIGAS: ${sd.migas}
   ficheros:
     # Formato de Cowrie: usuario:x:contraseña, con * para cualquiera y ! para rechazar.
     - { destino: /cowrie/sd-etc/userdb.txt, contenido: '${accesos}' }
@@ -192,6 +202,17 @@ parametros:
       enum: ['yes', 'no']
       x-opciones: { 'yes': Yes, 'no': 'No' }
       default: 'no'
+    grabarSesion:
+      type: string
+      title: Record sessions
+      description: >-
+        Keeps a byte-for-byte recording of what the attacker types and sees
+        (Cowrie ttylog), at most 256 KiB per session, 32 MiB in total and one
+        hour on the sensor. The recording stays in the trap volume until the
+        sensor can send it to the console to replay the session. Off by default.
+      enum: ['yes', 'no']
+      x-opciones: { 'yes': Yes, 'no': 'No' }
+      default: 'no'
     puertoTelnet:
       type: integer
       title: Telnet port
@@ -227,7 +248,7 @@ parametros:
         ubuntu:x:*
     dejarActuar:
       type: string
-      title: Let the attacker act
+      title: When the attacker gets in
       description: >-
         Lets an attacker who gets in as a normal user become root on the
         simulated system the usual ways: a misconfigured sudo rule, su with the
@@ -237,8 +258,8 @@ parametros:
         behave as in plain Cowrie.
       enum: ['si', 'no']
       x-opciones:
-        'si': 'On'
-        'no': 'Off'
+        'si': 'Let it act'
+        'no': 'Cut it short'
       default: 'si'
     notaAgentes:
       type: string
@@ -372,6 +393,7 @@ eventos:
       destino,
       password,
       input,
+      declarado,
       motivo,
       url,
       filename,
@@ -399,6 +421,7 @@ eventos:
     data: Sends
     ja4: TLS fingerprint (JA4)
     motivo: Reason
+    declarado: What the agent said (model, task)
     tecnica: Privilege escalation technique
     resultado: Result
     usuario_shell: As user

@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { sinLlavePorIp } from '$lib/llave-por-ip';
-import { opcionesEntrada } from '$lib/server/emergencia';
+import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { opcionesEntrada } from '#lib/server/emergencia.ts';
 
 export const POST = async ({ url, cookies }) => {
 	const porIp = sinLlavePorIp(url.hostname);

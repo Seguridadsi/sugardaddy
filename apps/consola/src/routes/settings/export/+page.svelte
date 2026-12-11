@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { pestanaDe } from '$lib/pestanas';
-	import { fechaHora } from '$lib/fechas-pantalla';
-	import MenuAjustes from '$lib/components/MenuAjustes.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { fechaHora } from '#lib/fechas-pantalla.ts';
+	import MenuAjustes from '#lib/components/MenuAjustes.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
 
 	let { data } = $props();
 

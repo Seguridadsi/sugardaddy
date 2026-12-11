@@ -10,8 +10,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Capacidades, Colocacion, Honeycosa } from '@sugardaddy/contrato';
 
 /* Sin base de datos: db no se conecta hasta la primera consulta, y aquí no hay ninguna. */
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$app/environment', () => ({ building: true, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
+vi.mock('$app/env', () => ({ building: true, dev: true }));
 
 const { leerHoneycosa } = await import('@sugardaddy/contrato');
 const { schema: s } = await import('./db');
@@ -279,6 +279,10 @@ describe('transiciones de §8.1: una prueba por fila', () => {
 				AHORA
 			)
 		).toEqual({});
+	});
+
+	it('«Retirar» una a mano que nunca se marcó como puesta: se borra, sin pasos de retirada', () => {
+		expect(c.trasRetirar(fila('por-colocar'), 'confirmada', AHORA)).toBe('borrar');
 	});
 
 	it('«Ya lo he quitado»: desde retirando se borra la fila; desde otra, nada', () => {

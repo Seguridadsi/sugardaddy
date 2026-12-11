@@ -18,7 +18,7 @@
  */
 import { createHash, createHmac, createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { isIP } from 'node:net';
-import { nombreAccion } from '$lib/formato';
+import { nombreAccion } from '#lib/formato.ts';
 
 export const FORMATO_EXPORTACION = 'sugardaddy-export/1';
 

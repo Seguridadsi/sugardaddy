@@ -7,7 +7,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import SerieSalud from './SerieSalud.svelte';
-	import { haceCuanto } from '$lib/formato';
+	import { haceCuanto } from '#lib/formato.ts';
 
 	type Ultima = {
 		cuando: string;
@@ -25,6 +25,7 @@
 			reinicios: number;
 			desde?: string;
 			sinMemoria?: boolean;
+			sinMemoriaDesde?: string;
 		}[];
 		procesos?: Record<string, { hace: number; fallos: number }> | null;
 		colaPendiente?: number | null;
@@ -94,7 +95,7 @@
 		f === null ? '' : f >= aviso ? 'mal' : f >= aviso - 0.1 ? 'ojo' : 'bien';
 
 	const enlace = (cambios: Record<string, string>) => {
-		const p = new URLSearchParams(page.url.searchParams);
+		const p = new URLSearchParams(page.url.search);
 		p.set('tab', 'health');
 		for (const [k, v] of Object.entries(cambios)) p.set(k, v);
 		return `${page.url.pathname}?${p}`;
@@ -285,7 +286,11 @@
 							<td class="num">{t.reinicios}</td>
 							<td
 								>{t.desde ? haceCuanto(t.desde, ahora).replace(' ago', '') : '—'}{#if t.sinMemoria}
-									<span class="mal"> · killed for lack of memory</span>{/if}</td
+									<span class="mal">
+										· killed for lack of memory{t.sinMemoriaDesde
+											? ` ${haceCuanto(t.sinMemoriaDesde, ahora)}`
+											: ''}</span
+									>{/if}</td
 							>
 							{#if !community}<td class={ct.clase} title={c?.texto ?? ''}>{ct.texto}</td>{/if}
 						</tr>

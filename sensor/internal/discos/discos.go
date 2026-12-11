@@ -53,9 +53,15 @@ const TamPorDefecto = 1024
 
 // Límites de lo que acepta el auxiliar.
 const (
-	tamMinimo      = 64
-	tamMaximo      = 64 << 10
+	tamMinimo = 64
+	tamMaximo = 8 << 10 // 8 GiB: ocho veces el normal; el pedido puede venir del panel por sd-motor
+	// maxTotalMb: tamaño lógico sumado de los discos de un pedido (son dispersos, pero mkfs
+	// escribe metadatos de cada uno).
+	maxTotalMb     = 256 << 10
 	maxEscribibles = 16
+	// MaxDiscosPorPedido: los que se montan de una vez; los que se retiran, cuatro veces
+	// más (quitar es barato).
+	MaxDiscosPorPedido = 1024
 )
 
 // Carpeta de los discos dentro de la del sensor: <id>.img es el fichero y <id>/,
@@ -160,6 +166,12 @@ func (p Pedido) Validar() error {
 	}
 	if (len(p.Montar) > 0 || p.Probar) && (p.TamMb < tamMinimo || p.TamMb > tamMaximo) {
 		return fmt.Errorf("invalid disk size %d MiB", p.TamMb)
+	}
+	if len(p.Montar) > MaxDiscosPorPedido || len(p.Retirar) > 4*MaxDiscosPorPedido {
+		return fmt.Errorf("too many disks in one request (%d to mount, %d to remove)", len(p.Montar), len(p.Retirar))
+	}
+	if len(p.Montar) > 0 && int64(p.TamMb)*int64(len(p.Montar)) > maxTotalMb {
+		return fmt.Errorf("disks too large in total (%d x %d MiB)", len(p.Montar), p.TamMb)
 	}
 	vistos := map[string]bool{}
 	for _, m := range p.Montar {

@@ -13,16 +13,19 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	notInArray,
 	like,
 	or,
 	sql
 } from 'drizzle-orm';
 import { EJECUTORES } from '@sugardaddy/contrato';
 import type { Evento, PasosGenerados, Severidad, TipoTrampa } from '@sugardaddy/contrato';
-import { env } from '$env/dynamic/private';
-import { avisosSensor } from '$lib/capacidades';
-import { entornoDe, type Entorno } from '$lib/entorno';
-import { redYVlan } from '$lib/red';
+import { env } from '#lib/server/entorno.ts';
+import { avisosSensor } from '#lib/capacidades.ts';
+import { entornoDe, type Entorno } from '#lib/entorno.ts';
+import { RASTREADORES_IA } from '#lib/agente-compartido.ts';
+import type { FiltroQuien } from '#lib/filtro-quien.ts';
+import { redYVlan } from '#lib/red.ts';
 import { ipBuscada, type IpBuscada } from './buscar-ip';
 import { db, schema as s } from './db';
 import { CREDENCIAL_CADUCADA } from './credenciales-protegidas';
@@ -207,6 +210,17 @@ const mapeadaDentroDe = (red: string) =>
 		? undefined
 		: sql`case when ${s.eventos.ip} like '::ffff:%' and pg_input_is_valid(substr(${s.eventos.ip}, 8), 'inet') then substr(${s.eventos.ip}, 8)::inet <<= ${red}::inet else false end`;
 
+/* Quién ataca (filtro-quien.ts), por la clase guardada al recibir. */
+export function condicionQuien(quien: FiltroQuien | undefined) {
+	if (!quien) return undefined;
+	const rastreadores = [...RASTREADORES_IA];
+	if (quien === 'rastreador')
+		return and(eq(s.eventos.atacanteClase, 'ia'), inArray(s.eventos.atacante, rastreadores));
+	if (quien === 'ia')
+		return and(eq(s.eventos.atacanteClase, 'ia'), notInArray(s.eventos.atacante, rastreadores));
+	return eq(s.eventos.atacanteClase, quien);
+}
+
 export async function eventos(
 	filtro: {
 		desde?: Severidad;
@@ -220,37 +234,79 @@ export async function eventos(
 		escaner?: FiltroEscaner;
 		/* El nombre EXACTO del atacante guardado al recibir (ARTEX, sqlmap…). */
 		atacante?: string;
+		quien?: FiltroQuien;
 	} = {},
 	limite = 200
 ) {
 	const desde = SEVERIDADES.indexOf(filtro.desde ?? 'baja');
 	const q = filtro.q?.trim();
-	const filas = await db
-		.select({ ...COLUMNAS, ...COLUMNAS_TRIAJE })
-		.from(s.eventos)
-		.leftJoin(s.triaje, eq(s.triaje.evento, s.eventos.id))
-		.where(
-			and(
-				inArray(s.eventos.severidad, SEVERIDADES.slice(desde)),
-				filtro.trampa ? eq(s.eventos.trampa, filtro.trampa) : undefined,
-				/* Lo del canario (canario.ts) es ruido en la lista; en la de una trampa, se ve. */
-				filtro.trampa ? undefined : eq(s.eventos.canario, false),
-				condicionOrigen(filtro.origen),
-				filtro.usuario ? eq(s.eventos.usuario, filtro.usuario) : undefined,
-				filtro.atacante ? eq(s.eventos.atacante, filtro.atacante) : undefined,
-				condicionBusqueda(q),
-				condicionEscaner(filtro.escaner),
-				/* Una visita de un escáner no está por revisar: no es trabajo para nadie. */
-				filtro.triaje === 'sin'
-					? and(isNull(s.triaje.evento), isNull(s.eventos.escaner))
-					: filtro.triaje
-						? eq(s.triaje.estado, filtro.triaje)
-						: undefined
+	/* El texto libre recorre la línea de TODOS los eventos (sin índice): con
+	 * millones de filas puede retener una conexión del grupo. Va con tope de tiempo.
+	 * Igual el filtro por quién ataca, menos «ia», que es el único con índice. */
+	const libre = (!!q && !ipBuscada(q)) || (!!filtro.quien && filtro.quien !== 'ia');
+	const filas = await conTope(libre ? TOPE_BUSQUEDA_MS : 0, (cx) =>
+		cx
+			.select({ ...COLUMNAS, ...COLUMNAS_TRIAJE })
+			.from(s.eventos)
+			.leftJoin(s.triaje, eq(s.triaje.evento, s.eventos.id))
+			.where(
+				and(
+					inArray(s.eventos.severidad, SEVERIDADES.slice(desde)),
+					filtro.trampa ? eq(s.eventos.trampa, filtro.trampa) : undefined,
+					/* Lo del canario (canario.ts) es ruido en la lista; en la de una trampa, se ve. */
+					filtro.trampa ? undefined : eq(s.eventos.canario, false),
+					condicionOrigen(filtro.origen),
+					filtro.usuario ? eq(s.eventos.usuario, filtro.usuario) : undefined,
+					filtro.atacante ? eq(s.eventos.atacante, filtro.atacante) : undefined,
+					condicionQuien(filtro.quien),
+					condicionBusqueda(q),
+					condicionEscaner(filtro.escaner),
+					/* Una visita de un escáner no está por revisar: no es trabajo para nadie. */
+					filtro.triaje === 'sin'
+						? and(isNull(s.triaje.evento), isNull(s.eventos.escaner))
+						: filtro.triaje
+							? eq(s.triaje.estado, filtro.triaje)
+							: undefined
+				)
 			)
-		)
-		.orderBy(desc(s.eventos.cuando))
-		.limit(limite);
+			.orderBy(desc(s.eventos.cuando))
+			.limit(limite)
+	);
 	return filas.map((f) => conAlerta(f));
+}
+
+/* Tope de la búsqueda libre de Events. */
+export const TOPE_BUSQUEDA_MS = 15_000;
+
+/* La búsqueda tardó más que el tope y Postgres la cortó. */
+export class BusquedaLenta extends Error {
+	constructor() {
+		super('search timed out');
+		this.name = 'BusquedaLenta';
+	}
+}
+
+const esCancelada = (e: unknown): boolean => {
+	const x = e as { code?: string; cause?: { code?: string } } | null;
+	return x?.code === '57014' || x?.cause?.code === '57014';
+};
+
+/*
+ * Ejecuta una consulta con `statement_timeout` local a la transacción (no
+ * contamina la conexión del grupo). Con 0 ms, sin tope. Si Postgres la corta
+ * (57014), lanza BusquedaLenta.
+ */
+export async function conTope<T>(ms: number, fn: (cx: Tx) => Promise<T>): Promise<T> {
+	try {
+		return await db.transaction(async (cx) => {
+			if (ms > 0)
+				await cx.execute(sql`select set_config('statement_timeout', ${String(ms)}, true)`);
+			return fn(cx);
+		});
+	} catch (e) {
+		if (esCancelada(e)) throw new BusquedaLenta();
+		throw e;
+	}
 }
 
 /*
@@ -617,70 +673,137 @@ export async function perfilDeUsuario(usuario: string) {
 	};
 }
 
+type FiltroPlano = {
+	desde?: Severidad;
+	trampa?: string;
+	origen?: string;
+	usuario?: string;
+	q?: string;
+	triaje?: FiltroTriaje;
+	escaner?: FiltroEscaner;
+	/* El nombre EXACTO del atacante guardado al recibir (ARTEX, sqlmap…). */
+	atacante?: string;
+	quien?: FiltroQuien;
+};
+
+const columnasPlanas = {
+	cuando: s.eventos.cuando,
+	severidad: s.eventos.severidad,
+	sensor: s.eventos.sensor,
+	trampa: s.eventos.trampa,
+	modulo: s.eventos.modulo,
+	tipo: s.eventos.tipo,
+	accion: s.eventos.accion,
+	ip: s.eventos.ip,
+	usuario: s.eventos.usuario,
+	/* Enmascarada: el CSV no saca credenciales (credenciales-protegidas.ts). */
+	contrasena: s.eventos.contrasenaMascara,
+	conexionEstablecida: s.eventos.conexionEstablecida,
+	alerta: s.eventos.alerta,
+	prueba: s.eventos.prueba,
+	escaner: s.eventos.escaner,
+	triaje: s.triaje.estado,
+	atacanteClase: s.eventos.atacanteClase,
+	atacante: s.eventos.atacante
+};
+
+function condicionPlana(filtro: FiltroPlano) {
+	const desde = SEVERIDADES.indexOf(filtro.desde ?? 'baja');
+	const q = filtro.q?.trim();
+	return and(
+		inArray(s.eventos.severidad, SEVERIDADES.slice(desde)),
+		filtro.trampa ? eq(s.eventos.trampa, filtro.trampa) : undefined,
+		/* Lo del canario (canario.ts) es ruido en la lista; en la de una trampa, se ve. */
+		filtro.trampa ? undefined : eq(s.eventos.canario, false),
+		condicionOrigen(filtro.origen),
+		filtro.usuario ? eq(s.eventos.usuario, filtro.usuario) : undefined,
+		filtro.atacante ? eq(s.eventos.atacante, filtro.atacante) : undefined,
+		condicionQuien(filtro.quien),
+		condicionBusqueda(q),
+		condicionEscaner(filtro.escaner),
+		/* Una visita de un escáner no está por revisar: no es trabajo para nadie. */
+		filtro.triaje === 'sin'
+			? and(isNull(s.triaje.evento), isNull(s.eventos.escaner))
+			: filtro.triaje
+				? eq(s.triaje.estado, filtro.triaje)
+				: undefined
+	);
+}
+
 /*
  * Los eventos en columnas planas, para que el cliente se baje sus datos en CSV
  * (edición community: sacar tus datos tú mismo). Usa las COPIAS denormalizadas
  * (las mismas con las que se filtra), no la línea firmada: salen listas para una
  * hoja de cálculo sin parsear nada. Mismo filtro que `eventos`, con un tope alto.
  */
-export async function eventosPlanos(
-	filtro: {
-		desde?: Severidad;
-		trampa?: string;
-		origen?: string;
-		usuario?: string;
-		q?: string;
-		triaje?: FiltroTriaje;
-		escaner?: FiltroEscaner;
-		/* El nombre EXACTO del atacante guardado al recibir (ARTEX, sqlmap…). */
-		atacante?: string;
-	} = {},
-	limite = 50_000
-) {
-	const desde = SEVERIDADES.indexOf(filtro.desde ?? 'baja');
-	const q = filtro.q?.trim();
+export async function eventosPlanos(filtro: FiltroPlano = {}, limite = 50_000) {
 	return db
-		.select({
-			cuando: s.eventos.cuando,
-			severidad: s.eventos.severidad,
-			sensor: s.eventos.sensor,
-			trampa: s.eventos.trampa,
-			modulo: s.eventos.modulo,
-			tipo: s.eventos.tipo,
-			accion: s.eventos.accion,
-			ip: s.eventos.ip,
-			usuario: s.eventos.usuario,
-			/* Enmascarada: el CSV no saca credenciales (credenciales-protegidas.ts). */
-			contrasena: s.eventos.contrasenaMascara,
-			conexionEstablecida: s.eventos.conexionEstablecida,
-			alerta: s.eventos.alerta,
-			prueba: s.eventos.prueba,
-			escaner: s.eventos.escaner,
-			triaje: s.triaje.estado
-		})
+		.select(columnasPlanas)
 		.from(s.eventos)
 		.leftJoin(s.triaje, eq(s.triaje.evento, s.eventos.id))
-		.where(
-			and(
-				inArray(s.eventos.severidad, SEVERIDADES.slice(desde)),
-				filtro.trampa ? eq(s.eventos.trampa, filtro.trampa) : undefined,
-				/* Lo del canario (canario.ts) es ruido en la lista; en la de una trampa, se ve. */
-				filtro.trampa ? undefined : eq(s.eventos.canario, false),
-				condicionOrigen(filtro.origen),
-				filtro.usuario ? eq(s.eventos.usuario, filtro.usuario) : undefined,
-				filtro.atacante ? eq(s.eventos.atacante, filtro.atacante) : undefined,
-				condicionBusqueda(q),
-				condicionEscaner(filtro.escaner),
-				/* Una visita de un escáner no está por revisar: no es trabajo para nadie. */
-				filtro.triaje === 'sin'
-					? and(isNull(s.triaje.evento), isNull(s.eventos.escaner))
-					: filtro.triaje
-						? eq(s.triaje.estado, filtro.triaje)
-						: undefined
-			)
-		)
+		.where(condicionPlana(filtro))
 		.orderBy(desc(s.eventos.cuando))
 		.limit(limite);
+}
+
+type FilaConCursor = Awaited<ReturnType<typeof eventosPlanos>>[number] & {
+	cursorCuando: string;
+	cursorId: string;
+};
+
+/* Cuántos eventos se leen por consulta al exportar. */
+export const LOTE_EXPORTACION = 1000;
+
+/*
+ * Lo que puede tardar cada lote de la exportación. Con búsqueda libre (`q`) cada lote es un
+ * barrido con ILIKE sobre texto de hasta 64 KB por evento: sin tope, uno solo podía tener una
+ * conexión del grupo ocupada sin límite. Es un `statement_timeout` local a la transacción del
+ * lote (conTope), no de la conexión; si salta, el lote lanza BusquedaLenta y la descarga termina
+ * con su última línea de aviso (csv-eventos.ts).
+ */
+export const TOPE_LOTE_EXPORTACION_MS = 60_000;
+
+/*
+ * Los mismos eventos, de a LOTE_EXPORTACION con cursor por (cuando, id) en vez de un solo
+ * resultado: la descarga en CSV (routes/events/csv) escribe cada lote según lo lee y la memoria
+ * no crece con el número de eventos (un evento puede llevar hasta 64 KB de texto del atacante).
+ * El orden es el de siempre (más recientes primero; el id desempata). El cursor lleva el
+ * `cuando` como texto de Postgres, con sus microsegundos: pasado por una Date de JavaScript
+ * perdería los últimos tres dígitos y repetiría o saltaría eventos del mismo milisegundo.
+ */
+export async function* eventosPlanosPorLotes(
+	filtro: FiltroPlano = {},
+	lote = LOTE_EXPORTACION,
+	topeMs = TOPE_LOTE_EXPORTACION_MS
+): AsyncGenerator<Awaited<ReturnType<typeof eventosPlanos>>> {
+	let cursor: { cuando: string; id: string } | null = null;
+	for (;;) {
+		const filas: FilaConCursor[] = await conTope(topeMs, (cx) =>
+			cx
+				.select({
+					...columnasPlanas,
+					cursorCuando: sql<string>`${s.eventos.cuando}::text`,
+					cursorId: s.eventos.id
+				})
+				.from(s.eventos)
+				.leftJoin(s.triaje, eq(s.triaje.evento, s.eventos.id))
+				.where(
+					and(
+						condicionPlana(filtro),
+						cursor
+							? sql`(${s.eventos.cuando}, ${s.eventos.id}) < (${cursor.cuando}::timestamptz, ${cursor.id}::uuid)`
+							: undefined
+					)
+				)
+				.orderBy(desc(s.eventos.cuando), desc(s.eventos.id))
+				.limit(lote)
+		);
+		if (!filas.length) return;
+		yield filas.map(({ cursorCuando: _c, cursorId: _i, ...resto }) => resto);
+		if (filas.length < lote) return;
+		const ultima = filas[filas.length - 1];
+		cursor = { cuando: ultima.cursorCuando, id: ultima.cursorId };
+	}
 }
 
 async function contarEventos() {
@@ -710,7 +833,12 @@ async function cifrasDelDia(ahora: number) {
 		.select({
 			eventos: sql<number>`count(*)::int`,
 			criticos: sql<number>`(count(*) filter (where ${s.eventos.severidad} = 'critica'))::int`,
-			origenes: sql<number>`count(distinct ${s.eventos.ip})::int`
+			origenes: sql<number>`count(distinct ${s.eventos.ip})::int`,
+			/* Lo que les costó a los atacantes del día (coste.ts), para el inicio. */
+			retenidoMs: sql<number>`coalesce(sum(${s.eventos.retenidoMs}), 0)::bigint`.mapWith(Number),
+			bytesEnviados: sql<number>`coalesce(sum(${s.eventos.bytesEnviados}), 0)::bigint`.mapWith(
+				Number
+			)
 		})
 		.from(s.eventos)
 		.where(delDia);
@@ -845,6 +973,8 @@ export async function resumen({ enFondo = false } = {}) {
 			eventos: cuenta?.eventos ?? 0,
 			criticos: cuenta?.criticos ?? 0,
 			origenes: cuenta?.origenes ?? 0,
+			retenidoMs: cuenta?.retenidoMs ?? 0,
+			bytesEnviados: cuenta?.bytesEnviados ?? 0,
 			activos: trampas.filter((t) => t.estado.activa).length,
 			total: trampas.length
 		},
@@ -1029,8 +1159,21 @@ export async function crearTrampa(
 	return bd ? crear(bd) : db.transaction(crear);
 }
 
+/*
+ * Las aprobaciones que se enseñan de golpe en Responses. Las pendientes las crea
+ * el motor con cada evento que cae en una regla con aprobación: con un atacante
+ * ruidoso y nadie mirando pueden ser miles, y la página las cargaba (con la línea
+ * de cada evento) todas. Salen las más recientes; `masPendientes` dice cuántas
+ * quedan fuera (las decididas hoy dejan paso a las siguientes).
+ */
+export const FILAS_APROBACIONES = 200;
+
 export async function reglasYAprobaciones() {
 	const reglas = await db.select().from(s.reglas).orderBy(s.reglas.creado);
+	const [{ total }] = await db
+		.select({ total: sql<number>`count(*)::int` })
+		.from(s.aprobaciones)
+		.where(eq(s.aprobaciones.estado, 'pendiente'));
 	const pendientes = await db
 		.select({
 			id: s.aprobaciones.id,
@@ -1043,9 +1186,11 @@ export async function reglasYAprobaciones() {
 		.from(s.aprobaciones)
 		.innerJoin(s.eventos, eq(s.eventos.id, s.aprobaciones.evento))
 		.where(eq(s.aprobaciones.estado, 'pendiente'))
-		.orderBy(desc(s.aprobaciones.creado));
+		.orderBy(desc(s.aprobaciones.creado))
+		.limit(FILAS_APROBACIONES);
 	return {
 		reglas,
+		masPendientes: Math.max(0, total - pendientes.length),
 		pendientes: pendientes.map(({ linea, cuando, ...a }) => ({
 			...a,
 			cuando: cuando.toISOString(),
@@ -1076,17 +1221,48 @@ export async function decidirAprobacion(quien: string, id: string, aprobar: bool
 	});
 }
 
-export async function listasDe(lista: 'negra' | 'blanca') {
-	const todas = await db.select().from(s.listas).orderBy(desc(s.listas.creado));
+/* Filas por página de Lists: con la lista común del panel, la negra llega a decenas de miles. */
+export const FILAS_LISTAS = 200;
+
+/*
+ * Una página de la lista negra o de la blanca y los recuentos de las dos, contados en
+ * la base (antes se leía la tabla entera para contar y filtrar en memoria y la página
+ * enseñaba todas las filas). `excluir` son los ids ya pasados a Orígenes conocidos: no
+ * salen en la blanca ni se cuentan en ella. Páginas desde 1; una fuera de rango se
+ * ajusta a la última.
+ */
+export async function listasDe(
+	lista: 'negra' | 'blanca',
+	opciones: { pagina?: number; excluir?: number[] } = {}
+) {
+	const ids = (opciones.excluir ?? []).filter((n) => Number.isSafeInteger(n));
+	/* Solo enteros seguros, en UN parámetro (literal de array de Postgres como texto): sin un parámetro por id (Postgres admite 65.535) ni SQL escrito a mano. */
+	const noPasada = ids.length
+		? sql`${s.listas.id} <> all(${`{${ids.join(',')}}`}::bigint[])`
+		: sql`true`;
+	const [c] = await db
+		.select({
+			negra: sql<number>`(count(*) filter (where ${s.listas.lista} = 'negra'))::int`,
+			blanca: sql<number>`(count(*) filter (where ${s.listas.lista} = 'blanca' and ${noPasada}))::int`,
+			blancasLocales: sql<number>`(count(*) filter (where ${s.listas.lista} = 'blanca' and ${s.listas.ambito} = 'local'))::int`
+		})
+		.from(s.listas);
+	const total = lista === 'blanca' ? c.blanca : c.negra;
+	const paginas = Math.max(1, Math.ceil(total / FILAS_LISTAS));
+	const pagina = Math.min(Math.max(1, Math.trunc(opciones.pagina ?? 1) || 1), paginas);
+	const filas = await db
+		.select()
+		.from(s.listas)
+		.where(and(eq(s.listas.lista, lista), lista === 'blanca' ? noPasada : undefined))
+		.orderBy(desc(s.listas.creado), desc(s.listas.id))
+		.limit(FILAS_LISTAS)
+		.offset((pagina - 1) * FILAS_LISTAS);
 	return {
-		entradas: todas
-			.filter((l) => l.lista === lista)
-			.map((l) => ({ ...l, caduca: l.caduca?.toISOString() ?? null })),
-		cuentas: {
-			negra: todas.filter((l) => l.lista === 'negra').length,
-			blanca: todas.filter((l) => l.lista === 'blanca').length
-		},
-		blancasLocales: todas.filter((l) => l.lista === 'blanca' && l.ambito === 'local').length
+		entradas: filas.map((l) => ({ ...l, caduca: l.caduca?.toISOString() ?? null })),
+		pagina,
+		paginas,
+		cuentas: { negra: c.negra, blanca: c.blanca },
+		blancasLocales: c.blancasLocales
 	};
 }
 
@@ -1128,6 +1304,25 @@ export async function guardarComparticion(quien: string, valor: Comparticion) {
 			.values({ clave: 'comparticion', valor })
 			.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor } });
 		await tx.insert(s.auditoria).values({ quien, accion: 'sharing changed', detalle: valor });
+	});
+}
+
+/*
+ * Compartir el detalle de cada evento con SeguridadSI (detalle-compartido.ts): ruta, prompt,
+ * user-agent y la línea con las credenciales enmascaradas, para el mapa de ataques privado
+ * del panel. Apagado de serie; el panel solo lo acepta de los sensores que opera SeguridadSI.
+ */
+export const compartirDetalle = () => ajuste<boolean>('compartir-detalle', false);
+
+export async function guardarCompartirDetalle(quien: string, activo: boolean) {
+	await db.transaction(async (tx) => {
+		await tx
+			.insert(s.ajustes)
+			.values({ clave: 'compartir-detalle', valor: activo })
+			.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor: activo } });
+		await tx
+			.insert(s.auditoria)
+			.values({ quien, accion: 'full event detail sharing changed', detalle: { activo } });
 	});
 }
 

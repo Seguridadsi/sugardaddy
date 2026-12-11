@@ -181,3 +181,8 @@ func Tapar(texto string, secretos []string) string {
 	}
 	return texto
 }
+
+// TopeListado: lo máximo que se lee de una página de listado del almacén remoto (1000 objetos
+// ocupan unos cientos de KiB). El almacén es del cliente, pero una respuesta desmedida no
+// debe llenar la memoria del actualizador.
+const TopeListado = 4 << 20

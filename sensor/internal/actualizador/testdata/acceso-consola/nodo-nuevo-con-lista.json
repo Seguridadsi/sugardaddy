@@ -1,0 +1,13 @@
+{
+	"descripcion": "CONSOLA_ACCESO (lista del instalador) manda sobre nacer cerrada: solo esa lista.",
+	"entorno": {
+		"CONSOLA_NACE_CERRADA": "2",
+		"CONSOLA_ACCESO": "172.16.0.0/16",
+		"SENSOR_LOCAL_RED": "10.70.0.0/24",
+		"CONSOLA_ACCESO_PROPUESTA": "192.168.5.9"
+	},
+	"respuesta": { "estado": "restringida", "redes": ["172.16.0.0/16"], "huella": "HUELLA" },
+	"pedido": { "abierta": false, "redes": ["172.16.0.0/16"] },
+	"entran": ["172.16.4.4"],
+	"noEntran": ["10.70.0.44", "192.168.5.9"]
+}

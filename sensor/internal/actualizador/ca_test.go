@@ -557,6 +557,10 @@ func TestCANodoPoneLosScriptsDeCopias(t *testing.T) {
 	if !bytes.Contains(b, []byte("ca-nodo")) {
 		t.Fatal("copia.sh of this version must be in the node folder")
 	}
+	// Un nodo de Cloud no recibe desinstalar.sh de la etapa 1: lo trae el actualizador.
+	if fi, err := os.Stat(filepath.Join(n.Local, "desinstalar.sh")); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("desinstalar.sh must be in the node folder, executable: %v %v", fi, err)
+	}
 }
 
 // A12: si rematar falla siempre (la clave vieja no se deja borrar), no se

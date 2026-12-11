@@ -10,7 +10,7 @@
  * credencial de las copias si la dejaba fuera.
  */
 import { lookup } from 'node:dns/promises';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 const VIGENCIA_MS = 60_000;
 let cache: { ips: Set<string>; hasta: number } | null = null;

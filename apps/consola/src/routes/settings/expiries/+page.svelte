@@ -1,5 +1,5 @@
 <script lang="ts">
-	import MenuAjustes from '$lib/components/MenuAjustes.svelte';
+	import MenuAjustes from '#lib/components/MenuAjustes.svelte';
 
 	let { data } = $props();
 

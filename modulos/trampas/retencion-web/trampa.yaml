@@ -34,8 +34,8 @@ procedencia:
   licencia: MIT
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd9@sha256:5192d5245c01492136abb7c015eadaa7701c56d0ccc04c6aa21b9463aeb6ed18
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd9@sha256:5192d5245c01492136abb7c015eadaa7701c56d0ccc04c6aa21b9463aeb6ed18
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd11@sha256:e1ed0ec372c8c3424095370ea26318f3f8c29ed64626d3fa481a046d711810df
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd11@sha256:e1ed0ec372c8c3424095370ea26318f3f8c29ed64626d3fa481a046d711810df
   puertos:
     - { interno: 8080, expuesto: '${puerto}', protocolo: tcp }
   entorno:
@@ -59,6 +59,7 @@ contenedor:
     GOPOT__TIMEOUT_WATCHER__ENABLED: 'true'
     GOMEMLIMIT: 120MiB
   registros: /registros
+  toque: { protocolo: http }
 
 aislamiento:
   salida: false

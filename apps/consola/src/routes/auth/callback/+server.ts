@@ -1,25 +1,25 @@
 import { timingSafeEqual } from 'node:crypto';
 import { redirect } from '@sveltejs/kit';
 import { canjear, volverSeguro } from '@sugardaddy/entra';
-import { env } from '$env/dynamic/private';
-import { puede } from '$lib/permisos';
+import { env } from '#lib/server/entorno.ts';
+import { puede } from '#lib/permisos.ts';
 import {
 	COOKIE_OIDC,
 	identidadPropia,
 	type PuertaInvitado,
 	type PuertaSoporte
-} from '$lib/server/auth/entra';
+} from '#lib/server/auth/entra.ts';
 import {
 	activarEntraPropio,
 	activarExigenciaMfa,
 	canjearCodigo,
 	configActiva,
 	configPropia
-} from '$lib/server/auth/entra-propio';
-import { soporte } from '$lib/server/soporte';
-import { abrir } from '$lib/server/auth/sesion';
-import { auditar } from '$lib/server/consultas';
-import { operador } from '$lib/server/operador';
+} from '#lib/server/auth/entra-propio.ts';
+import { soporte } from '#lib/server/soporte.ts';
+import { abrir } from '#lib/server/auth/sesion.ts';
+import { auditar } from '#lib/server/consultas.ts';
+import { operador } from '#lib/server/operador.ts';
 
 export const GET = async ({ url, cookies, request, locals }) => {
 	const guardado = cookies.get(COOKIE_OIDC);

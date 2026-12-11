@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 /* El nodo de prueba tiene su CLAVE_SECRETOS; se cambia para los casos sin clave o con otra. */
 const env: Record<string, string | undefined> = { CLAVE_SECRETOS: 'ab'.repeat(32) };
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('#lib/server/entorno.ts', () => ({ env }));
 
 const { sellarPasos, comprobarSello } = await import('./sello-pasos');
 

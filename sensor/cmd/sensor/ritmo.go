@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/netip"
 	"sort"
 	"time"
 
@@ -125,7 +126,7 @@ func (r ritmo) pasa(sensor string, t plan.TrampaPlan, e evento.Evento) (bool, *e
 	}
 	v.trampa, v.Modulo, v.Tipo = t, t.Manifiesto.ID, t.Manifiesto.Tipo
 	grave := rangoSeveridad[e.Severidad] >= 2
-	ip := e.Origen.IP
+	ip := origenDeCupo(e.Origen.IP)
 	// Con conexión o sin ella, cada uno gasta sus contadores.
 	total, leves, graves, nuevas, c := &v.N, &v.Leves, &v.Graves, &v.Nuevas, &v.sin
 	if e.ConexionEstablecida {
@@ -224,4 +225,25 @@ func ritmoDe(guardadas []ventana) ritmo {
 		r[v.Trampa] = &x
 	}
 	return r
+}
+
+// origenDeCupo es con lo que se cuenta el cupo de un origen: su dirección en forma
+// normal y, de una IPv6, su /64 (lo que tiene un solo cliente). Con la dirección
+// completa, quien tuviera un /64 estrenaba cupo, y reserva de primeros, por cada una
+// de sus 18 trillones de direcciones, y el tope por IP no frenaba nada. Lo que no
+// sea una IP se cuenta tal cual.
+func origenDeCupo(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.WithZone("").Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
 }

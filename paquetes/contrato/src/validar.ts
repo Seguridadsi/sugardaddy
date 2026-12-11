@@ -135,6 +135,23 @@ function puertosBajos(c: Contenedor | undefined): string[] {
 		);
 }
 
+/*
+ * El toque (docs/diseno/salud.md): va al primer puerto TCP que se publica, así que
+ * pide alguno, y la ruta solo la usa un GET.
+ */
+function toqueRaro(c: Contenedor | undefined): string[] {
+	const t = c?.toque;
+	if (!t) return [];
+	return [
+		...(c.puertos.some((p) => p.protocolo === 'tcp')
+			? []
+			: ['contenedor.toque: va al primer puerto TCP y la trampa no publica ninguno']),
+		...(t.ruta !== undefined && t.protocolo !== 'http' && t.protocolo !== 'https'
+			? [`contenedor.toque.ruta: solo vale con http o https, no con ${t.protocolo}`]
+			: [])
+	];
+}
+
 function fallosDeTraductor(ev: Traductor): string[] {
 	const fuera = (nombre: string, campo: string | undefined) =>
 		campo && !ev.detalle?.includes(campo) ? [`${nombre}: ${campo} tiene que estar en detalle`] : [];
@@ -169,6 +186,7 @@ export function validarTrampa(dato: unknown): Resultado<ManifiestoTrampa> {
 	const m = dato as ManifiestoTrampa;
 	const fallos = [
 		...puertosBajos(m.contenedor),
+		...toqueRaro(m.contenedor),
 		...fallosDeTraductor(m.eventos),
 		...parametrosDeContenedor(m.contenedor, m.parametros.properties),
 		...fallosDeSegun(m.parametros.properties as Record<string, DefParametro>)
@@ -609,9 +627,11 @@ function reglasDeVia(
 				'contenedor@1 solo vale con siembra.clase servicio (el sensor la recibe como trampa de tipo contenedor)'
 			);
 		fallos.push(
-			...[...puertosBajos(contenedor), ...parametrosDeContenedor(contenedor, props)].map(
-				(e) => `carga: ${e}`
-			)
+			...[
+				...puertosBajos(contenedor),
+				...toqueRaro(contenedor),
+				...parametrosDeContenedor(contenedor, props)
+			].map((e) => `carga: ${e}`)
 		);
 	} else if (v.ejecutor === 'graph@1') {
 		/* Regla 11 (D3): sube un fichero acuñado y lo quita él mismo. */

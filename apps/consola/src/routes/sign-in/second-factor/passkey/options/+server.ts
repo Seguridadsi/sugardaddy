@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { sinLlavePorIp } from '$lib/llave-por-ip';
-import { leerPaso, opcionesPasoPasskey } from '$lib/server/auth/segundo-factor';
+import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { leerPaso, opcionesPasoPasskey } from '#lib/server/auth/segundo-factor.ts';
 
 /* Las opciones de WebAuthn del paso en curso: entrar con una passkey o darla de alta. */
 export const POST = async ({ url, cookies }) => {

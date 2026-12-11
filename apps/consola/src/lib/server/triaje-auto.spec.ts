@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Evento } from '@sugardaddy/contrato';
 import type { ReglaTriaje } from './triaje-auto';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$app/environment', () => ({ building: true, dev: false }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
+vi.mock('$app/env', () => ({ building: true, dev: false }));
 
 const { casaReglaTriaje, triajeDeReglas } = await import('./triaje-auto');
 const { agruparEventos } = await import('./consultas');

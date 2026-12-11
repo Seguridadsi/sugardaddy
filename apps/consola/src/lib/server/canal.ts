@@ -14,9 +14,10 @@
  */
 import { lotesDeIndicadores } from './lotes-indicadores';
 import { createHash } from 'node:crypto';
-import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { and, eq, gte, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import { env } from '#lib/server/entorno.ts';
 import { confianza } from './claves';
+import { ErrorDestino, resolver, sinCorchetes } from './destino-red';
 import {
 	aislamientoMasDebil,
 	discoMasDebil,
@@ -37,6 +38,7 @@ import {
 	leerConfianza,
 	motivoClavesCommunity,
 	verificarAvisoBaja,
+	lotesDeDetalle,
 	type AvisoBajaFirmado,
 	type EstadoDeseado,
 	type EstadoMarcaNodo,
@@ -63,18 +65,29 @@ import {
 	volverASubir
 } from './vigilancia';
 import { db, schema as s } from './db';
-import { auditar, autoActualizar, cabecera, comparticion, latidoMinimo } from './consultas';
+import { logoValido } from './logo-valido';
+import {
+	auditar,
+	autoActualizar,
+	cabecera,
+	comparticion,
+	compartirDetalle,
+	latidoMinimo
+} from './consultas';
+import {
+	detalleAceptado,
+	detallePendiente,
+	detalleRechazado,
+	marcarDetalle
+} from './detalle-compartido';
 import { anfitrionParaLatido } from './anfitrion';
 import { entregaParaLatido, integridadParaLatido } from './integridad-latido';
 import { saludParaLatido } from './salud-maquina';
+import { agentesParaLatido } from './obediencia';
 import { mantenimientoParaLatido } from './mantenimiento';
 import { esperaActual } from './politica-actualizacion';
-import {
-	aplicarLista,
-	indicadoresPendientes,
-	marcarSubidos,
-	retirarListaGlobal
-} from './inteligencia';
+import { olvidarEtagLista, recibirListaGlobal } from './lista-condicional';
+import { indicadoresPendientes, marcarSubidos, retirarListaGlobal } from './inteligencia';
 import { cerrarYa, paraLatido, recibirSolicitud } from './soporte';
 import { configActiva } from './auth/entra-propio';
 import { estadoB2B } from './auth/b2b';
@@ -184,8 +197,31 @@ export function urlPanelValida(u: string) {
 	}
 }
 
+/*
+ * La guarda de destinos para la dirección de la Central: como a cualquier otra
+ * dirección que escribe una persona, nunca a los metadatos de la nube, al enlace
+ * local, a un rango reservado ni al propio nodo (destino-red). El alta lleva el
+ * código de alta, y la dirección puede venir de PANEL_URL o de un formulario.
+ * http solo en la propia máquina de desarrollo (urlPanelValida): ahí no hay
+ * nada que proteger. null si vale.
+ */
+export async function motivoDestinoPanel(panel: string): Promise<string | null> {
+	if (!urlPanelValida(panel)) return 'The Central address must use https.';
+	const url = new URL(panel);
+	if (url.protocol !== 'https:') return null;
+	try {
+		await resolver(sinCorchetes(url.hostname));
+		return null;
+	} catch (err) {
+		if (err instanceof ErrorDestino) return err.message;
+		throw err;
+	}
+}
+
 export async function darDeAlta(quien: string, panel: string, codigo: string) {
 	if (await leer()) return { ok: false, motivo: 'This node is already enrolled in a Central.' };
+	const motivo = await motivoDestinoPanel(panel);
+	if (motivo) return { ok: false, motivo: `That Central address cannot be used: ${motivo}` };
 	const { nodo } = (await cabecera()).cliente;
 	const claves = generarClaves();
 	const base = panel.replace(/\/+$/, '');
@@ -763,10 +799,40 @@ type Relevo = { sensor: string; remoto: boolean; desde: string };
 /* Relevos que puede intentar un sensor para una misma versión: ni uno comprometido retiene más. */
 const MAX_RELEVOS = 5;
 
-export async function relevoEnCurso(): Promise<Relevo | null> {
-	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'relevo'));
-	const r = f?.valor as Relevo | undefined;
-	return r && Date.now() - Date.parse(r.desde) < RETENCION_MS ? r : null;
+/*
+ * Un cerrojo por máquina: «relevo» el de la máquina del nodo (sensor local y
+ * actualizador) y «relevo:<sensor>» el de cada sensor remoto. Cada auxiliar
+ * solo cambia su propia máquina, así que un remoto (también uno comprometido)
+ * no puede retener el relevo del nodo ni el de otro remoto.
+ */
+const claveRelevo = (sensor: string, remoto: boolean) => (remoto ? `relevo:${sensor}` : 'relevo');
+
+const vivo = (r: Relevo | undefined) =>
+	r && Date.now() - Date.parse(r.desde) < RETENCION_MS ? r : null;
+
+/*
+ * El relevo vivo de la máquina de ese sensor; sin sensor, el de la máquina del
+ * nodo.
+ */
+export async function relevoEnCurso(sensor?: {
+	id: string;
+	remoto: boolean;
+}): Promise<Relevo | null> {
+	const clave = sensor ? claveRelevo(sensor.id, sensor.remoto) : 'relevo';
+	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, clave));
+	return vivo(f?.valor as Relevo | undefined);
+}
+
+/* Todos los relevos vivos, el del nodo primero (para Settings). */
+export async function relevosEnCurso(): Promise<Relevo[]> {
+	const filas = await db
+		.select()
+		.from(s.ajustes)
+		.where(or(eq(s.ajustes.clave, 'relevo'), like(s.ajustes.clave, 'relevo:%')));
+	return filas
+		.map((f) => vivo(f.valor as Relevo))
+		.filter((r): r is Relevo => !!r)
+		.sort((a, b) => Number(a.remoto) - Number(b.remoto));
 }
 
 /*
@@ -777,10 +843,13 @@ export async function relevoEnCurso(): Promise<Relevo | null> {
  * desde que empezó, por si el resultado no llega nunca.
  */
 export async function retenido(sensor?: string) {
-	const r = await relevoEnCurso();
-	if (r && (sensor ? r.sensor === sensor : !r.remoto)) return true;
+	if (sensor) {
+		if (await relevoEnCurso({ id: sensor, remoto: true })) return true;
+		return (await relevoEnCurso())?.sensor === sensor;
+	}
+	if (await relevoEnCurso()) return true;
 	const c = await configuracion();
-	return !sensor && c?.estado === 'aplicando' && Date.now() - Date.parse(c.cuando) < RETENCION_MS;
+	return c?.estado === 'aplicando' && Date.now() - Date.parse(c.cuando) < RETENCION_MS;
 }
 
 /*
@@ -795,7 +864,7 @@ export async function relevoPermitido(sensor: {
 	version: string | null;
 	configuracion: EstadoConfiguracion | null;
 }) {
-	if (await relevoEnCurso()) return null;
+	if (await relevoEnCurso(sensor)) return null;
 	const version = (await cabecera()).cliente.version;
 	if (sensor.remoto) {
 		if (sensor.version !== version) return null;
@@ -818,13 +887,14 @@ export async function relevoPermitido(sensor: {
 }
 
 /*
- * El cerrojo del relevo se toma al decir «aplicando», no al dar permiso: de
- * forma atómica y solo si no hay otro relevo vivo. Nunca se renueva: caduca a
- * los 30 minutos del primer «aplicando». Y cada sensor tiene un número de
- * intentos por versión.
+ * El cerrojo del relevo de su máquina se toma al decir «aplicando», no al dar
+ * permiso: de forma atómica y solo si no hay otro relevo vivo en esa máquina.
+ * Nunca se renueva: caduca a los 30 minutos del primer «aplicando». Y cada
+ * sensor tiene un número de intentos por versión.
  */
 export async function tomarCerrojo(sensor: string, remoto: boolean, version: string) {
-	const r = await relevoEnCurso();
+	const clave = claveRelevo(sensor, remoto);
+	const r = await relevoEnCurso({ id: sensor, remoto });
 	if (r) return r.sensor === sensor;
 	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'relevo-intentos'));
 	const intentos = (f?.valor ?? {}) as Record<string, { version: string; n: number }>;
@@ -833,7 +903,7 @@ export async function tomarCerrojo(sensor: string, remoto: boolean, version: str
 	const valor: Relevo = { sensor, remoto, desde: new Date().toISOString() };
 	const tomado = await db
 		.insert(s.ajustes)
-		.values({ clave: 'relevo', valor })
+		.values({ clave, valor })
 		.onConflictDoUpdate({
 			target: s.ajustes.clave,
 			set: { valor },
@@ -849,7 +919,12 @@ export async function tomarCerrojo(sensor: string, remoto: boolean, version: str
 export async function soltarRelevo(sensor: string) {
 	await db
 		.delete(s.ajustes)
-		.where(and(eq(s.ajustes.clave, 'relevo'), sql`${s.ajustes.valor}->>'sensor' = ${sensor}`));
+		.where(
+			and(
+				or(eq(s.ajustes.clave, 'relevo'), eq(s.ajustes.clave, `relevo:${sensor}`)),
+				sql`${s.ajustes.valor}->>'sensor' = ${sensor}`
+			)
+		);
 }
 
 /*
@@ -863,12 +938,12 @@ export async function informarRelevo(
 ) {
 	const version = (await cabecera()).cliente.version;
 	if (estado === 'aplicando') {
-		const r = await relevoEnCurso();
+		const r = await relevoEnCurso(sensor);
 		if (r && r.sensor !== sensor.id) return false;
 		if (!r && !(await relevoPermitido(sensor))) return false;
 		if (!(await tomarCerrojo(sensor.id, sensor.remoto, version))) return false;
 	} else {
-		if ((await relevoEnCurso())?.sensor !== sensor.id) return false;
+		if ((await relevoEnCurso(sensor))?.sensor !== sensor.id) return false;
 		await soltarRelevo(sensor.id);
 	}
 	const { id, remoto } = sensor;
@@ -1071,7 +1146,9 @@ async function latido(panel: string | null = null): Promise<Latido> {
 		...(await integridadParaLatido()),
 		...entregaParaLatido(sensores.map((x) => x.capacidades?.hechos)),
 		/* La salud de las máquinas de los sensores, resumida (salud-maquina.ts). */
-		...(await saludParaLatido().catch(() => ({})))
+		...(await saludParaLatido().catch(() => ({}))),
+		/* El embudo de los agentes de IA, solo si comparte (obediencia.ts). */
+		...(await agentesParaLatido(comun.comparticion.compartir).catch(() => ({})))
 	};
 }
 
@@ -1080,12 +1157,14 @@ async function enviar(
 	ruta: string,
 	cuerpo: string,
 	espera = 15_000,
-	metodo: 'POST' | 'DELETE' = 'POST'
+	metodo: 'POST' | 'DELETE' = 'POST',
+	extra: Record<string, string> = {}
 ) {
 	return fetch(`${c.panel}${ruta}`, {
 		method: metodo,
 		headers: {
 			'content-type': 'application/json',
+			...extra,
 			...firmarPeticion(c.clavePrivada, c.nodo, metodo, ruta, cuerpo)
 		},
 		body: cuerpo,
@@ -1290,6 +1369,8 @@ export async function latir() {
 		if (v.estado.catalogoPartner !== undefined)
 			await sincronizarCatalogoPartner(c, v.estado.catalogoPartner);
 		await intercambiarInteligencia(c);
+		/* Después, y aparte: un fallo del detalle no impide lo de los indicadores ni lo que sigue. */
+		await subirDetalle(c).catch(apuntarFallo);
 		await guardarRecuperacionPanel(v.estado.recuperacion, v.estado.recuperacionFirmada, c.cliente);
 		if (v.estado.marca !== undefined) await guardarMarcaDelPanel(v.estado.marca);
 		/* Lo último: puede cambiar la dirección del panel para el siguiente latido. */
@@ -1599,14 +1680,44 @@ async function intercambiarInteligencia(c: Canal) {
 		await marcarSubidos(hasta);
 	}
 	if (recibir) {
-		const r = await enviar(c, '/api/nodo/lista', '{}');
-		if (!r.ok) throw new Error(`Central did not deliver the global list: ${r.status}`);
-		await aplicarLista(clavesDelPanel(c), await r.json(), c.nodo, new Date(), () =>
-			anotarFirmaAntigua('lista')
+		/* Con el ETag de la última aplicada, la central contesta 304 (lista-condicional.ts). */
+		await recibirListaGlobal(
+			(cabeceras) => enviar(c, '/api/nodo/lista', '{}', 15_000, 'POST', cabeceras),
+			clavesDelPanel(c),
+			c.nodo,
+			new Date(),
+			() => anotarFirmaAntigua('lista')
 		);
 	} else {
 		await retirarListaGlobal();
+		await olvidarEtagLista();
 	}
+}
+
+/*
+ * El detalle de los eventos (detalle-compartido.ts), si el administrador lo ha encendido:
+ * en lotes que el panel acepta enteros, como mucho DETALLE_POR_VUELTA por vuelta. Si el
+ * panel no lo acepta de este cliente (403), lo leído se descarta y se apunta una vez; con
+ * cualquier otro fallo la marca no avanza y se repite.
+ */
+async function subirDetalle(c: Canal) {
+	if (!(await compartirDetalle())) return;
+	const { eventos, hasta } = await detallePendiente();
+	const { lotes, descartados } = lotesDeDetalle(eventos);
+	if (descartados)
+		console.warn(`[canal] ${descartados} event(s) too large to share in detail were left out`);
+	let aceptado = false;
+	for (const lote of lotes) {
+		const r = await enviar(c, '/api/nodo/detalle', JSON.stringify({ eventos: lote }), 30_000);
+		if (r.status === 403) {
+			await detalleRechazado();
+			break;
+		}
+		if (!r.ok) throw new Error(`Central did not accept the event detail: ${r.status}`);
+		aceptado = true;
+	}
+	if (aceptado) await detalleAceptado();
+	await marcarDetalle(hasta);
 }
 
 /*
@@ -1972,10 +2083,8 @@ async function sincronizarLogo(c: Canal, huellaFirmada: string | null) {
 	}
 	const r = await enviar(c, '/api/nodo/logo', '{}');
 	if (!r.ok) return;
-	const l = (await r.json()) as { tipo: string; datos: string };
-	const b = Buffer.from(l.datos ?? '', 'base64');
-	if (createHash('sha256').update(b).digest('hex') !== huellaFirmada) return;
-	if (!['image/png', 'image/jpeg', 'image/webp'].includes(l.tipo)) return;
+	const l = logoValido(await r.json(), huellaFirmada);
+	if (!l) return;
 	const valor = { huella: huellaFirmada, tipo: l.tipo, datos: l.datos };
 	await db
 		.insert(s.ajustes)

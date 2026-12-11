@@ -183,15 +183,19 @@ func (c *CertificadoSensor) escribir(b []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	// Primero los permisos y después el dueño: el actualizador corre como root sin
+	// más capacidad que CHOWN, y sin CAP_FOWNER no puede cambiar los permisos de un
+	// fichero que ya no es suyo (EPERM). Al revés, el fichero se borraba, el sensor
+	// nunca lo presentaba y cada hora pedía otro (sensor-1 y sensor-2 de KEBAPS).
+	if err := os.Chmod(tmp, 0o640); err != nil {
+		return err
+	}
 	dueno := c.Dueno
 	if dueno == nil {
 		dueno = os.Chown
 	}
 	if err := dueno(tmp, UsuarioSensor, 0); err != nil {
 		return fmt.Errorf("the sensor could not read the new certificate: %w", err)
-	}
-	if err := os.Chmod(tmp, 0o640); err != nil {
-		return err
 	}
 	return os.Rename(tmp, c.Fichero)
 }

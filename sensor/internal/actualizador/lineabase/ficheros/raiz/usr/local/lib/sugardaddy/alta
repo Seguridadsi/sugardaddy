@@ -52,7 +52,7 @@ termina() {
 # 1. Qué ha escrito: panel y código. El formato del código es el que acepta
 # el panel (apps/central, instalador.ts); aquí solo sirve para avisar antes.
 ENTRADA="$(printf '%s' "$ENTRADA" | tr -d '\r')"
-url="$(printf '%s' "$ENTRADA" | grep -oE 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/instalar/[A-Za-z0-9_-]+' | head -1)"
+url="$(printf '%s' "$ENTRADA" | grep -oE 'https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/instalar/[A-Za-z0-9_-]+' | head -1)"
 if [[ -n $url ]]; then
 	[[ $url == https://* ]] || termina 2 "Central must use HTTPS: the line starts with https://. Check what you typed."
 	PANEL="${url%%/instalar/*}"
@@ -80,6 +80,15 @@ if ! flock -n 9; then
 	echo "An enrollment is already in progress (maybe the automatic one). Wait for it to finish and check the status."
 	exit 10
 fi
+# Otra alta pudo acabar entre la comprobación de arriba y el cerrojo: con el cerrojo ya en la
+# mano se vuelve a mirar, o se gastaría otro código y el estado diría «failed» en una máquina
+# ya dada de alta.
+if alta_hecha; then
+	echo "This appliance is already enrolled (console: $(valor_alta consola))."
+	exit 0
+fi
+# Pase lo que pase (también si «llega» termina antes de la etapa 1), no queda el error de curl.
+trap 'rm -f "$SD_RUN/curl.err"' EXIT
 # El proxy de salida, si se puso (opción 8): lo usan curl, la primera etapa e instalar.sh.
 cargar_proxy
 di "Enrolling with Central $PANEL ($( [[ $DESATENDIDO == si ]] && echo unattended || echo from the console ))$( [[ $SUGARDADDY_PROXY != none ]] && echo ", through the proxy $(proxy_visible)")"
@@ -140,7 +149,6 @@ fi
 ETAPA1=/usr/local/lib/sugardaddy/etapa1.sh
 [[ "$(head -c 19 "$ETAPA1" 2> /dev/null)" == '#!/usr/bin/env bash' ]] \
 	|| termina 30 "This image is incomplete (its installer is missing). Download the virtual machine again."
-trap 'rm -f "$SD_RUN/curl.err"' EXIT
 
 # 4. Ejecutarla. Si el panel rechazó el código, o lo que manda no es lo
 # firmado, lo dice y sale con error. A partir del PIN bueno, el código queda
@@ -176,18 +184,19 @@ cat "$SALIDA" >> "$LOG"
 devuelto=no
 (( rc == 75 )) && devuelto=si
 if [[ $devuelto == si ]]; then
-	ultimo="$(grep -m1 '^Sugardaddy:' "$SALIDA" | sed 's/^Sugardaddy: //')"
+	ultimo="$(grep -m1 '^Sugardaddy:' "$SALIDA" | sed 's/^Sugardaddy: //' | sin_control)"
 	[[ -n $ultimo ]] || ultimo="Central could not prepare the installation. The code is still valid: try again in a few minutes."
 	termina 10 "${ultimo^}"
 fi
 if (( rc != 0 )); then
-	ultimo="$(grep -m1 '^Sugardaddy:' "$SALIDA" | sed 's/^Sugardaddy: //')"
+	ultimo="$(grep -m1 '^Sugardaddy:' "$SALIDA" | sed 's/^Sugardaddy: //' | sin_control)"
 	termina 20 "Enrollment was not completed${ultimo:+: $ultimo}. Request a new code in Central (this one is no longer valid) and try again. The details are in \"View the log\"."
 fi
 
-consola="$(sed -n -E 's/^(Node running\. Console at|Nodo en marcha\. Consola en) //p' "$SALIDA" | tail -1)"
-huella="$(sed -n -E 's/.*(the Central fingerprint is|la huella del panel central es): //p' "$SALIDA" | tail -1)"
-raiz="$(sed -n -E 's/.*\((fingerprint|huella) (.*)\)$/\2/p' "$SALIDA" | tail -1)"
+# Lo que sale de la etapa 1 (con datos del panel) se limpia antes de guardarlo y de enseñarlo.
+consola="$(sed -n -E 's/^(Node running\. Console at|Nodo en marcha\. Consola en) //p' "$SALIDA" | tail -1 | sin_control)"
+huella="$(sed -n -E 's/.*(the Central fingerprint is|la huella del panel central es): //p' "$SALIDA" | tail -1 | sin_control)"
+raiz="$(sed -n -E 's/.*\((fingerprint|huella) (.*)\)$/\2/p' "$SALIDA" | tail -1 | sin_control)"
 {
 	echo "fecha=$(date -u +%FT%TZ)"
 	echo "panel=$PANEL"

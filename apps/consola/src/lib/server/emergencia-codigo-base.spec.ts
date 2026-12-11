@@ -19,8 +19,8 @@ try {
 }
 const hayBase = !!process.env.DATABASE_URL;
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const em = hayBase ? await import('./emergencia') : ({} as never);
@@ -136,6 +136,52 @@ describe.skipIf(!hayBase)('código de emergencia', () => {
 		});
 		/* Pasado el cuarto de hora, vuelve a poder. */
 		expect((await em.canjearCodigoEmergencia(c, '10.0.0.7', t + 16 * 60_000)).ok).toBe(true);
+	});
+
+	it('cambiar de dirección dentro del mismo /64 de IPv6 no da intentos nuevos', async () => {
+		const c = await em.nuevoCodigoEmergencia('ana@cliente.es');
+		const t = Date.now();
+		for (let i = 0; i < 5; i++)
+			await em.canjearCodigoEmergencia('AAAA-BBBB', `2001:db8:77:1::${i + 1}`, t);
+		expect(await em.canjearCodigoEmergencia(c, '2001:db8:77:1:9:9:9:9', t)).toEqual({
+			ok: false,
+			motivo: 'frenado'
+		});
+		/* Otro /64 distinto no queda frenado por eso. */
+		expect((await em.canjearCodigoEmergencia(c, '2001:db8:77:2::1', t)).ok).toBe(true);
+	});
+
+	it('lo caducado se tira sin recorrer lo vivo, y de una red solo cuentan los fallos de su ventana', async () => {
+		em._olvidarFallos();
+		const c = await em.nuevoCodigoEmergencia('ana@cliente.es');
+		const t = Date.now();
+		for (let i = 0; i < 30; i++)
+			await em.canjearCodigoEmergencia('AAAA-BBBB', `2001:db8:a${i.toString(16)}::1`, t);
+		expect(em._tamanoFallos()).toBe(30);
+		/* Cuatro fallos viejos y uno reciente de otra red: el cuarto de hora ya pasó para los viejos. */
+		for (let i = 0; i < 4; i++) await em.canjearCodigoEmergencia('AAAA-BBBB', '10.0.0.40', t);
+		const luego = t + 16 * 60_000;
+		await em.canjearCodigoEmergencia('AAAA-BBBB', '10.0.0.41', luego);
+		expect(em._tamanoFallos()).toBe(1);
+		/* Cuatro viejos más uno nuevo no suman cinco. */
+		for (let i = 0; i < 4; i++)
+			await em.canjearCodigoEmergencia('AAAA-BBBB', '10.0.0.42', luego - 60_000);
+		await em.canjearCodigoEmergencia('AAAA-BBBB', '10.0.0.42', luego + 14 * 60_000);
+		expect(
+			(await em.canjearCodigoEmergencia(c, '10.0.0.42', luego + 14 * 60_000 + 1)).motivo
+		).not.toBe('frenado');
+	});
+
+	it('el registro de fallos tiene tope aunque cada intento venga de una red distinta', async () => {
+		em._topeFallos(40);
+		try {
+			const t = Date.now();
+			for (let i = 0; i < 100; i++)
+				await em.canjearCodigoEmergencia('AAAA-BBBB', `2001:db8:${i.toString(16)}::1`, t);
+			expect(em._tamanoFallos()).toBeLessThanOrEqual(40);
+		} finally {
+			em._topeFallos(10_000);
+		}
 	});
 });
 

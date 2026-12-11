@@ -19,7 +19,7 @@
 import { Transform, PassThrough, Readable, pipeline, type Writable } from 'node:stream';
 import { createGzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { db } from './db';
 import { auditar } from './consultas';
 import { identidadSello } from './auditoria-cadena';

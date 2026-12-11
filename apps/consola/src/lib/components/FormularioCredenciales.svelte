@@ -1,5 +1,5 @@
 <script lang="ts">
-	import FormularioParametros from '$lib/components/FormularioParametros.svelte';
+	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
 	import type { EsquemaParametros } from '@sugardaddy/contrato';
 
 	/*

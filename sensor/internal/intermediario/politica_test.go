@@ -518,3 +518,50 @@ func TestSondaConexiones(t *testing.T) {
 		t.Error("otra sonda con NET_ADMIN y root tenía que rechazarse")
 	}
 }
+
+// Un sensor tomado no puede pedir un contenedor «con tope» de memoria o CPU que en la práctica
+// no lo tiene (sondas y acompañantes no llevan manifiesto que los limite).
+func TestTopesAbsolutosDeRecursos(t *testing.T) {
+	sonda := func() map[string]any {
+		return map[string]any{
+			"Image": "r/sensor@sha256:bbbb", "Cmd": []any{"probar-clone3"}, "Labels": map[string]any{"sugardaddy.sonda": "local"},
+			"HostConfig": map[string]any{"NetworkMode": "none", "ReadonlyRootfs": true, "CapDrop": []any{"ALL"},
+				"SecurityOpt": []any{"no-new-privileges"}, "Memory": float64(32 << 20), "MemorySwap": float64(32 << 20), "NanoCpus": float64(5e8), "PidsLimit": float64(16)},
+		}
+	}
+	if _, err := reglasPrueba().Validar(Peticion{Config: sonda()}); err != nil {
+		t.Fatal(err)
+	}
+	for nombre, f := range map[string]func(map[string]any){
+		"1 TB de memoria": func(h map[string]any) { h["Memory"], h["MemorySwap"] = float64(1<<40), float64(1<<40) },
+		"64 CPU":          func(h map[string]any) { h["NanoCpus"] = float64(64e9) },
+	} {
+		c := sonda()
+		f(hc(c))
+		if _, err := reglasPrueba().Validar(Peticion{Config: c}); err == nil {
+			t.Errorf("sonda con %s: tenía que rechazarse", nombre)
+		}
+		c = capturaPrueba()
+		f(hc(c))
+		if _, err := reglasPrueba().Validar(Peticion{Config: c}); err == nil {
+			t.Errorf("captura con %s: tenía que rechazarse", nombre)
+		}
+	}
+}
+
+// El nombre de lo que crea el sensor tiene que ser del suyo: no puede ocupar el de un servicio
+// del nodo ni el que el actualizador da al contenedor anterior.
+func TestNombreDeContenedorEnElEspacioDelSensor(t *testing.T) {
+	for _, malo := range []string{"sugardaddy-sensor-1-anterior", "sugardaddy-consola-1", "consola", "../x", "sd", "sd-con espacio", "sd-" + strings.Repeat("a", 400)} {
+		p := Peticion{Nombre: malo, Config: configPrueba(), Manifiesto: manifiestoPrueba()}
+		if _, err := reglasPrueba().Validar(p); err == nil {
+			t.Errorf("el nombre %q tenía que rechazarse", malo)
+		}
+	}
+	for _, bueno := range []string{"sd-sensor1-t1", "sd_sonda_s1_red", "sd_captura_s1_t.1"} {
+		p := Peticion{Nombre: bueno, Config: configPrueba(), Manifiesto: manifiestoPrueba()}
+		if _, err := reglasPrueba().Validar(p); err != nil {
+			t.Errorf("el nombre %q es válido: %v", bueno, err)
+		}
+	}
+}

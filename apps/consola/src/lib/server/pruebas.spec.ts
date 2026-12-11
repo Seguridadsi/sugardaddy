@@ -10,8 +10,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Evento, Honeycosa, PasosGenerados } from '@sugardaddy/contrato';
 
 /* Sin base de datos: db no se conecta hasta la primera consulta, y aquí no hay ninguna. */
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$app/environment', () => ({ building: true, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
+vi.mock('$app/env', () => ({ building: true, dev: true }));
 
 const { leerHoneycosa, renderizar, validarParametros } = await import('@sugardaddy/contrato');
 const p = await import('./pruebas');
@@ -339,5 +339,26 @@ describe('IP y nonce', () => {
 		const n = Array.from({ length: 50 }, () => p.nuevoNonce());
 		for (const x of n) expect(x).toMatch(/^[a-z0-9]{8}$/);
 		expect(new Set(n).size).toBe(50);
+	});
+});
+
+describe('las órdenes del «Probar» genérico, según el toque de la trampa', () => {
+	it('sin toque, conectar y colgar; con él, la petición de su protocolo', () => {
+		expect(p.ordenesDeToque(undefined, '192.168.41.6', 2241)).toEqual({
+			windows: 'Test-NetConnection -ComputerName 192.168.41.6 -Port 2241',
+			linux: 'nc -vz 192.168.41.6 2241'
+		});
+		expect(
+			p.ordenesDeToque({ protocolo: 'http', ruta: '/api/version' }, '10.0.0.5', 11434)
+		).toEqual({
+			windows: 'curl.exe -s -o NUL "http://10.0.0.5:11434/api/version"',
+			linux: "curl -s -o /dev/null 'http://10.0.0.5:11434/api/version'"
+		});
+		expect(p.ordenesDeToque({ protocolo: 'tls' }, 'fd00::5', 443).linux).toBe(
+			"curl -sk -o /dev/null 'https://[fd00::5]:443/'"
+		);
+		expect(p.ordenesDeToque({ protocolo: 'dns' }, '10.0.0.5', 53).linux).toBe(
+			'nslookup -vc -port=53 sugardaddy-healthcheck.invalid 10.0.0.5'
+		);
 	});
 });

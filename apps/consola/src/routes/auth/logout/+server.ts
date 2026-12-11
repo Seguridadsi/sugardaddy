@@ -1,9 +1,9 @@
 import { redirect } from '@sveltejs/kit';
 import { urlDeCierre } from '@sugardaddy/entra';
-import { configActiva } from '$lib/server/auth/entra-propio';
-import { cerrar } from '$lib/server/auth/sesion';
-import { auditar } from '$lib/server/consultas';
-import { alSalirSoporte } from '$lib/server/soporte';
+import { configActiva } from '#lib/server/auth/entra-propio.ts';
+import { cerrar } from '#lib/server/auth/sesion.ts';
+import { auditar } from '#lib/server/consultas.ts';
+import { alSalirSoporte } from '#lib/server/soporte.ts';
 
 /* Solo POST: que un enlace ajeno no pueda cerrarle la sesión a nadie. */
 export const POST = async ({ url, cookies, locals }) => {
@@ -23,5 +23,8 @@ export const POST = async ({ url, cookies, locals }) => {
 	if (oid?.startsWith('oidc:')) redirect(303, '/sign-in?salida=oidc');
 	const federada = !!oid && !oid.startsWith('local:') && !oid.startsWith('emergencia:');
 	const activa = federada ? await configActiva() : null;
-	redirect(303, activa ? urlDeCierre(activa.config, `${url.origin}/auth/callback`) : '/sign-in');
+	/* El cierre de Entra sale fuera: Kit 3 pide decirlo. */
+	redirect(303, activa ? urlDeCierre(activa.config, `${url.origin}/auth/callback`) : '/sign-in', {
+		external: true
+	});
 };

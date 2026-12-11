@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { ambitoSensor, leerHechos, paraElSensor, recibirHechos } from '$lib/server/anfitrion';
-import { sensorDe } from '$lib/server/sensor';
+import { ambitoSensor, leerHechos, paraElSensor, recibirHechos } from '#lib/server/anfitrion.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * La máquina de un sensor remoto (lib/server/anfitrion.ts, docs/diseno/cortafuegos-anfitrion.md),
@@ -16,7 +17,7 @@ export const GET = async ({ request }) => {
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
 	if (!sensor.remoto) error(403, 'The local sensor shares the node machine');
-	const h = leerHechos(await request.json().catch(() => null));
+	const h = leerHechos(await leerJson(request));
 	if (!h) error(400, 'Expected { docker: { version, fijada, desfasada }, maquina? }');
 	return json({ ok: true, cambios: await recibirHechos(h, ambitoSensor(sensor)) });
 };

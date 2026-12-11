@@ -1,9 +1,9 @@
 import { fail } from '@sveltejs/kit';
-import { estadoSensoresMtls, leerPolitica } from '$lib/server/ca-sensores';
-import { SIN_IDENTIFICADOR, identificador } from '$lib/identificador';
-import { esEntorno } from '$lib/entorno';
-import { exigir } from '$lib/server/auth/permisos';
-import { redDelFormulario } from '$lib/red';
+import { estadoSensoresMtls, leerPolitica } from '#lib/server/ca-sensores.ts';
+import { SIN_IDENTIFICADOR, identificador } from '#lib/identificador.ts';
+import { esEntorno } from '#lib/entorno.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { redDelFormulario } from '#lib/red.ts';
 import {
 	cambiarEntorno,
 	cambiarRed,
@@ -11,24 +11,25 @@ import {
 	retirarSensor,
 	sensores,
 	ultimaCuarentena
-} from '$lib/server/gestion';
-import { listaDestinos } from '$lib/server/destinos';
-import { esCommunity } from '$lib/server/edicion';
+} from '#lib/server/gestion.ts';
+import { listaDestinos } from '#lib/server/destinos.ts';
+import { esCommunity } from '#lib/server/edicion.ts';
 import {
 	ErrorCliente,
 	altaSensorRemoto,
 	consolaParaAlta,
 	lineaSensorRemoto
-} from '$lib/server/sensores-remotos';
-import { nombreConsola } from '$lib/server/direccion-consola';
-import { esLocal, quitarSensorDelAcceso } from '$lib/server/acceso';
-import { normalizarIp } from '$lib/server/pruebas';
-import { silenciosPorObjeto } from '$lib/server/alcance-ficha';
-import { coberturaDeAhora } from '$lib/server/mantenimiento';
-import { serieDe, ultimasMuestras } from '$lib/server/salud-maquina';
-import { estadoCanario } from '$lib/server/canario-estado';
-import { estadoTareas, queHace } from '$lib/server/tareas';
-import { db, schema as esquema } from '$lib/server/db';
+} from '#lib/server/sensores-remotos.ts';
+import { nombreConsola } from '#lib/server/direccion-consola.ts';
+import { esLocal, quitarSensorDelAcceso } from '#lib/server/acceso.ts';
+import { normalizarIp } from '#lib/server/pruebas.ts';
+import { silenciosPorObjeto } from '#lib/server/alcance-ficha.ts';
+import { coberturaDeAhora } from '#lib/server/mantenimiento.ts';
+import { serieDe, ultimasMuestras } from '#lib/server/salud-maquina.ts';
+import { estadoCanario } from '#lib/server/canario-estado.ts';
+import { estadoTareas, queHace } from '#lib/server/tareas.ts';
+import { sensoresActivos } from '#lib/sensores-activos.ts';
+import { db, schema as esquema } from '#lib/server/db/index.ts';
 
 /*
  * La pestaña «Health» (salud-maquina.ts): la última muestra de cada sensor y,
@@ -83,7 +84,7 @@ export const load = async ({ url }) => {
 	return {
 		salud: await salud(
 			url,
-			lista.map((x) => x.id)
+			sensoresActivos(lista).map((x) => x.id)
 		),
 		ahora: Date.now(),
 		baja: url.searchParams.has('baja'),

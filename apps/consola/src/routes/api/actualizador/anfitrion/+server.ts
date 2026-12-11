@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { leerHechos, paraElActualizador, recibirHechos } from '$lib/server/anfitrion';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { leerHechos, paraElActualizador, recibirHechos } from '#lib/server/anfitrion.ts';
 
 /*
  * La máquina del nodo (lib/server/anfitrion.ts, docs/diseno/cortafuegos-anfitrion.md).
@@ -14,7 +15,7 @@ export const GET = async ({ request }) => {
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const h = leerHechos(await request.json().catch(() => null));
+	const h = leerHechos(await leerJson(request));
 	if (!h) error(400, 'Expected { docker: { version, fijada, desfasada }, maquina? }');
 	return json({ ok: true, cambios: await recibirHechos(h) });
 };

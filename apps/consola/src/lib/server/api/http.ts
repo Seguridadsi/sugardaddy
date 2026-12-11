@@ -6,6 +6,7 @@
  * detalles de dentro: el motivo de un rechazo se queda en la auditoría.
  */
 import type { RequestEvent } from '@sveltejs/kit';
+import { QUIENES_API, type QuienApi } from '#lib/filtro-quien.ts';
 import {
 	MAX_EVENTOS,
 	SEVERIDADES_API,
@@ -25,6 +26,7 @@ import {
 import { escribir, type Entrada } from './escritura';
 import { normalizarIp } from '../buscar-ip';
 import { herramientaDeRuta, permite } from './herramientas';
+import { textoSinTokensCebo } from '../cebo-enmascarado';
 import type { FiltroEstadisticas } from './investigar';
 
 const CABECERAS = {
@@ -44,8 +46,12 @@ export class ErrorPeticion extends Error {
 	}
 }
 
+/* Ninguna ruta de baliza sale entera, venga de donde venga en el cuerpo (cebo-enmascarado.ts). */
 export const json = (cuerpo: unknown, estado = 200, extra: Record<string, string> = {}) =>
-	new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CABECERAS, ...extra } });
+	new Response(textoSinTokensCebo(JSON.stringify(cuerpo)), {
+		status: estado,
+		headers: { ...CABECERAS, ...extra }
+	});
 
 export const errorJson = (
 	estado: number,
@@ -278,6 +284,16 @@ export function leerFiltroEventos(q: URLSearchParams): FiltroEventos {
 			throw new ErrorPeticion(400, 'invalid_parameter', 'decoy must be a decoy id.');
 		f.decoy = decoy;
 	}
+	const attacker = q.get('attacker');
+	if (attacker !== null) {
+		if (!(QUIENES_API as readonly string[]).includes(attacker))
+			throw new ErrorPeticion(
+				400,
+				'invalid_parameter',
+				`attacker must be one of ${QUIENES_API.join(', ')}.`
+			);
+		f.attacker = attacker as QuienApi;
+	}
 	const benign = q.get('include_benign');
 	if (benign !== null) {
 		if (benign !== 'true' && benign !== 'false')
@@ -358,7 +374,8 @@ export function sinError<T>(x: T | { error: string }): T {
 export async function servirCon(
 	event: Pick<RequestEvent, 'request' | 'url' | 'getClientAddress'>,
 	alcance: 'read' | 'write',
-	hacer: (ctx: ContextoApi) => Promise<{ estado: 200 | 201 | 204; data?: unknown }>
+	/* Una Response se sirve tal cual: un fichero, que no va en { api_version, data } (pasos.ts). */
+	hacer: (ctx: ContextoApi) => Promise<{ estado: 200 | 201 | 204; data?: unknown } | Response>
 ): Promise<Response> {
 	const ip = ipDe(event);
 	const a = await autenticar(event.request, alcance, ip);
@@ -379,12 +396,14 @@ export async function servirCon(
 			else {
 				const x = await hacer(a.ctx);
 				r =
-					x.estado === 204
-						? new Response(null, {
-								status: 204,
-								headers: { 'cache-control': 'no-store', 'sugardaddy-api-version': VERSION_API }
-							})
-						: json({ api_version: VERSION_API, data: x.data }, x.estado);
+					x instanceof Response
+						? x
+						: x.estado === 204
+							? new Response(null, {
+									status: 204,
+									headers: { 'cache-control': 'no-store', 'sugardaddy-api-version': VERSION_API }
+								})
+							: json({ api_version: VERSION_API, data: x.data }, x.estado);
 			}
 		} catch (e) {
 			if (!(e instanceof ErrorPeticion)) {

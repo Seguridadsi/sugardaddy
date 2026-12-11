@@ -11,7 +11,7 @@
  * pero no atacan. Es de Community: no tira de nada de pago.
  */
 import { and, desc, eq, gte, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
-import { RASTREADORES_IA } from '$lib/agente-compartido';
+import { RASTREADORES_IA } from '#lib/agente-compartido.ts';
 import { db, schema as s } from './db';
 import { nombresTrampas } from './consultas';
 import { panelesDe } from './paneles-ataque';

@@ -17,8 +17,8 @@ try {
 }
 const hayBase = !!process.env.DATABASE_URL && !!process.env.CLAVE_SECRETOS;
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const c = hayBase ? await import('./copias-fuera') : ({} as never);
@@ -143,6 +143,35 @@ describe.skipIf(!hayBase)('copias fuera de la máquina (base)', () => {
 			subidas: [{ nombre: 'sugardaddy-20261116-031500.tar.age', bytes: 1, sha256: SHA }]
 		});
 		expect((await c.leerEstado()).ultimaSubida?.nombre).toBe(NOMBRE);
+	});
+
+	it('un informe con cientos de subidas escribe a lo sumo MAX_SUBIDAS_INFORME filas de auditoría', async () => {
+		const huella = (await c.paraElActualizador()).huella;
+		const contar = async () =>
+			(await db.select().from(s.auditoria).where(like(s.auditoria.accion, 'backup uploaded%')))
+				.length;
+		const antes = await contar();
+		await c.guardarInforme({
+			huella,
+			subidas: Array.from({ length: 500 }, (_, i) => ({
+				nombre: `sugardaddy-20270101-${String(i).padStart(6, '0')}.tar.age`,
+				bytes: 1,
+				sha256: SHA
+			}))
+		});
+		expect((await contar()) - antes).toBe(c.MAX_SUBIDAS_INFORME);
+	});
+
+	it('con más subidas que el tope, la última subida que se enseña es la más nueva', async () => {
+		const huella = (await c.paraElActualizador()).huella;
+		/* El actualizador las manda de la más vieja a la más nueva (remotas.go, Pendientes). */
+		const subidas = Array.from({ length: 25 }, (_, i) => ({
+			nombre: `sugardaddy-20270201-${String(i).padStart(6, '0')}.tar.age`,
+			bytes: 1,
+			sha256: SHA
+		}));
+		await c.guardarInforme({ huella, subidas });
+		expect((await c.leerEstado()).ultimaSubida?.nombre).toBe(subidas[24].nombre);
 	});
 
 	it('la clave de firma de las copias: se guarda, se audita y el kit deja de avisar al guardarlo', async () => {

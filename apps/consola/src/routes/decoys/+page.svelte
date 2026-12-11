@@ -1,18 +1,18 @@
 <script lang="ts">
-	import MoverYRetirar from '$lib/components/MoverYRetirar.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import { pestanaDe } from '$lib/pestanas';
-	import { noAccionables, parteDeRuido, porcentaje, ruidoPorMil } from '$lib/ruido';
-	import { casa } from '$lib/buscar';
+	import MoverYRetirar from '#lib/components/MoverYRetirar.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { noAccionables, parteDeRuido, porcentaje, ruidoPorMil } from '#lib/ruido.ts';
+	import { casa } from '#lib/buscar.ts';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import EstadoTrampa from '$lib/components/EstadoTrampa.svelte';
-	import TablaColocaciones from '$lib/components/TablaColocaciones.svelte';
-	import LogoTrampa from '$lib/components/LogoTrampa.svelte';
-	import { dondeVisible, estaPuesta, nombreTipo } from '$lib/formato';
-	import { alternar, ordenar, type Clave } from '$lib/orden-tabla';
-	import { puede } from '$lib/permisos';
+	import EstadoTrampa from '#lib/components/EstadoTrampa.svelte';
+	import TablaColocaciones from '#lib/components/TablaColocaciones.svelte';
+	import LogoTrampa from '#lib/components/LogoTrampa.svelte';
+	import { dondeVisible, estaPuesta, nombreTipo } from '#lib/formato.ts';
+	import { alternar, ordenar, type Clave } from '#lib/orden-tabla.ts';
+	import { puede } from '#lib/permisos.ts';
 
 	let { data, form } = $props();
 	const opera = $derived(puede(page.data.usuario?.roles ?? [], 'desplegar'));
@@ -331,7 +331,7 @@
 	{/if}
 
 	<section class="panel">
-		<table>
+		<table aria-label="Honeypots">
 			<thead>
 				<tr>
 					{#if opera}
@@ -498,7 +498,7 @@
 			non-actionable events per 1,000 honeypots per month
 		</p>
 		{#if ruidosas.length}
-			<table>
+			<table aria-label="Non-actionable events by honeypot">
 				<thead>
 					<tr>
 						<th>Honeypot</th>

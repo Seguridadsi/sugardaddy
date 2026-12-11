@@ -4,12 +4,13 @@
  * transacción.
  */
 import { revocarCertificados } from './ca-sensores';
-import { porDireccion } from '$lib/red';
+import { porDireccion } from '#lib/red.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { EJECUTORES } from '@sugardaddy/contrato';
-import { avisosSensor, resumenMotor } from '$lib/capacidades';
-import type { Entorno } from '$lib/entorno';
+import { avisosSensor, resumenMotor } from '#lib/capacidades.ts';
+import { avisoDeCompatibilidad, HECHO_COMPATIBILIDAD } from '#lib/compatibilidad.ts';
+import type { Entorno } from '#lib/entorno.ts';
 import { trasHecho, trasParar, trasQuitado, trasRetirar } from './colocacion';
 import { marcarColocada, marcarRetirada, marcarRetirando } from './colocaciones';
 import { db, schema as s } from './db';
@@ -63,6 +64,7 @@ export async function sensores() {
 			remoto: s.sensores.remoto,
 			direccion: s.sensores.direccion,
 			version: s.sensores.version,
+			versionAgente: s.sensores.versionAgente,
 			consolaIp: s.sensores.consolaIp,
 			retirado: s.sensores.retirado,
 			configuracion: s.sensores.configuracion,
@@ -95,6 +97,11 @@ export async function sensores() {
 			vivo: !f.retirado && !!f.ultimoLatido && ahora - f.ultimoLatido.getTime() < LATIDO_MAXIMO,
 			motor: resumenMotor(capacidades?.motor),
 			avisos: avisosSensor(capacidades),
+			/* Lo que el propio agente dice de si encaja con esta consola (hecho sensor.compatibilidad). */
+			compatibilidad: avisoDeCompatibilidad(
+				capacidades?.hechos?.[HECHO_COMPATIBILIDAD],
+				!!f.retirado
+			),
 			ips,
 			/* Por dónde se le ve desde internet, si se sabe (ip-publica-sensor.ts). */
 			ipPublica: ipPublicaSensor(ips, direccion, capacidades?.hechos?.['red.ipPublica']?.valor)
@@ -643,7 +650,15 @@ export async function trampaHecha(
 	});
 }
 
-export async function auditoria(filtro: string, limite = 300) {
+/* Las entradas de auditoría que enseña Audit logs de una vez. */
+export const FILAS_AUDITORIA = 300;
+
+/*
+ * Las más recientes que casan con el filtro y si hay más que no caben. Se lee una fila de más
+ * (limite + 1) en vez de contar: la auditoría solo crece y contar con un ILIKE sobre el detalle
+ * es un barrido entero, justo lo que se evita al acotar.
+ */
+export async function auditoriaPagina(filtro: string, limite = FILAS_AUDITORIA) {
 	const f = filtro.trim().replace(/[%_\\]/g, '');
 	const filas = await db
 		.select()
@@ -658,8 +673,16 @@ export async function auditoria(filtro: string, limite = 300) {
 				: undefined
 		)
 		.orderBy(desc(s.auditoria.id))
-		.limit(limite);
-	return filas.map((a) => ({ ...a, cuando: a.cuando.toISOString() }));
+		.limit(limite + 1);
+	const hayMas = filas.length > limite;
+	return {
+		filas: filas.slice(0, limite).map((a) => ({ ...a, cuando: a.cuando.toISOString() })),
+		hayMas
+	};
+}
+
+export async function auditoria(filtro: string, limite = FILAS_AUDITORIA) {
+	return (await auditoriaPagina(filtro, limite)).filas;
 }
 
 /* Lo último que no pudo guardarse como evento, para revisarlo. */

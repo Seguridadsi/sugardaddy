@@ -1,16 +1,25 @@
 import { fail } from '@sveltejs/kit';
-import { abrir } from '$lib/server/auth/sesion';
-import { canjearCodigoEmergencia } from '$lib/server/emergencia';
+import { abrir } from '#lib/server/auth/sesion.ts';
+import { canjearCodigoEmergencia } from '#lib/server/emergencia.ts';
 
 /*
  * Entrar con el código de emergencia (el que enseñó el instalador). No se
  * redirige: la respuesta trae el código siguiente, que hay que enseñar una vez
  * antes de seguir, porque el que se ha usado ya no vale.
  */
+/* Sin dirección fiable (proxy mal puesto) no se rompe: cae en la clave compartida del freno. */
+function ipDe(getClientAddress: () => string): string {
+	try {
+		return getClientAddress() || 'sin-ip';
+	} catch {
+		return 'sin-ip';
+	}
+}
+
 export const actions = {
 	codigo: async ({ request, cookies, getClientAddress }) => {
 		const codigo = String((await request.formData()).get('codigo') ?? '').slice(0, 80);
-		const r = await canjearCodigoEmergencia(codigo, getClientAddress());
+		const r = await canjearCodigoEmergencia(codigo, ipDe(getClientAddress));
 		if (!r.ok)
 			return fail(r.motivo === 'frenado' ? 429 : 400, {
 				error:

@@ -1,0 +1,16 @@
+{
+	"descripcion": "Instalación nueva: el instalador deja CONSOLA_NACE_CERRADA=2, la red de la máquina y la IP de la sesión SSH, y ninguna lista. Entran la red de la máquina y esa IP; el resto, no.",
+	"entorno": {
+		"CONSOLA_NACE_CERRADA": "2",
+		"SENSOR_LOCAL_RED": "10.70.0.0/24",
+		"CONSOLA_ACCESO_PROPUESTA": "192.168.5.9"
+	},
+	"respuesta": {
+		"estado": "restringida",
+		"redes": ["10.70.0.0/24", "192.168.5.9"],
+		"huella": "HUELLA"
+	},
+	"pedido": { "abierta": false, "redes": ["10.70.0.0/24", "192.168.5.9"] },
+	"entran": ["10.70.0.44", "192.168.5.9"],
+	"noEntran": ["203.0.113.9", "192.168.5.10", "10.71.0.1"]
+}

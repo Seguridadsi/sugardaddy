@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./db', () => ({ db: {}, schema: {} }));
 vi.mock('./sensor', () => ({ MOTIVO_REPETIDO: 'r', MOTIVO_DUPLICADO: 'd' }));
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
 
 const { mismoEvento, idDeLinea } = await import('./repetidos-rotos');
 const { enmascararLinea, mascara } = await import('./credenciales-protegidas');

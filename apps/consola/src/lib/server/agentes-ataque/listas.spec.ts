@@ -24,6 +24,9 @@ describe('listas de ThreatDefence en el nodo', () => {
 
 	it('reconoce la consola de un framework de ataque y nada más', () => {
 		expect(consolaEn('1.13.183.49')).toMatchObject({ agente: 'ARTEX', version: null });
+		/* Con la confianza y la fecha de revisión de la lista de la imagen (punto 8). */
+		expect(consolaEn('1.13.183.49')?.confianza).toMatch(/^(high|medium)$/);
+		expect(consolaEn('1.13.183.49')?.revisar).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(consolaEn('8.8.8.8')).toBeNull();
 		/* No se deja engañar por las propiedades de los objetos. */
 		expect(consolaEn('__proto__')).toBeNull();
@@ -90,7 +93,7 @@ describe('listas de ThreatDefence en el nodo', () => {
 		expect(consolaEn('1.13.183.49')).not.toBeNull();
 		const nueva = {
 			...l,
-			fuente: { ...l.fuente, commit: 'a'.repeat(40), fecha: '2026-12-01T00:00:00Z' },
+			fuente: { ...l.fuente, commit: 'a'.repeat(40), fecha: '2026-12-11T00:00:00Z' },
 			consolas: { '9.9.9.9': ['HexStrike', 8888, '2026-11-30'] as [string, number, string] }
 		};
 		expect(adoptarListas(nueva, 'registro')).toBe('adoptada');

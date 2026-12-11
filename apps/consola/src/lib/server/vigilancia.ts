@@ -9,7 +9,7 @@
  * que una transacción acabe tarde: lo que no llegó se vuelve a mandar.
  */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import type { AtencionIncidente, IncidenteSubido } from '@sugardaddy/canal';
 import { auditar, nombresTrampas } from './consultas';
 import { db, schema as s } from './db';

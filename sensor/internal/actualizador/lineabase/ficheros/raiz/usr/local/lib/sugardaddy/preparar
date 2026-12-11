@@ -127,10 +127,13 @@ systemctl enable --now auditd.service >/dev/null 2>&1 || echo "WARNING: auditd d
 # aquí solo se da de alta en Docker. sd-motor lo usa si Docker lo tiene; si algo
 # falla, las trampas van con runc y los perfiles de Sugardaddy, y el panel lo dice
 # (motor.aislamiento).
-if [[ -x /usr/local/bin/runsc ]] && ! docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"runsc"'; then
+# grep -q sale en cuanto casa y, con pipefail, cerraría la tubería antes de tiempo (SC2337):
+# el texto se guarda y se le da a grep por «<<<».
+runtimes_docker() { docker info --format '{{json .Runtimes}}' 2>/dev/null || true; }
+if [[ -x /usr/local/bin/runsc ]] && ! grep -q '"runsc"' <<<"$(runtimes_docker)"; then
 	estado preparar "enabling gVisor for the decoys…"
 	if /usr/local/bin/runsc install >/dev/null 2>&1 && systemctl restart docker.service \
-		&& docker info --format '{{json .Runtimes}}' | grep -q '"runsc"'; then
+		&& grep -q '"runsc"' <<<"$(runtimes_docker)"; then
 		echo "gVisor: $(/usr/local/bin/runsc --version 2>/dev/null | head -1)"
 	else
 		echo "WARNING: gVisor could not be enabled; decoys run with runc and the Sugardaddy profiles"
@@ -142,7 +145,7 @@ fi
 # la imagen se construyó con USERNS_REMAP=si (apagado de serie hasta probarlo en un
 # appliance de verdad). Aquí aún no hay nodo: solo cambia daemon.json. Si falla, sigue
 # sin él y lo dice.
-if [[ ${USERNS_REMAP:-no} == si ]] && ! /usr/local/lib/sugardaddy/userns estado | grep -q '^on'; then
+if [[ ${USERNS_REMAP:-no} == si ]] && ! grep -q '^on' <<<"$(/usr/local/lib/sugardaddy/userns estado)"; then
 	estado preparar "enabling user namespaces for the decoys…"
 	/usr/local/lib/sugardaddy/userns activar \
 		|| echo "WARNING: userns-remap could not be enabled; decoys run without it (see /var/log/sugardaddy/userns.log)"

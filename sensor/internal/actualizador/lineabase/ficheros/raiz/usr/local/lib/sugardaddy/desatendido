@@ -8,6 +8,13 @@
 # Cada código se intenta una sola vez si el panel lo rechaza (ya está gastado);
 # si no se llega al panel o la máquina aún no está lista, se reintenta cada
 # minuto, sin límite, porque el código no se ha gastado.
+#
+# El PIN de la línea (clave pin=, KVP SugardaddyPin) va a la primera etapa como
+# SUGARDADDY_PIN. Cada PIN equivocado gasta uno de los intentos de la línea, así
+# que un PIN que el panel rechaza no se vuelve a probar con el mismo código (ni
+# tras reiniciar): se espera a que la fuente traiga otro, o se da de alta desde
+# la pantalla. Sin PIN, la primera etapa sale sin gastar nada y la pantalla
+# dice que se dé de alta desde ella.
 set -uo pipefail
 # shellcheck source=comun.sh
 . /usr/local/lib/sugardaddy/comun.sh
@@ -15,6 +22,8 @@ exec >> "$SD_LOG/desatendido.log" 2>&1
 echo "== $(date '+%F %T') desatendido"
 
 leer_codigo() { /usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^alta=//p'; }
+leer_pin() { /usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^pin=//p'; }
+PIN_MALO=$SD_ESTADO/desatendido-pin-malo
 
 # Community: no hay código, hay el nombre de la empresa (clave empresa=). Con él se
 # instala la última Community firmada en cuanto la máquina está preparada. Sin él no
@@ -69,12 +78,35 @@ if grep -qx "$huella" "$SD_ESTADO/desatendido-gastados" 2>/dev/null; then
 	exit 0
 fi
 
+avisado=""
 while ! alta_hecha; do
-	/usr/local/lib/sugardaddy/alta --desatendido "$codigo"
+	pin="$(leer_pin)"
+	huella_pin=""
+	if [[ -n $pin ]]; then
+		huella_pin="$(printf '%s:%s' "$codigo" "$pin" | sha256sum | cut -c1-16)"
+		if grep -qx "$huella_pin" "$PIN_MALO" 2> /dev/null; then
+			if [[ $avisado != "$huella_pin" ]]; then
+				echo "Central did not accept this PIN: waiting for another one (or enroll from the screen)."
+				estado alta "failed: Central did not accept the unattended PIN; enroll from this screen with the same code, or change the PIN where the VM reads it"
+				avisado=$huella_pin
+			fi
+			sleep 60
+			continue
+		fi
+	fi
+	SUGARDADDY_PIN="$pin" /usr/local/lib/sugardaddy/alta --desatendido "$codigo"
 	rc=$?
 	case $rc in
 		0) exit 0 ;;
-		10 | 30) sleep 60 ;;
+		10 | 30)
+			# alta deja en el estado lo que dijo la primera etapa: «The PIN is not
+			# correct. N attempts left…» o «The PIN has 6 digits.».
+			if [[ -n $huella_pin ]] && leer_estado alta | grep -qi '^failed: the pin '; then
+				echo "$huella_pin" >> "$PIN_MALO"
+				continue
+			fi
+			sleep 60
+			;;
 		*)
 			echo "$huella" >> "$SD_ESTADO/desatendido-gastados"
 			exit 0

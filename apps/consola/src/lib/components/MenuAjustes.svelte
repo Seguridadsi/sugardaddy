@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { GRUPOS_AJUSTES, PAGINAS_AJUSTES } from '$lib/ajustes-menu';
+	import { GRUPOS_AJUSTES, PAGINAS_AJUSTES } from '#lib/ajustes-menu.ts';
 
 	let { actual }: { actual: string } = $props();
 

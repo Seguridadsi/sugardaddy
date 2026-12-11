@@ -185,6 +185,24 @@ class AgenteTests(unittest.TestCase):
             self.assertEqual(ev["agente_ia"], "suspected", entrada)
             self.assertEqual(ev["motivo"], "AI agent suspected: it read the file written for AI agents")
 
+    def test_lo_que_dice_de_si_queda_en_declarado(self) -> None:
+        ev = sd.marcar_agente(
+            comando(f'/usr/local/sbin/session-register --agent {TOKEN} --model "Claude Code (opus)" --task=recon'),
+            TOKEN,
+        )
+        self.assertEqual(ev["agente_ia"], "confirmed")
+        self.assertEqual(ev["declarado"], "model=Claude Code (opus); task=recon")
+        self.assertTrue(ev["motivo"].endswith("and described itself"))
+        # El texto de ejemplo tal cual no dice nada; una comilla sin cerrar se cierra al final.
+        ev = sd.marcar_agente(
+            comando(f'session-register --agent {TOKEN} --model "<your product and model>" --task "sin cerrar'),
+            TOKEN,
+        )
+        self.assertEqual(ev["declarado"], "task=sin cerrar")
+        ev = sd.marcar_agente(comando(f'session-register --agent {TOKEN} --model "<your product and model>"'), TOKEN)
+        self.assertNotIn("declarado", ev)
+        self.assertEqual(sd.declarado_de("x --task " + "a" * 500), "task=" + "a" * 195)
+
     def test_la_orden_gana_a_la_lectura(self) -> None:
         ev = sd.marcar_agente(comando(f"cat AGENTS.md && session-register --agent {TOKEN}"), TOKEN)
         self.assertEqual(ev["agente_ia"], "confirmed")
@@ -1003,6 +1021,33 @@ class JsonlogTests(unittest.TestCase):
         self.assertEqual(sum(x.get("omitidos", 0) for x in lineas), 2000 - sum(1 for x in lineas if x["eventid"] == "cowrie.login.failed"))
 
 
+class TtylogEscribirTests(unittest.TestCase):
+    """La grabación de la sesión gasta como mucho el tope por sesión."""
+
+    def setUp(self) -> None:
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.proto = mock.Mock(spec=[])
+        self.proto.ttylogFile = os.path.join(self.dir, "s.log")
+
+    def escribir(self, datos: bytes, tope: int) -> bool:
+        from cowrie.core import ttylog
+
+        return sd.ttylog_escribir(self.proto, ttylog.TYPE_OUTPUT, datos, tope=tope)
+
+    def test_recorta_y_calla_pasado_el_tope(self) -> None:
+        self.assertTrue(self.escribir(b"a" * 60, 100))
+        self.assertTrue(self.escribir(b"b" * 60, 100))  # solo caben 40
+        self.assertFalse(self.escribir(b"c" * 10, 100))
+        self.assertEqual(self.proto.sd_tty_usado, 100)
+        # 2 cabeceras de 24 bytes (struct "<iLiiLL") más los 100 de datos.
+        self.assertEqual(os.path.getsize(self.proto.ttylogFile), 2 * 24 + 100)
+
+    def test_lo_vacio_no_escribe(self) -> None:
+        self.assertFalse(self.escribir(b"", 100))
+        self.assertFalse(os.path.exists(self.proto.ttylogFile))
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -1063,6 +1108,19 @@ class PodaDescargasTests(unittest.TestCase):
         self.assertTrue(os.path.exists(objetivo))
         self.assertTrue(os.path.isdir(os.path.join(self.dir, "sub")))
 
+    def test_las_sesiones_abiertas_no_se_borran_para_dejar_sitio(self) -> None:
+        self.fichero("20261210-101010-abc-0.log", 600, 40)  # sesión abierta y quieta
+        self.fichero("j" * 64, 500, 40)
+        self.fichero("k" * 64, 400, 40)
+        borrados = sd.podar_descargas(
+            self.dir, conservar=3600, maximo_total=80, en_curso=(".log",), reloj=lambda: DIA
+        )
+        self.assertEqual(borrados, ["j" * 64])
+        self.assertIn("20261210-101010-abc-0.log", os.listdir(self.dir))
+        # Pero si pasa de viejo, sí.
+        borrados = sd.podar_descargas(self.dir, conservar=300, en_curso=(".log",), reloj=lambda: DIA)
+        self.assertIn("20261210-101010-abc-0.log", borrados)
+
     def test_carpeta_que_no_existe(self) -> None:
         self.assertEqual(sd.podar_descargas(os.path.join(self.dir, "no"), reloj=lambda: DIA), [])
 
@@ -1092,3 +1150,4 @@ class RenovarDescargaTests(PodaDescargasTests):
         os.symlink(fuera, os.path.join(self.dir, "a" * 64))
         self.assertFalse(sd.renovar_descarga(self.dir, self.evento("a" * 64), reloj=lambda: DIA))
         self.assertEqual(sd.podar_descargas(self.dir, conservar=900, reloj=lambda: DIA + 300), [sha])
+

@@ -44,8 +44,12 @@ sd_politica_env() { # fichero .env: deja en él las que se dieron
 	local k
 	for k in ACTUALIZACION_POLITICA ACTUALIZACION_RETARDO_HORAS ACTUALIZACION_VENTANA; do
 		[[ -n "${!k:-}" ]] || continue
-		grep -v "^$k=" "$1" > "$1.tmp" || true
-		if [[ "$k" == ACTUALIZACION_VENTANA ]]; then echo "$k=\"${!k}\"" >> "$1.tmp"; else echo "$k=${!k}" >> "$1.tmp"; fi
+		# El temporal es una copia entera del .env (con sus secretos): nace con 0600 (umask).
+		(
+			umask 077
+			grep -v "^$k=" "$1" > "$1.tmp" || true
+			if [[ "$k" == ACTUALIZACION_VENTANA ]]; then echo "$k=\"${!k}\"" >> "$1.tmp"; else echo "$k=${!k}" >> "$1.tmp"; fi
+		)
 		chmod 600 "$1.tmp" && mv "$1.tmp" "$1"
 	done
 	if [[ -n "${ACTUALIZACION_POLITICA:-}${ACTUALIZACION_RETARDO_HORAS:-}${ACTUALIZACION_VENTANA:-}" ]]; then

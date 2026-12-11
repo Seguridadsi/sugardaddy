@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { etapa1DelNodo } from '$lib/server/sensores-remotos';
+import { etapa1DelNodo } from '#lib/server/sensores-remotos.ts';
 
 /*
  * La primera etapa del instalador de Cloud, tal como va en la versión firmada del nodo

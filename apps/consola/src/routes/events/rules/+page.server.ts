@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { rango } from '@sugardaddy/canal';
-import { exigir } from '$lib/server/auth/permisos';
-import { puede } from '$lib/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { puede } from '#lib/permisos.ts';
 import {
 	ESTADOS_TRIAJE,
 	borrarReglaTriaje,
@@ -10,9 +10,9 @@ import {
 	nombresTrampas,
 	reglasTriaje,
 	type EstadoTriaje
-} from '$lib/server/consultas';
-import { migrados } from '$lib/server/origenes-comun';
-import { CRITERIOS_TRIAJE, type CriterioTriaje } from '$lib/server/triaje-auto';
+} from '#lib/server/consultas.ts';
+import { migrados } from '#lib/server/origenes-comun.ts';
+import { CRITERIOS_TRIAJE, type CriterioTriaje } from '#lib/server/triaje-auto.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

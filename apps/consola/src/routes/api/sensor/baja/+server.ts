@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { bajaParaSensorRemoto, sensorRemotoPasadoACommunity } from '$lib/server/canal';
-import { sensorDe } from '$lib/server/sensor';
+import { bajaParaSensorRemoto, sensorRemotoPasadoACommunity } from '#lib/server/canal.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * La baja en el panel y el paso a Community de un sensor remoto, que sigue a su nodo (D3-A,
@@ -18,7 +19,7 @@ export const GET = async ({ request }) => {
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
 	if (!sensor.remoto) error(403, 'The local sensor follows the node updater');
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (!b || typeof b !== 'object') error(400, 'Expected { nodo, cliente, aviso }');
 	if (!(await sensorRemotoPasadoACommunity(sensor.id, b)))
 		error(409, 'This node has not moved to Community with that offboarding notice');

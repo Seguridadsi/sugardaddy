@@ -19,7 +19,7 @@
 import { and, eq, gte, isNull, sql } from 'drizzle-orm';
 import { puertosPublicados, validarParametros, viaDe } from '@sugardaddy/contrato';
 import type { CargaContenedor, Honeycosa } from '@sugardaddy/contrato';
-import { entornoDe, type Entorno } from '$lib/entorno';
+import { entornoDe, type Entorno } from '#lib/entorno.ts';
 import { db, schema as s } from '../db';
 import type { PiezaPeticion } from '../db/schema';
 import {

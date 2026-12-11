@@ -11,9 +11,15 @@
  * Es de la edición Community: vale para lo que se siembra a mano. Lo que coloca un conector
  * (SharePoint, OneDrive) es de Cloud y vive en conectores/.
  */
-import { randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, lte, ne, notInArray } from 'drizzle-orm';
-import type { Honeycosa, PasosGenerados } from '@sugardaddy/contrato';
+import { createHash, randomBytes } from 'node:crypto';
+import { and, desc, eq, inArray, lte, ne, notInArray, sql } from 'drizzle-orm';
+import {
+	origenEvidencia,
+	type Honeycosa,
+	type OrigenEvidencia,
+	type PasosGenerados
+} from '@sugardaddy/contrato';
+import { honeycosas } from './catalogo';
 import { db, schema as s } from './db';
 import type { EstadoColocacion, ReferenciaColocacion } from './db/schema';
 import type { Bd, Tx } from './destinos';
@@ -179,14 +185,56 @@ export async function marcarVista(
 	id: string,
 	v: { esta: boolean; motivo?: string | null; ahora?: Date }
 ): Promise<void> {
+	const ahora = v.ahora ?? new Date();
 	await tx
 		.update(s.colocaciones)
 		.set(
 			v.esta
-				? { estado: 'colocada', motivo: null, vista: v.ahora ?? new Date() }
-				: { estado: 'perdida', motivo: v.motivo ?? 'colocacion.perdida' }
+				? { estado: 'colocada', motivo: null, vista: ahora, mirada: ahora }
+				: { estado: 'perdida', motivo: v.motivo ?? 'colocacion.perdida', mirada: ahora }
 		)
 		.where(and(eq(s.colocaciones.id, id), inArray(s.colocaciones.estado, ['colocada', 'perdida'])));
+}
+
+/* Cada cuánto mira un conector que lo colocado siga ahí: lo puesto y lo que se dio por perdido. */
+export const MIRAR_COLOCADAS_MS = 6 * 60 * 60_000;
+
+/*
+ * ¿Toca volver a mirar esta colocación? Una «Missing» se recomprueba con la misma cadencia que
+ * una puesta, para que se arregle sola cuando alguien devuelve el fichero o el script: la
+ * cadencia sale de la última vez que se miró (`mirada`), no de la última que estaba (`vista`).
+ */
+export function tocaMirar(
+	c: { vista: Date | null; mirada: Date | null },
+	ahora: Date,
+	cada = MIRAR_COLOCADAS_MS
+): boolean {
+	const ultima = c.mirada ?? c.vista;
+	return !ultima || ultima.getTime() <= ahora.getTime() - cada;
+}
+
+/* Códigos con que un conector degrada una trampa cuando lo colocado desaparece o lo cambian. */
+const CODIGOS_DE_PERDIDA = ['conector.perdida', 'conector.cambiada', 'intune.perdida'];
+
+/*
+ * Lo colocado ha vuelto a estar: la trampa que se degradó por perderse recupera su estado
+ * (comprobada si ya había recibido algún evento suyo, puesta si no) y pierde el motivo.
+ */
+export async function trampaRecuperada(tx: Bd, trampa: string, ahora = new Date()): Promise<void> {
+	await tx
+		.update(s.trampas)
+		.set({
+			colocacion: sql`case when ${s.trampas.comprobada} is not null then 'comprobada' else 'colocada' end`,
+			colocacionMotivo: null,
+			colocacionCuando: ahora
+		})
+		.where(
+			and(
+				eq(s.trampas.id, trampa),
+				eq(s.trampas.colocacion, 'degradada'),
+				inArray(s.trampas.colocacionMotivo, CODIGOS_DE_PERDIDA)
+			)
+		);
 }
 
 /* Rotar: la vieja queda sustituida (retirada por «rotada») y la nueva la nombra. */
@@ -308,6 +356,8 @@ export type FilaInventario = {
 	ubicacion: string;
 	web: string | null;
 	plantillaVersion: string | null;
+	/* De dónde sale la prueba de este ejemplar (por su vía); nula si el módulo ya no está en el catálogo. */
+	origenEvidencia: OrigenEvidencia | null;
 	estado: EstadoColocacion;
 	etiqueta: string;
 	motivo: string | null;
@@ -329,6 +379,68 @@ export type FilaInventario = {
 	/* El código de por qué se retiró (manual, caducada, rotada, trampa-retirada): la API y el CSV. */
 	retiradaCodigo: string | null;
 	sha256: string | null;
+	/* El registro del ejemplar (D7): ver idsDeEjemplar, validacionDe y evidenciaDe. */
+	tokenId: string | null;
+	artifactId: string | null;
+	validacion: ValidacionColocacion | null;
+	evidencia: EvidenciaColocacion;
+};
+
+/*
+ * Identificadores del ejemplar que se pueden compartir sin regalar nada (D7: `token_id`,
+ * `artifact_id`). El token de la baliza es lo que dispara el aviso: nunca sale tal cual, solo
+ * su huella (`tok-` y 16 hex del SHA-256 del token), que sirve para citarlo y no para
+ * activarlo. El del documento es `art-` y los 16 primeros hex del SHA-256 del fichero
+ * colocado: quien lo tenga puede comprobarlo con `sha256sum`, y un documento acuñado otra
+ * vez con la plantilla de hoy (aunque conserve el token) es otro ejemplar.
+ */
+export function idsDeEjemplar(
+	token: string | null,
+	sha256: string | null
+): { tokenId: string | null; artifactId: string | null } {
+	return {
+		tokenId: token ? `tok-${createHash('sha256').update(token).digest('hex').slice(0, 16)}` : null,
+		artifactId:
+			sha256 && /^[0-9a-f]{16,}$/i.test(sha256) ? `art-${sha256.slice(0, 16).toLowerCase()}` : null
+	};
+}
+
+/* La última prueba de punta a punta de la trampa (canario.ts), solo de la colocación abierta. */
+export type ValidacionColocacion = {
+	resultado: 'passed' | 'failed' | 'manual' | 'not_testable' | 'error';
+	comprobada: string;
+	ultimoOk: string | null;
+	segundos: number | null;
+	fallosSeguidos: number;
+};
+
+const RESULTADO_CANARIO: Record<string, ValidacionColocacion['resultado']> = {
+	ok: 'passed',
+	'no-llego': 'failed',
+	manual: 'manual',
+	'no-se-puede': 'not_testable',
+	error: 'error'
+};
+
+/*
+ * Las señales que ha dado la trampa mientras esta copia estuvo puesta (de su siembra a su
+ * retirada), sin los toques de prueba, y el último evento para abrirlo. Es la cadena de
+ * evidencias por ejemplar: cada evento ya va encadenado y firmado (eventos.hash).
+ */
+export type EvidenciaColocacion = {
+	senales: number;
+	primera: string | null;
+	ultima: string | null;
+	ultimoEvento: string | null;
+	pruebas: number;
+};
+
+const SIN_EVIDENCIA: EvidenciaColocacion = {
+	senales: 0,
+	primera: null,
+	ultima: null,
+	ultimoEvento: null,
+	pruebas: 0
 };
 
 /*
@@ -363,7 +475,15 @@ export async function inventario(
 	const sustituidas = new Set(
 		abiertas.filter(({ c }) => c.estado === 'pendiente' && c.sustituye).map(({ c }) => c.sustituye)
 	);
-	return [...abiertas, ...cerradas].map(({ c, caduca, rotarDias }) => {
+	const filas = [...abiertas, ...cerradas];
+	const { validaciones, evidencias } = await registroDeEjemplares(
+		bd,
+		filas.map(({ c }) => c),
+		ahora
+	);
+	const catalogo = new Map(honeycosas().map((h) => [h.id, h]));
+	return filas.map(({ c, caduca, rotarDias }) => {
+		const h = catalogo.get(c.modulo);
 		const venc = vencimientos(c, { caduca: caduca ?? null, rotarDias: rotarDias ?? null }, ahora);
 		return {
 			id: c.id,
@@ -376,6 +496,7 @@ export async function inventario(
 			ubicacion: c.ubicacion,
 			web: c.referencia?.web ?? null,
 			plantillaVersion: c.plantillaVersion,
+			origenEvidencia: h ? origenEvidencia(h, c.via) : null,
 			estado: c.estado,
 			etiqueta:
 				c.estado === 'pendiente' && c.sustituye
@@ -396,9 +517,74 @@ export async function inventario(
 			retirada: c.retirada?.toISOString() ?? null,
 			retiradaPor: c.retiradaPor ? (RETIRADA_POR[c.retiradaPor] ?? c.retiradaPor) : null,
 			retiradaCodigo: c.retiradaPor,
-			sha256: c.sha256
+			sha256: c.sha256,
+			...idsDeEjemplar(c.baliza, c.sha256),
+			validacion: validaciones.get(c.id) ?? null,
+			evidencia: evidencias.get(c.id) ?? SIN_EVIDENCIA
 		};
 	});
+}
+
+type FilaColocacionBd = typeof s.colocaciones.$inferSelect;
+
+/* Validación (solo de las abiertas con trampa) y evidencia de cada colocación, en dos consultas. */
+async function registroDeEjemplares(bd: Bd, filas: FilaColocacionBd[], ahora: Date) {
+	const validaciones = new Map<string, ValidacionColocacion>();
+	const evidencias = new Map<string, EvidenciaColocacion>();
+	const trampas = [...new Set(filas.map((c) => c.trampa).filter((t): t is string => !!t))];
+	if (!trampas.length) return { validaciones, evidencias };
+
+	const canarios = await bd.select().from(s.canario).where(inArray(s.canario.trampa, trampas));
+	const porTrampa = new Map(canarios.map((k) => [k.trampa, k]));
+	for (const c of filas) {
+		const k = c.trampa ? porTrampa.get(c.trampa) : undefined;
+		if (!k || !(ABIERTAS as readonly string[]).includes(c.estado)) continue;
+		validaciones.set(c.id, {
+			resultado: RESULTADO_CANARIO[k.clave] ?? 'error',
+			comprobada: k.cuando.toISOString(),
+			ultimoOk: k.ultimoOk?.toISOString() ?? null,
+			segundos: k.segundos,
+			fallosSeguidos: k.fallos
+		});
+	}
+
+	/* Una consulta con las ventanas de todas: cada señal cuenta en la colocación cuya ventana la contiene. */
+	const conVentana = filas.filter((c) => c.trampa && c.sembrada);
+	if (!conVentana.length) return { validaciones, evidencias };
+	const tramos = sql.join(
+		conVentana.map(
+			(c) =>
+				sql`(${c.id}::text, ${c.trampa}::text, ${c.sembrada!.toISOString()}::timestamptz, ${(c.retirada ?? ahora).toISOString()}::timestamptz)`
+		),
+		sql`, `
+	);
+	const filasEv = await bd.execute<{
+		id: string;
+		senales: number;
+		pruebas: number;
+		primera: Date | null;
+		ultima: Date | null;
+		ultimo_evento: string | null;
+	}>(sql`
+		SELECT v.id,
+			count(*) FILTER (WHERE NOT e.prueba)::int AS senales,
+			count(*) FILTER (WHERE e.prueba)::int AS pruebas,
+			min(a.recibido) FILTER (WHERE NOT e.prueba) AS primera,
+			max(a.recibido) FILTER (WHERE NOT e.prueba) AS ultima,
+			(array_agg(a.evento ORDER BY a.recibido DESC) FILTER (WHERE NOT e.prueba))[1] AS ultimo_evento
+		FROM (VALUES ${tramos}) AS v(id, trampa, desde, hasta)
+		JOIN activaciones a ON a.trampa = v.trampa AND a.recibido >= v.desde AND a.recibido <= v.hasta
+		JOIN eventos e ON e.id = a.evento
+		GROUP BY v.id`);
+	for (const r of filasEv)
+		evidencias.set(r.id, {
+			senales: r.senales,
+			pruebas: r.pruebas,
+			primera: r.primera ? new Date(r.primera).toISOString() : null,
+			ultima: r.ultima ? new Date(r.ultima).toISOString() : null,
+			ultimoEvento: r.ultimo_evento
+		});
+	return { validaciones, evidencias };
 }
 
 /* Las trampas con la caducidad pasada, para retirarlas (vigilarColocaciones). */

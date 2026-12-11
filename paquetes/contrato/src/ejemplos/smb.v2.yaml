@@ -221,7 +221,7 @@ vias:
         # modulos/comun/glutton) desde el commit fijado de glutton y con
         # sugardaddy.patch. Los ceros los cambia por el digest de verdad
         # herramientas/publicar-trampa.sh smb; el banco de pruebas usa la local.
-        imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd11@sha256:0279529eaec7c6b8554e47a898edad42466b07e153fb794b791717d3caafeeff
+        imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd12@sha256:c834754b9308d470515dd5f4bc0ffac1fe0e52cedd7229c5fef390da86c62a2e
         puertos:
           - { interno: 1445, expuesto: '${puertoSmb}', protocolo: tcp }
         entorno:

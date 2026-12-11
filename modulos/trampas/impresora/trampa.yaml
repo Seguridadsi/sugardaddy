@@ -40,8 +40,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.12@sha256:41afc9df2a5c2b2a0998e97d0631fe9a6b0bdf85e48f5463576fd4b3fd0b41da
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.12@sha256:41afc9df2a5c2b2a0998e97d0631fe9a6b0bdf85e48f5463576fd4b3fd0b41da
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.14@sha256:480965e597afd2b99a362a892652e7471c4b1e0ebc122e255c7ccd4d7075a0e0
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-impresora:0.1.14@sha256:480965e597afd2b99a362a892652e7471c4b1e0ebc122e255c7ccd4d7075a0e0
   puertos:
     - { interno: 9100, expuesto: '${puertoRaw}', protocolo: tcp }
     - { interno: 1631, expuesto: '${puertoIpp}', protocolo: tcp, si: ipp }
@@ -274,6 +274,7 @@ eventos:
     - recurso
     - metodo
     - agente
+    - cabeceras
     - usuario
     - password
     - texto
@@ -330,6 +331,7 @@ eventos:
     recurso: Resource
     metodo: HTTP method
     agente: Client (User-Agent)
+    cabeceras: Request headers (names only)
     usuario: User
     password: Password
     texto: Text

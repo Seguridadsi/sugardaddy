@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
-import { ROLES } from '$lib/server/auth/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { ROLES } from '#lib/server/auth/permisos.ts';
 import {
 	MIN_CLAVE,
 	crear,
@@ -9,12 +9,12 @@ import {
 	loginLocalHabilitado,
 	restablecer,
 	retirar
-} from '$lib/server/auth/local';
+} from '#lib/server/auth/local.ts';
 import {
 	exigido,
 	restablecerSegundoFactor,
 	resumenPorUsuario
-} from '$lib/server/auth/segundo-factor';
+} from '#lib/server/auth/segundo-factor.ts';
 
 export const load = async ({ locals }) => {
 	exigir(locals, 'ajustes');

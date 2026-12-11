@@ -1,11 +1,11 @@
 import { json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { actualizacion, retenido } from '$lib/server/canal';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { actualizacion, retenido } from '#lib/server/canal.ts';
 import {
 	aprobacionActualizacion,
 	esperaActual,
 	politicaActualizacion
-} from '$lib/server/politica-actualizacion';
+} from '#lib/server/politica-actualizacion.ts';
 
 /*
  * La versión firmada que toca instalar, tal como llegó. El actualizador vuelve

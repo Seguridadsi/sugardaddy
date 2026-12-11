@@ -34,9 +34,9 @@ import {
 	type Licencia,
 	type LicenciaFirmada
 } from '@sugardaddy/canal';
-import { env } from '$env/dynamic/private';
 import { confianza } from './claves';
 import { urlPanelValida, gestionadoPorPanel } from './canal';
+import { centralDelNodo } from './central-url';
 import { licenciaGuardada } from './candado';
 import { auditar, autoActualizar, cabecera, guardarAutoActualizar } from './consultas';
 import { db, schema as s } from './db';
@@ -45,10 +45,7 @@ import { cifrar, descifrar, estadoClave } from './secretos';
 import { retoDelPanel } from './reto-panel';
 
 const CONTEXTO = 'registro-community';
-const PANEL = (env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebsites.net').replace(
-	/\/+$/,
-	''
-);
+const PANEL = centralDelNodo();
 
 /*
  * Dónde están las condiciones del registro y la política de privacidad que se

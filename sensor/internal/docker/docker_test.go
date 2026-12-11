@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker/motorfalso"
 )
@@ -429,5 +430,43 @@ func TestConUsernsAnfitrion(t *testing.T) {
 	sin.usernsDelAnfitrion(cfg)
 	if _, ok := cfg["HostConfig"]; ok {
 		t.Fatal("sin pedirlo, nada")
+	}
+}
+
+// Un motor roto o sustituido que contesta con un JSON desmedido no llena la memoria del actualizador.
+func TestRespuestaDesmedidaDelMotorSeRechaza(t *testing.T) {
+	sock := servir(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"Id":"c1","Names":["/sd-s1-t1"],"State":"running","Labels":{"x":"`))
+		pad := strings.Repeat("a", 1<<20)
+		for i := 0; i < TopeRespuestaJSON>>20+2; i++ {
+			_, _ = w.Write([]byte(pad))
+		}
+		_, _ = w.Write([]byte(`"}}]`))
+	}))
+	c := Nuevo(sock)
+	if l, err := c.ListarConEtiqueta(context.Background(), "sugardaddy.sensor"); err == nil {
+		t.Fatalf("accepted an oversized response: %d containers", len(l))
+	}
+}
+
+// El flujo de eventos se lee por líneas con tope: una línea enorme corta la lectura con error (el
+// sensor reabre) en vez de llenar la memoria, y las buenas de antes ya se entregaron.
+func TestEventosOOMTopeDeLinea(t *testing.T) {
+	bueno := `{"Type":"container","Action":"oom","Actor":{"ID":"abc","Attributes":{"sugardaddy.trampa":"t1"}},"time":1700000000}` + "\n"
+	ajeno := `{"Type":"container","Action":"die","Actor":{"ID":"x","Attributes":{"sugardaddy.trampa":"t2"}},"time":1700000001}` + "\n"
+	d := Nuevo(servir(t, motorfalso.Envolver(motorfalso.Docker27, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/events") {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(bueno + ajeno + `{"Action":"oom","pad":"` + strings.Repeat("a", 2*topeLineaEvento) + `"}` + "\n" + bueno))
+	}))))
+	var vistos []EventoOOM
+	err := d.EventosOOM(context.Background(), time.Time{}, func(e EventoOOM) { vistos = append(vistos, e) })
+	if err == nil {
+		t.Fatal("una línea de 512 KiB debía cortar la lectura con error")
+	}
+	if len(vistos) != 1 || vistos[0].Trampa != "t1" || vistos[0].Contenedor != "abc" {
+		t.Fatalf("eventos entregados antes del corte: %+v", vistos)
 	}
 }

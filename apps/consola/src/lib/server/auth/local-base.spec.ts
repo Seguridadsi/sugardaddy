@@ -17,8 +17,8 @@ try {
 }
 const hayBase = !!process.env.DATABASE_URL;
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('../db') : ({} as never);
 const local = hayBase ? await import('./local') : ({} as never);
@@ -112,6 +112,31 @@ describe.skipIf(!hayBase)('login local contra base de datos', () => {
 		const r = await local.verificar(`${P}-bruto`, clave1); // correcta, pero ya bloqueado
 		expect(r.ok).toBe(false);
 		if (!r.ok) expect(r.motivo).toBe('bloqueado');
+	});
+
+	it('un usuario bloqueado tarda como uno que no existe: el reloj no dice cuál existe', async () => {
+		await local.crear('tester', {
+			usuario: `${P}-reloj`,
+			nombre: 'R',
+			correo: 'r@ejemplo.com',
+			roles: ['lector'],
+			clave: clave1
+		});
+		for (let i = 0; i < 5; i++) await local.verificar(`${P}-reloj`, 'mala');
+		const mediana = async (usuario: string) => {
+			const t: number[] = [];
+			for (let i = 0; i < 5; i++) {
+				const d = performance.now();
+				await local.verificar(usuario, 'mala');
+				t.push(performance.now() - d);
+			}
+			return t.sort((a, b) => a - b)[2];
+		};
+		const bloqueado = await mediana(`${P}-reloj`);
+		const desconocido = await mediana(`${P}-no-existe`);
+		/* Sin el scrypt de descarte, el bloqueado tardaba una consulta (unos ms) frente a decenas. */
+		expect(desconocido).toBeGreaterThan(10);
+		expect(bloqueado).toBeGreaterThan(desconocido * 0.6);
 	});
 
 	it('en paralelo, el freno no se diluye: como mucho cinco miran la contraseña', async () => {

@@ -652,6 +652,34 @@
       "when": 1796210664021,
       "tag": "0092_infraestructura_atacante",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796303093898,
+      "tag": "0093_ejecuciones_retirada",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796499988164,
+      "tag": "0094_origenes_descartados",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796507297899,
+      "tag": "0095_colocaciones_mirada",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796930377761,
+      "tag": "0096_huellas_tls",
+      "breakpoints": true
     }
   ]
 }

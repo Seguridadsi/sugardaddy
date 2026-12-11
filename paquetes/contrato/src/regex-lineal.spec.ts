@@ -101,7 +101,9 @@ describe('regexLineal', () => {
 				}
 			}
 			expect(casos).toBeGreaterThan(10_000);
-		}
+		},
+		/* Recorre todo el catálogo: ~2 s en local, más de 6 s en un ejecutor cargado (la CI cayó a los 5 s por defecto). */
+		60_000
 	);
 
 	it('casos sueltos: anclas, alternativas, perezosos, búsqueda sin anclar', () => {

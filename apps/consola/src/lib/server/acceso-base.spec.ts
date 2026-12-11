@@ -7,8 +7,8 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { borrarAuditoriaDePrueba } from './db/pruebas-auditoria';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 describe.skipIf(!process.env.DATABASE_URL)('acceso a la consola', async () => {
 	const { db, schema: s } = await import('./db');
@@ -192,12 +192,16 @@ describe.skipIf(!process.env.DATABASE_URL)('acceso a la consola', async () => {
 		expect(x.entradas[1].sensor).toBeUndefined();
 	});
 
-	it('un nodo nuevo nace cerrado: solo su red y la IP desde la que se instaló', async () => {
+	it('un nodo instalado con la marca nace cerrado: solo su red y la IP desde la que se instaló', async () => {
 		process.env.SENSOR_LOCAL_RED = '10.70.0.0/24';
 		process.env.CONSOLA_ACCESO_PROPUESTA = '192.168.5.9';
 		/* Uno de antes (sin la marca del instalador) sigue pendiente: no se cierra al actualizarse. */
 		expect((await a.leerAcceso()).estado).toBe('pendiente');
+		/* Ni uno instalado de la 0.30.1 a la 0.33.17: su .env lleva un 1 que nunca tuvo efecto. */
 		process.env.CONSOLA_NACE_CERRADA = '1';
+		a._olvidarAcceso();
+		expect((await a.leerAcceso()).estado).toBe('pendiente');
+		process.env.CONSOLA_NACE_CERRADA = '2';
 		a._olvidarAcceso();
 		const x = await a.leerAcceso();
 		expect(x).toMatchObject({ estado: 'restringida', quien: 'installer' });

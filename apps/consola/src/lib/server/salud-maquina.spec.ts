@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
 vi.mock('./db', () => ({ db: {}, schema: {} }));
 
 const m = await import('./salud-maquina');
@@ -278,5 +278,43 @@ describe('procesos del sensor y falta de memoria', () => {
 			'oom:t1'
 		]);
 		expect(codigos([muestra(0, { trampas: t(1, false) })])).toEqual(['oom:t1']);
+	});
+
+	it('una trampa con un «oom» de su sensor: avisa mientras la hora sea de la última media hora, corra o no', () => {
+		const nombres = new Map([['t1', 'SSH oficina']]);
+		const hace = (min: number) => new Date(AHORA - min * 60_000).toISOString();
+		const t = (desde: string | undefined, enMarcha = true) => [
+			{
+				id: 't1',
+				enMarcha,
+				estado: enMarcha ? 'running' : 'exited',
+				reinicios: 0,
+				sinMemoria: true,
+				...(desde ? { sinMemoriaDesde: desde } : {})
+			}
+		];
+		const codigos = (ms: Muestra[]) => problemas(ms, nombres).map((x) => x.clave);
+		/* Corriendo, sin reinicios (murió un proceso hijo): el evento reciente basta. */
+		expect(codigos([muestra(0, { trampas: t(hace(2)) })])).toEqual(['oom:t1']);
+		expect(codigos([muestra(0, { trampas: t(hace(29)) })])).toEqual(['oom:t1']);
+		/* A su plazo desaparece, y una hora del futuro (reloj mal puesto) no cuenta. */
+		expect(codigos([muestra(0, { trampas: t(hace(31)) })])).toEqual([]);
+		expect(codigos([muestra(0, { trampas: t(hace(-60)) })])).toEqual([]);
+		/* Un sensor anterior (solo bandera) sigue como antes: corriendo y sin reinicios, nada. */
+		expect(codigos([muestra(0, { trampas: t(undefined) })])).toEqual([]);
+	});
+
+	it('leerMuestra guarda la hora del oom solo si es una fecha y la trampa dice sinMemoria', () => {
+		const lee = (r: Record<string, unknown>) =>
+			m.leerMuestra(
+				{ v: 1, trampas: [{ id: 't1', enMarcha: true, estado: 'running', reinicios: 0, ...r }] },
+				new Date(AHORA)
+			)?.trampas[0];
+		expect(lee({ sinMemoria: true, sinMemoriaDesde: '2026-12-05T23:54:31Z' })).toMatchObject({
+			sinMemoria: true,
+			sinMemoriaDesde: '2026-12-05T23:54:31Z'
+		});
+		expect(lee({ sinMemoria: true, sinMemoriaDesde: 'mañana' })?.sinMemoriaDesde).toBeUndefined();
+		expect(lee({ sinMemoriaDesde: '2026-12-05T23:54:31Z' })?.sinMemoriaDesde).toBeUndefined();
 	});
 });

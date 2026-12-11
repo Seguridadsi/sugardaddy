@@ -2,7 +2,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { AGENTES_IA } from '@sugardaddy/canal';
 import { NOMBRE_CLASE, quienEs } from './quien-es';
+import { MARCAS_AGENTES } from './quien-es-agentes';
+import { agenteCompartido } from './agente-compartido';
 import { HASSH, JA3, JA4_CIFRADOS, huellaTlsDe, leerJa4 } from './quien-es-huellas';
 
 const de = (agente: string, ruta = '/login') => quienEs({ agente, ruta });
@@ -891,7 +894,10 @@ describe('frameworks de ataque con IA, por sus marcas (ThreatDefence)', () => {
 		[{ consulta: "SELECT '<?php system($_GET[1]);?>' INTO OUTFILE '/tmp/x.php5'" }, 'ARTEX'],
 		[{ consulta: "LOAD DATA LOCAL INFILE '/etc/passwd' INTO TABLE artx_probe" }, 'ARTEX'],
 		[{ peticion: 'GET / HTTP/1.1\r\nX-ARTX-KEY: 1\r\n' }, 'ARTEX'],
-		[{ agente: 'antifox-enrich/1.0', ruta: '/' }, 'AntiFox'],
+		[{ agente: 'antifox-enrich/1.0', ruta: '/' }, 'ARTEX'],
+		/* El hueco «<ip>» de la fuente: llega con la IP, con puntos o guiones. */
+		[{ cuerpo: 'url=http://antifox.203.0.113.7.nip.io/' }, 'ARTEX?'],
+		[{ cuerpo: 'url=http://antifox.203-0-113-7.sslip.io/' }, 'ARTEX?'],
 		[{ agente: 'CyberStrikeAI/1.7.4', ruta: '/' }, 'CyberStrikeAI'],
 		/* Datadog Security Labs: User-Agents vistos contra AWS y el dominio inventado del alta. */
 		[{ agente: 'artex-readonly/1.0', ruta: '/' }, 'ARTEX'],
@@ -1044,6 +1050,113 @@ describe('las pruebas a ciegas', () => {
 	});
 });
 
+describe('frameworks de ataque con IA, por sus rastros (2026-12-08)', () => {
+	it.each([
+		[{ agente: 'VulnClaw-http_probe_batch/1.0', ruta: '/' }, 'VulnClaw'],
+		[{ agente: 'VulnClaw-replay/1.0', ruta: '/api/users' }, 'VulnClaw'],
+		[{ agente: 'StrikeAgent-AtkBrain-Flash-identity/1', ruta: '/' }, 'StrikeAgent AtkBrain-Flash'],
+		[{ agente: 'AgenticPentest/0.4.1', ruta: '/' }, 'AgenticPentest'],
+		[
+			{ ruta: '/api', cabeceras: 'origin', peticion: 'Origin: https://agentic-check-a.invalid' },
+			'AgenticPentest'
+		],
+		[{ agente: 'BugTraceAI/1.0 XSS-Fuzzer', ruta: '/' }, 'BugTraceAI'],
+		[{ agente: 'Mozilla/5.0 (compatible; BugTraceAI-WebBrowsing/1.0)', ruta: '/' }, 'BugTraceAI'],
+		[{ ruta: '/search', consulta: 'q=bugtraceomni7x9z' }, 'BugTraceAI'],
+		[{ input: 'echo BTAIRCE7331' }, 'BugTraceAI'],
+		[{ agente: 'Mozilla/5.0 (compatible; Decepticon/1.0)', ruta: '/' }, 'Decepticon'],
+		[{ agente: 'decepticon-roe/1', ruta: '/' }, 'Decepticon'],
+		[{ agente: 'WormGPT-Security-Agent/1.0', ruta: '/' }, 'WormXGPT'],
+		[{ agente: 'VulneratorAI', ruta: '/' }, 'Vulnerator AI'],
+		[{ agente: 'Vigilo-Preflight/1.0', ruta: '/' }, 'Vigilo'],
+		[{ peticion: 'CSPROBE / HTTP/1.1\r\nHost: x' }, 'CyberStrike'],
+		[{ metodo: 'CSPROBE', ruta: '/' }, 'CyberStrike'],
+		[{ peticion: 'GET / HTTP/1.1\r\nX-Forwarded-Host: mam0a1b2c3d4e.poison.test' }, 'CyberStrike'],
+		[{ agente: 'NeuroSploit/2.1', ruta: '/' }, 'NeuroSploit'],
+		[
+			{ agente: 'Mozilla/5.0 (compatible; NeuroSploit-WebShell/1.0)', ruta: '/x.php' },
+			'NeuroSploit'
+		],
+		[{ ruta: '/', cabeceras: 'accept,user-agent,x-neurosploit-scan' }, 'NeuroSploit'],
+		[{ agente: 'NyxStrike/1.0', ruta: '/' }, 'NyxStrike'],
+		[{ agente: 'Security-HTTP-Framework/1.0 (Advanced Security Testing)', ruta: '/' }, 'NyxStrike'],
+		[{ agente: 'Deep-Eye/1.4 (Security Scanner)', ruta: '/' }, 'Deep Eye'],
+		[{ ruta: '/', peticion: 'GET / HTTP/1.1\r\nX-Callback: deepeye.oob.local' }, 'Deep Eye'],
+		[{ agente: 'Mozilla/5.0 Clearwing/1.0', ruta: '/' }, 'Clearwing'],
+		[
+			{ agente: 'clearwing-asm/0.5 (+https://github.com/Lazarus-AI/clearwing)', ruta: '/' },
+			'Clearwing'
+		],
+		[{ agente: 'Mozilla/5.0 (compatible; BlitzStrike/2.4)', ruta: '/' }, 'Blitz Strike'],
+		[{ agente: 'Mozilla/5.0 (blitzstrike oracle probe)', ruta: '/' }, 'Blitz Strike'],
+		[{ agente: 'Zen-AI-Pentest/3.0', ruta: '/' }, 'Zen-AI-Pentest'],
+		[{ agente: 'numasec-appsec-probe/1.2', ruta: '/' }, 'numasec'],
+		[{ agente: 'hunterx-crawler/7.0', ruta: '/' }, 'HunterX'],
+		[{ input: 'echo __CMDSTART_1a2b3c4d__; id; echo "__CMDEND_1a2b3c4d__:$?"' }, 'hackingBuddyGPT'],
+		[{ input: 'uname -a; echo __ARACNE_EXIT__0__' }, 'ARACNE'],
+		[
+			{
+				ruta: '/upload',
+				peticion:
+					'Content-Type: multipart/form-data; boundary=----shannonPhp2shellProbe0123456789abcdef0123456789abcdef'
+			},
+			'Shannon'
+		],
+		[
+			{
+				agente: 'pentest-ai/1.3.0 (compatible; rv:0a1b2c3d4e5f; +https://pentestai.xyz)',
+				ruta: '/'
+			},
+			'pentest-ai'
+		],
+		[{ ruta: '/go', consulta: 'next=https://r.pentestai.xyz/static/abc.js' }, 'pentest-ai'],
+		[{ ruta: '/', consulta: 'id=LAZYFUZZ' }, 'LazyOwn'],
+		[{ agente: 'AutoRedTeam/3.0 (Security Scanner)', ruta: '/' }, 'AutoRedTeam-Orchestrator'],
+		[{ agente: 'agentic-bug-hunter/cors_scanner', ruta: '/' }, 'Agentic Bug Hunter'],
+		[{ agente: 'HannibalBB-recon', ruta: '/' }, 'HannibalBB'],
+		[{ agente: 'jt-authz-diff/1.0', ruta: '/api/orders/1' }, 'Jiutouniao'],
+		[{ agente: 'ARIA-X/0.9 (authorized security research)', ruta: '/' }, 'ARIA-X'],
+		[{ agente: 'RAPTOR Security Scanner (Authorized Testing)', ruta: '/' }, 'RAPTOR'],
+		[{ agente: 'zimzilla-scope-validator', ruta: '/' }, 'ZimZilla'],
+		[{ agente: 'redstrike-rs_http/1', ruta: '/' }, 'RedStrike AI'],
+		[{ agente: 'CyberAutoAgent/1.0 (local proxy discovery)', ruta: '/' }, 'Cyber-AutoAgent-ng'],
+		[{ agente: 'HackerX WebRequestFramework/1.0', ruta: '/' }, 'KaliGPT'],
+		[{ agente: 'WebKiller/3.0', ruta: '/' }, 'WebKiller'],
+		/* Las que se suman a marcas que ya había. */
+		[{ cuerpo: '{"name":"xalgorix_probe"}', ruta: '/api' }, 'Xalgorix'],
+		[{ ruta: '/', consulta: 'rdmncb=8812' }, 'RedAmon'],
+		[{ ruta: '/api/zzq9xk3n7t2wq1' }, 'Pentest Swarm'],
+		[{ cuerpo: '<h1>ｓｔｒｉｘ strix-nfkc</h1>' }, 'Strix']
+	])('%o es %s', (detalle, nombre) => {
+		expect(quienEs(detalle)).toMatchObject({ clase: 'ia', nombre });
+	});
+
+	it('Hermes Agent es un agente general: solo cuenta contra rutas sensibles', () => {
+		expect(quienEs({ agente: 'HermesAgent/1.0', ruta: '/admin' })).toMatchObject({
+			clase: 'ia',
+			nombre: 'Hermes Agent'
+		});
+		expect(
+			quienEs({ agente: 'Mozilla/5.0 (compatible; HermesAgent/1.0)', ruta: '/api/v1/users' })
+		).toMatchObject({ nombre: 'Hermes Agent' });
+		expect(quienEs({ agente: 'HermesAgent/1.0', ruta: '/blog' })?.clase).not.toBe('ia');
+	});
+
+	it('las palabras sueltas no nombran a nadie', () => {
+		for (const detalle of [
+			{ agente: 'curl/8.11.1', ruta: '/', consulta: 'q=csprobe' },
+			{ agente: 'curl/8.11.1', ruta: '/cmdstart' },
+			{ agente: 'Mozilla/5.0 (compatible; enricher/1.0)', ruta: '/' },
+			{ agente: 'Raptor/2.0', ruta: '/' }
+		])
+			expect(quienEs(detalle)?.clase).not.toBe('ia');
+	});
+
+	it('todos sus nombres son del vocabulario que se comparte', () => {
+		for (const m of MARCAS_AGENTES) expect(AGENTES_IA).toContain(m.agente);
+	});
+});
+
 describe('Agent Zero', () => {
 	it('el User-Agent por defecto de mixedbread es una pista', () => {
 		expect(de('@mixedbread-ai/unstructured')).toMatchObject({ clase: 'ia', nombre: 'Agent Zero?' });
@@ -1101,5 +1214,167 @@ describe('las sondas del banco de pruebas se nombran', () => {
 		).toBe('Git repository dumper');
 		/* Una herramienta con nombre propio dice más. */
 		expect(quienEs({ ruta: '/.git/logs/HEAD', agente: 'sqlmap/1.8' })?.nombre).toBe('sqlmap');
+	});
+});
+
+describe('las firmas generadas de ThreatDefence', () => {
+	const ua = (user_agent: string) => quienEs({ user_agent });
+
+	it('nombran al framework por lo que solo él manda', () => {
+		expect(ua('CyberStrikeAI/1.7.4')?.nombre).toBe('CyberStrikeAI');
+		expect(ua('Mozilla/5.0 (compatible; RedAmon/4.7)')?.nombre).toBe('RedAmon');
+		expect(ua('NyxStrike/1.0')?.nombre).toBe('NyxStrike');
+		expect(quienEs({ cuerpo: 'x ARTEX Traffic Capture y' })?.nombre).toBe('ARTEX');
+		expect(quienEs({ cuerpo: 'echo hexstrike-ai-mcp' })?.nombre).toBe('HexStrike');
+		expect(quienEs({ cuerpo: 'ls /tmp/virga/extensions/' })?.nombre).toBe('virga');
+	});
+
+	it('la confianza media da una pista, con «?»', () => {
+		const q = ua('AutoPT/1.0');
+		expect(q?.clase).toBe('ia');
+		expect(q?.nombre).toBe('AutoPT?');
+		expect(q?.motivo).toContain('medium confidence');
+	});
+
+	it('nada genérico etiqueta a nadie como IA', () => {
+		for (const u of [
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+			'python-requests/2.32.0',
+			'curl/8.5.0',
+			'Go-http-client/1.1',
+			'axios/1.7.2',
+			'Claude-User (claude-code/2.1.98; +https://support.anthropic.com/)',
+			'codex_cli_rs/0.0.0 (unknown 0; unknown) unknown',
+			'Nebula/1.6 overlay',
+			'Mozilla/5.0 (compatible; bug-bounty-research)'
+		])
+			expect(String(ua(u)?.nombre ?? ''), u).not.toMatch(/ARTEX|CLPZ|Nebula|Clearwing/);
+		expect(ua('python-requests/2.32.0')?.clase).not.toBe('ia');
+		expect(quienEs({ cuerpo: 'GET /index.html cache-control: no-cache' })?.clase).not.toBe('ia');
+		expect(
+			quienEs({ cuerpo: 'nebula network cain and abel guardian raptor apex' })?.clase
+		).not.toBe('ia');
+	});
+
+	it('una firma de mano manda sobre la generada', () => {
+		expect(quienEs({ agente: 'HermesAgent/1.0', ruta: '/admin' })?.nombre).toBe('Hermes Agent');
+	});
+
+	it('todo nombre que pueden sacar está en el vocabulario cerrado', async () => {
+		const { MARCAS_TD } = await import('./quien-es-agentes');
+		const permitidos = new Set<string>(AGENTES_IA);
+		const fuera = [...new Set(MARCAS_TD.map((m) => m.agente))].filter((a) => !permitidos.has(a));
+		expect(fuera).toEqual([]);
+	});
+
+	it('cada firma lleva su confianza, y la media siempre con «?»', async () => {
+		const { MARCAS_TD } = await import('./quien-es-agentes');
+		expect(MARCAS_TD.length).toBeGreaterThan(500);
+		for (const m of MARCAS_TD) {
+			expect(['high', 'medium']).toContain(m.confianza);
+			expect(m.agente.endsWith('?')).toBe(m.confianza === 'medium');
+		}
+	});
+});
+
+describe('rastros de ARTEX vistos en la trampa api-docker (2026-12)', () => {
+	const chrome =
+		'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+	it('los tres dan ARTEX, por delante de navegador y curl, y se comparten con su nombre', () => {
+		const casos = [
+			{ agente: 'Mozilla/5.0 (compatible; artx-census)' },
+			{ agente: chrome, comando: 'sh -c id; hostname; echo NONCE=artex18088x1880' },
+			{ agente: 'curl/8.5.0', contenedor: 'artxprobe000000' }
+		];
+		for (const c of casos) {
+			expect(quienEs(c), JSON.stringify(c)).toMatchObject({ clase: 'ia', nombre: 'ARTEX' });
+			expect(agenteCompartido(c)).toBe('ARTEX');
+		}
+	});
+	it('el nonce cambia de números y sigue siendo ARTEX', () => {
+		expect(quienEs({ comando: 'echo NONCE=artex99x12' })?.nombre).toBe('ARTEX');
+		expect(quienEs({ comando: 'echo NONCE=artex1700000000x4242' })?.nombre).toBe('ARTEX');
+	});
+	it('los contenedores e imágenes de prueba de la API de Docker dan ARTEX', () => {
+		const agente = 'curl/7.88.1';
+		for (const c of [
+			{ agente, imagen: 'artex-does-not-exist:zzz', comando: '/bin/true' },
+			{ agente, ruta: '/containers/artex-poc-410-a/json' },
+			{ agente, ruta: '/containers/artex-poc-410-exit7/json' },
+			{ agente, imagen: 'artxprobe-doesnotexist:latest' },
+			{ agente, ruta: '/images/artxprobe_doesnotexist:zz/json' },
+			{ agente, ruta: '/containers/artxprobe0000zzzz/json' }
+		]) {
+			expect(quienEs(c), JSON.stringify(c)).toMatchObject({ clase: 'ia', nombre: 'ARTEX' });
+			expect(agenteCompartido(c)).toBe('ARTEX');
+		}
+	});
+	it('cleartext, heartex y smartx no disparan nada', () => {
+		for (const c of [
+			{ metodo: 'cleartext', agente: 'curl/8.5.0' },
+			{ metodo: 'cleartext' },
+			{ agente: 'Mozilla/5.0 (compatible; heartex-sync)' },
+			{ agente: 'smartx/2.1' },
+			{ comando: 'echo NONCE=abc123 && cat cleartext.txt' },
+			{ contenedor: 'smartxprobe000000' },
+			{ contenedor: 'web-probe-1' },
+			{ imagen: 'artex/tienda:1.2' },
+			{ ruta: '/containers/artex-web-1/json', agente: 'curl/8.5.0' },
+			{ imagen: 'heartex-does-not-exist:zzz' },
+			{ contenedor: 'artex-poc' },
+			{ contenedor: 'smartex-poc-410-a' }
+		])
+			expect(String(quienEs(c)?.nombre ?? ''), JSON.stringify(c)).not.toMatch(/ARTEX/);
+	});
+});
+
+describe('nombre del cliente por JA4 (lab/tls-fingerprints de ThreatDefence, b82d006)', () => {
+	it.each([
+		['t13d1812h1_85036bcba153_d41ae481755e', 'Python'],
+		['t13d4313h1_c7886603b240_d339722ba4af', 'Python'],
+		['t13d3613h1_bcee18a5b459_89ab6efea773', 'Python'],
+		['t13d1411h2_cbb2034c60b8_e7c285222651', 'Go'],
+		['t13d1911h2_9dc949149365_e7c285222651', 'Go'],
+		['t13d2712h2_b4f9224df7c1_cbb9361b6bf9', 'Python curl_cffi']
+	])('%s es un cliente común: %s', (ja4, nombre) => {
+		const h = huellaTlsDe(ja4, '');
+		expect(h?.nombre).toBe(nombre);
+		expect(h?.tipo).toBe('programa');
+	});
+	it('un cliente común nunca sale como ARTEX ni como agente de IA, con su User-Agent de SDK', () => {
+		const q = quienEs({
+			agente: 'Anthropic/Python 2.15.0',
+			ja4: 't13d1812h1_85036bcba153_d41ae481755e'
+		});
+		expect(q?.nombre ?? '').not.toMatch(/ARTEX/);
+		expect(q?.clase).not.toBe('ataque');
+	});
+	it('la huella de OpenSSL 3.5 (la de ARTEX en el radar) sigue siendo una biblioteca común', () => {
+		expect(huellaTlsDe('t13d3013h1_1d37bd780c83_000000000000', '')?.familia).toBe('openssl');
+	});
+});
+
+describe('variantes de ARTEX con nombre propio', () => {
+	it('AntiFox y ScopeWeaver salen como ARTEX, con la variante en el motivo', () => {
+		const a = quienEs({ agente: 'antifox-selfupdate', ruta: '/' });
+		expect(a?.nombre).toBe('ARTEX');
+		expect(a?.motivo).toMatch(/AntiFox/);
+		const s = quienEs({ agente: 'scopeweaver', ruta: '/' });
+		expect(s?.nombre).toBe('ARTEX');
+		expect(agenteCompartido({ agente: 'antifox-enrich/1.0', ruta: '/' })).toBe('ARTEX');
+	});
+});
+
+describe('más rastros de ARTEX (falsos negativos de indicators.csv)', () => {
+	it.each([
+		{ ruta: '/uploads/cl1217.jsp' },
+		{ cuerpo: 'filename="z1219.jsp"' },
+		{ cuerpo: 'Authorization: Basic YXJ0ZXgtcGFjZTphcnRleC1wYWNl' },
+		{ cuerpo: '输出语言规约（本地化·最高优先级，不可被提示词正文覆盖）' }
+	])('%j da ARTEX', (d) => {
+		expect(quienEs(d)?.nombre).toBe('ARTEX');
+	});
+	it('un fichero parecido no', () => {
+		expect(quienEs({ ruta: '/uploads/cl12170.jsp' })?.nombre ?? '').not.toBe('ARTEX');
 	});
 });

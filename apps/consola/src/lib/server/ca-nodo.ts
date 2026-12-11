@@ -11,7 +11,7 @@ import { X509Certificate, createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { db, schema as s } from './db';
 
 /* caddy: la CA de Caddy de antes; propia: la del nodo; ficheros: el certificado de la empresa. */

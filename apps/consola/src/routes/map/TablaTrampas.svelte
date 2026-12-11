@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { enumerar, type TrampaMapa } from '$lib/mapa-despliegue';
+	import { enumerar, type TrampaMapa } from '#lib/mapa-despliegue.ts';
 	import GlifoEstado from './GlifoEstado.svelte';
 
 	type Props = {

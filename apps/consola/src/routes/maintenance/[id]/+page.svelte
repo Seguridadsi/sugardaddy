@@ -3,8 +3,8 @@
 	avisos de salud se callaron, qué eventos hubo y qué seguía parado al acabar.
 -->
 <script lang="ts">
-	import { fechaHoraLarga } from '$lib/fechas-pantalla';
-	import { nombreSeveridad } from '$lib/formato';
+	import { fechaHoraLarga } from '#lib/fechas-pantalla.ts';
+	import { nombreSeveridad } from '#lib/formato.ts';
 
 	let { data } = $props();
 	const r = $derived(data.resumen);

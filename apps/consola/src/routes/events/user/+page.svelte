@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { nombreSeveridad } from '$lib/formato';
-	import ListaEventos from '$lib/components/ListaEventos.svelte';
-	import { horaLarga } from '$lib/fechas-pantalla';
-	import { haceCuanto, nombreAccion, textoGeo } from '$lib/formato';
-	import { AVISO_IP_MOTOR } from '$lib/capacidades';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
+	import { nombreSeveridad } from '#lib/formato.ts';
+	import ListaEventos from '#lib/components/ListaEventos.svelte';
+	import { horaLarga } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto, nombreAccion, textoGeo } from '#lib/formato.ts';
+	import { AVISO_IP_MOTOR } from '#lib/capacidades.ts';
 
 	let { data } = $props();
 
@@ -16,14 +17,14 @@
 </script>
 
 <svelte:head>
-	<title>{data.usuario} — Sugardaddy</title>
+	<title>{ver(data.usuario)} — Sugardaddy</title>
 </svelte:head>
 
 <div class="cabecera">
 	<div>
 		<a class="volver" href="/events">← Events</a>
 		<h1>
-			Username <span class="mono">{data.usuario}</span>
+			Username <span class="mono">{ver(data.usuario)}</span>
 			<span class="sev sev-{data.peor}">{nombreSeveridad(data.peor)}</span>
 		</h1>
 	</div>

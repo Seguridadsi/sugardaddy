@@ -1,6 +1,7 @@
 import { text } from '@sveltejs/kit';
-import { rechazoEdl } from '$lib/server/edl-acceso';
-import { edl } from '$lib/server/inteligencia';
+import { respuestaTextoEdl } from '#lib/server/edl-respuesta.ts';
+import { rechazoEdl } from '#lib/server/edl-acceso.ts';
+import { edl } from '#lib/server/inteligencia.ts';
 
 /*
  * Lista dinámica externa (EDL) para los firewalls: una IP o red por línea,
@@ -10,7 +11,6 @@ import { edl } from '$lib/server/inteligencia';
 export const GET = async ({ request }) => {
 	const no = rechazoEdl(request);
 	if (no) return no;
-	return text((await edl()).join('\n') + '\n', {
-		headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' }
-	});
+	const { cuerpo, headers } = await respuestaTextoEdl('ip', () => edl());
+	return text(cuerpo, { headers });
 };

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
 vi.mock('./db', () => ({ db: {}, schema: {} }));
 vi.mock('./mantenimiento-avisos', () => ({ avisarMantenimiento: () => {} }));
 vi.mock('./zona-documentos', () => ({ zonaDocumentos: async () => 'Europe/Madrid' }));

@@ -49,6 +49,12 @@ const (
 	maxProcesos = 256
 	// Peso de CPU máximo de lo que crea sd-motor: el de los servicios del nodo.
 	pesoCPUMaximo = 1024
+	// Topes absolutos de memoria y CPU de cualquier cosa que cree sd-motor (sondas y
+	// acompañantes incluidos, que no tienen manifiesto que los limite): un sensor tomado
+	// no puede pedir un contenedor «con tope» de 1 TB y 64 CPU. Lo más que pide una trampa
+	// del catálogo son 256 MB y 0,5 CPU.
+	memoriaMaxima = 1 << 30
+	nanoCPUMaximo = 2_000_000_000
 )
 
 // Códigos estables de los rechazos, para el estado de la trampa en la consola.
@@ -70,6 +76,9 @@ func (r *Rechazo) Error() string { return "sd-motor: " + r.Texto }
 func rechazar(formato string, a ...any) *Rechazo {
 	return &Rechazo{Codigo: CodigoRechazo, Texto: fmt.Sprintf(formato, a...)}
 }
+
+// nombreContenedor: los nombres de lo que crea el sensor (sd-<sensor>-<id>, sd_sonda_…, sd_captura_…).
+var nombreContenedor = regexp.MustCompile(`^sd[-_][A-Za-z0-9_.-]{1,300}$`)
 
 // idValido: el de despliegue (SEN-3). El id acaba en rutas del anfitrión.
 var idValido = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
@@ -192,6 +201,13 @@ func (r Reglas) Validar(p Peticion) (Tipo, error) {
 	if err != nil {
 		return 0, err
 	}
+	// El nombre del contenedor es del espacio de nombres del sensor (sd-… o sd_…). Sin esto, un
+	// sensor tomado crea una «trampa» válida con el nombre que el actualizador necesita
+	// (sugardaddy-<servicio>-1-anterior, o el del servicio mientras se recrea) y las
+	// actualizaciones fallan por «name already in use» hasta que alguien la borre.
+	if p.Nombre != "" && !nombreContenedor.MatchString(p.Nombre) {
+		return 0, rechazar("container name %q is outside the sensor's namespace (sd-… or sd_…)", recortar(p.Nombre, 60))
+	}
 	// Lo que vale para todo: ni un campo que no conozcamos, ni privilegios.
 	if err := comun(p.Config); err != nil {
 		return 0, err
@@ -261,6 +277,9 @@ func comun(cfg map[string]any) error {
 	if !ok || m <= 0 {
 		return rechazar("a memory limit is required")
 	}
+	if m > memoriaMaxima {
+		return rechazar("the memory limit is above what sd-motor allows (%d MB)", memoriaMaxima>>20)
+	}
 	// Sin swap de más: en un anfitrión con swap, el tope de memoria es el real.
 	if sw, ok := entero(h["MemorySwap"]); !ok || sw != m {
 		return rechazar("swap must equal the memory limit")
@@ -269,6 +288,8 @@ func comun(cfg map[string]any) error {
 	// sensor ni a la consola (plan de fortificación §2.6).
 	if c, ok := entero(h["NanoCpus"]); !ok || c <= 0 {
 		return rechazar("a CPU limit is required (NanoCpus)")
+	} else if c > nanoCPUMaximo {
+		return rechazar("the CPU limit is above what sd-motor allows (%d CPUs)", nanoCPUMaximo/1_000_000_000)
 	}
 	// Su peso de CPU, si lo dice, nunca por encima del de los servicios del nodo (1024).
 	if v, ok := h["CpuShares"]; ok {

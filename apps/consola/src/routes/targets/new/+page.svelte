@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import FormularioDestino from '$lib/components/FormularioDestino.svelte';
+	import FormularioDestino from '#lib/components/FormularioDestino.svelte';
 
 	let { form } = $props();
 </script>

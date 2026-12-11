@@ -78,6 +78,44 @@ type baseEnv struct {
 	Version string   `json:"version"`
 	Huella  string   `json:"huella"` // de versiones.env: cambia con cada versión aplicada
 	Claves  []string `json:"claves"`
+	// Huellas (sha256) de los VALORES de las variables que anclan la confianza, de la última
+	// versión aplicada: cambiar la clave de legado, el ancla de la raíz o las claves de las
+	// marcas a mano sería una puerta para firmar versiones falsas, y no cambia ningún nombre.
+	Anclas map[string]string `json:"anclas,omitempty"`
+}
+
+// variablesAncla son las variables del .env cuyo valor decide en qué claves confía el nodo y
+// que no lleva la versión firmada tal cual (PUBLICACION_CLAVES sí: se compara con ella).
+// PUBLICACION_CLAVES_COMMUNITY queda fuera: la mueve el paso tras la baja (baja.go).
+var variablesAncla = []string{"PUBLICACION_CLAVE_PUBLICA", "PUBLICACION_RAIZ", "PUBLICACION_MARCAS"}
+
+func huellasAncla(env map[string]string) map[string]string {
+	m := map[string]string{}
+	for _, k := range variablesAncla {
+		h := sha256.Sum256([]byte(strings.TrimSpace(env[k])))
+		m[k] = fmt.Sprintf("%x", h)
+	}
+	return m
+}
+
+// anclasDeLaRaiz: lo que una raíz firmada deja en el .env de un nodo con ancla (la misma cuenta
+// que aplicarRaiz). Vacío si la versión no trae raíz o el nodo no tiene ancla.
+func anclasDeLaRaiz(r Release, env map[string]string, edicion string) map[string]string {
+	if r.Raiz == nil || strings.TrimSpace(env["PUBLICACION_RAIZ"]) == "" {
+		return nil
+	}
+	var raiz Raiz
+	if json.Unmarshal([]byte(r.Raiz.Raiz), &raiz) != nil {
+		return nil
+	}
+	v := variablesDeRaiz(raiz, edicion)
+	m := map[string]string{}
+	for _, k := range []string{"PUBLICACION_RAIZ", "PUBLICACION_CLAVE_PUBLICA", "PUBLICACION_MARCAS"} {
+		if x, ok := v[k]; ok {
+			m[k] = x
+		}
+	}
+	return m
 }
 
 // Vuelta comprueba si toca y, si ha podido comparar, se lo cuenta a la consola.
@@ -103,7 +141,7 @@ func (i *Integridad) Vuelta(ctx context.Context) error {
 // Comprobar devuelve la versión comparada y lo que no casa. ok es false si no hay
 // con qué comparar.
 func (i *Integridad) Comprobar(ctx context.Context) (version string, ds []Desviacion, ok bool) {
-	b, err := os.ReadFile(filepath.Join(i.Local, FicheroFirmada))
+	b, err := leerFicheroNormal(filepath.Join(i.Local, FicheroFirmada), topeFicheroEstado)
 	if err != nil {
 		return "", nil, false
 	}
@@ -185,6 +223,12 @@ func (i *Integridad) entorno(r Release, versiones string) []Desviacion {
 	if r.Confianza != nil && strings.TrimSpace(env["PUBLICACION_CLAVES"]) != strings.TrimSpace(r.Confianza.Claves) {
 		ds = append(ds, Desviacion{"env", "PUBLICACION_CLAVES in .env is not the list of the signed version"})
 	}
+	// Con raíz, cada ancla es la que dice la raíz firmada de la versión, sea cual sea el momento.
+	for k, esperado := range anclasDeLaRaiz(r, env, i.Edicion) {
+		if strings.TrimSpace(env[k]) != esperado {
+			ds = append(ds, Desviacion{"env", k + " in .env is not the one of the signed root of the version"})
+		}
+	}
 	claves := make([]string, 0, len(env))
 	for k := range env {
 		if !slices.Contains(gestionadasEnv, k) {
@@ -195,13 +239,19 @@ func (i *Integridad) entorno(r Release, versiones string) []Desviacion {
 	huella := huellaFichero(versiones)
 	ruta := filepath.Join(i.Local, FicheroBaseEnv)
 	var base baseEnv
-	b, err := os.ReadFile(ruta)
-	if err != nil || json.Unmarshal(b, &base) != nil || base.Version != r.Version || base.Huella != huella {
+	b, err := leerFicheroNormal(ruta, topeFicheroEstado)
+	anclas := huellasAncla(env)
+	if err != nil || json.Unmarshal(b, &base) != nil || base.Version != r.Version || base.Huella != huella || base.Anclas == nil {
 		// Primera vez, o una versión recién aplicada (que puede traer variables nuevas):
 		// lo de ahora es la referencia.
-		nb, _ := json.Marshal(baseEnv{Version: r.Version, Huella: huella, Claves: claves})
+		nb, _ := json.Marshal(baseEnv{Version: r.Version, Huella: huella, Claves: claves, Anclas: anclas})
 		_ = escribirAtomico(ruta, nb, 0o600)
 		return ds
+	}
+	for _, k := range variablesAncla {
+		if base.Anclas[k] != anclas[k] {
+			ds = append(ds, Desviacion{"env", k + " in .env changed since the last version was applied"})
+		}
 	}
 	var nuevas, quitadas []string
 	for _, k := range claves {
@@ -273,7 +323,7 @@ func serviciosOrdenados(r Release) []string {
 }
 
 func huellaFichero(ruta string) string {
-	b, err := os.ReadFile(ruta)
+	b, err := leerFicheroNormal(ruta, topeFicheroEstado)
 	if err != nil {
 		return ""
 	}

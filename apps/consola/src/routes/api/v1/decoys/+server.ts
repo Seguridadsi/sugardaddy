@@ -1,5 +1,5 @@
-import { servir } from '$lib/server/api/http';
-import { listaTrampas } from '$lib/server/api/recursos';
+import { servir } from '#lib/server/api/http.ts';
+import { listaTrampas } from '#lib/server/api/recursos.ts';
 
 /* ?sensor=<id>: solo las de ese sensor. */
 export const GET = (event) =>

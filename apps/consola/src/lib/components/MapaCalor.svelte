@@ -22,7 +22,8 @@
 	 * de zonas y lo que se pase en `resumen`.
 	 */
 	import type { Snippet } from 'svelte';
-	import { haceCuanto } from '$lib/formato';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
+	import { haceCuanto } from '#lib/formato.ts';
 
 	let {
 		dibujo,
@@ -118,8 +119,8 @@
 							>{i.ip}</a
 						>
 						<span class="n mono">{i.eventos}</span>
-						<small class="org" title={i.organizacion ?? ''}
-							>{i.organizacion ?? 'unknown network'} · {haceCuanto(i.ultimo, ahora)}</small
+						<small class="org" title={ver(i.organizacion)}
+							>{ver(i.organizacion) || 'unknown network'} · {haceCuanto(i.ultimo, ahora)}</small
 						>
 					</li>
 				{/each}

@@ -1,9 +1,9 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { asc, eq, isNull } from 'drizzle-orm';
-import { exigir } from '$lib/server/auth/permisos';
-import { puede } from '$lib/permisos';
-import { db, schema as s } from '$lib/server/db';
-import { horaLocal } from '$lib/server/hora-local';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { puede } from '#lib/permisos.ts';
+import { db, schema as s } from '#lib/server/db/index.ts';
+import { horaLocal } from '#lib/server/hora-local.ts';
 import {
 	DURACIONES,
 	TOPE_HORAS,
@@ -15,8 +15,8 @@ import {
 	textoAlcance,
 	ventanasTodas,
 	type AlcanceMantenimiento
-} from '$lib/server/mantenimiento';
-import { zonasDe } from '$lib/server/zona-horaria';
+} from '#lib/server/mantenimiento.ts';
+import { zonasDe } from '#lib/server/zona-horaria.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALCANCES: AlcanceMantenimiento[] = ['nodo', 'sitios', 'sensores'];

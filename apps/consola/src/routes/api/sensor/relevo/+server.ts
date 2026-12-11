@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { informarRelevo, relevoPermitido } from '$lib/server/canal';
-import { sensorDe } from '$lib/server/sensor';
+import { informarRelevo, relevoPermitido } from '#lib/server/canal.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * El relevo de la 0.11: un sensor nuevo pide permiso para pasar su máquina a
@@ -14,7 +15,7 @@ export const GET = async ({ request }) => {
 
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (!['aplicando', 'fallida', 'cancelado'].includes(b?.estado))
 		error(400, 'Expected { estado, detalle }');
 	// 409: sin cerrojo. El sensor no toca nada.

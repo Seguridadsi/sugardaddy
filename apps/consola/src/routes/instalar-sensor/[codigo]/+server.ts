@@ -1,5 +1,5 @@
-import { ErrorCliente, scriptSensorRemoto } from '$lib/server/sensores-remotos';
-import { comillasSimples } from '$lib/server/script-sensor';
+import { ErrorCliente, scriptSensorRemoto } from '#lib/server/sensores-remotos.ts';
+import { comillasSimples } from '#lib/server/script-sensor.ts';
 
 /*
  * Siempre 200: con «curl -f», un 4xx o 5xx se tragaría el mensaje y quien

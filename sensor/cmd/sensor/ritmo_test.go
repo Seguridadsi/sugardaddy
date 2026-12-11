@@ -244,3 +244,24 @@ func TestUnMinutoAnteriorNoReiniciaLosCupos(t *testing.T) {
 		t.Fatalf("pasaron %d (el cupo de la IP es %d)", pasan, porIPMinuto)
 	}
 }
+
+func TestUnaIPv6SeCuentaPorSuSesentaYCuatro(t *testing.T) {
+	r, tp := ritmo{}, trampaPrueba()
+	// Un /64 entero gira por 300 direcciones distintas: cuenta como un solo origen.
+	for i := 0; i < 300; i++ {
+		r.pasa("s", tp, ev(i, fmt.Sprintf("2001:db8:aa:bb::%x", i+1), "media"))
+	}
+	if ok, _ := r.pasa("s", tp, ev(400, "2001:db8:aa:bb:ffff::1", "media")); ok {
+		t.Fatal("otra dirección del mismo /64 no estrena cupo")
+	}
+	if ok, _ := r.pasa("s", tp, ev(401, "2001:db8:aa:cc::1", "media")); !ok {
+		t.Fatal("otro /64 sigue pasando")
+	}
+	// La IPv4 y su forma mapeada son el mismo origen.
+	if origenDeCupo("::ffff:203.0.113.9") != origenDeCupo("203.0.113.9") || origenDeCupo("fe80::1%eth0") != origenDeCupo("fe80::2") {
+		t.Fatal("forma mapeada y zona se normalizan")
+	}
+	if origenDeCupo("no-es-ip") != "no-es-ip" {
+		t.Fatal("lo que no es IP se cuenta tal cual")
+	}
+}

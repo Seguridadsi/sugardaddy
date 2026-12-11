@@ -13,7 +13,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { valorAleatorio, type Honeycosa, type XAleatorio } from '@sugardaddy/contrato';
-import { cambiosDeFabrica, propuestas, tituloDe } from '$lib/camuflaje';
+import { cambiosDeFabrica, propuestas, tituloDe } from '#lib/camuflaje.ts';
 import { modificarConElector } from './alta';
 import { honeycosas } from './catalogo';
 import { db, schema as s } from './db';
@@ -50,6 +50,23 @@ export async function guardarIdentidad(
 		accion: v.dominio ? 'company domain saved' : 'company domain not provided',
 		detalle: { dominio: v.dominio }
 	});
+}
+
+/*
+ * Quita el dominio guardado. Las trampas ya puestas conservan los nombres que tomaron (cada una
+ * se cambia en su ficha) y las nuevas vuelven a salir con los de fábrica. La semilla se queda,
+ * para que un dominio puesto más tarde dé los mismos nombres. Devuelve false si no había dominio.
+ */
+export async function quitarIdentidad(quien: string): Promise<boolean> {
+	const antes = await identidad();
+	if (!antes.dominio) return false;
+	await escribir({ ...antes, decidido: true, dominio: null });
+	await db.insert(s.auditoria).values({
+		quien,
+		accion: 'company domain removed',
+		detalle: { dominio: antes.dominio }
+	});
+	return true;
 }
 
 /* Todos los textos de los parámetros: para no repetir un nombre que ya usa otra trampa. */

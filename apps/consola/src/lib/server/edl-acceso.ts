@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 /*
  * Quién puede leer la lista dinámica (EDL). Palo Alto y FortiGate solo saben

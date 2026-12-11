@@ -1,0 +1,223 @@
+{
+	"ahora": "2026-12-03T00:00:00Z",
+	"ancla": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+	"casos": [
+		{
+			"nombre": "sin ancla: como antes",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk="
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.0\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"confianza\":{\"claves\":\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\",\"marcas\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\",\"raiz\":\"1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\",\\\"legado\\\":\\\"MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=\\\"}\",\"firmas\":[{\"clave\":\"3e1d67be866e1ebe\",\"firma\":\"rT6pC/u2glEnuZfdbAq8zLV9/owmuukTCg0Re46UaP4z/agZDgZ+ufFx4kU3yVU366GrBw72K+BZ+QAztNcj8g==\"}]}}",
+				"firma": "C+whgB47IkcM7Lvdsg8XTQeESwu7pB7IcAPsJ/0u9xYmxINAlsDUKfyo3MuIPh7ks3TrVfk0wudH/ZoDe7/VAA==",
+				"firmas": [
+					{
+						"clave": "be63ef81e4211f0b",
+						"firma": "jYj48oXyFQErK0FophP/GsxeKICmAfDHoCzcg3tr5Z03p3npZqzoEIcM+Xj2go02roEQPXnsdZqnUAnLshbrpQ=="
+					}
+				]
+			},
+			"vale": true,
+			"vigente": true
+		},
+		{
+			"nombre": "con ancla y su raíz",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "0"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.0\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"confianza\":{\"claves\":\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\",\"marcas\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\",\"raiz\":\"1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\",\\\"legado\\\":\\\"MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=\\\"}\",\"firmas\":[{\"clave\":\"3e1d67be866e1ebe\",\"firma\":\"rT6pC/u2glEnuZfdbAq8zLV9/owmuukTCg0Re46UaP4z/agZDgZ+ufFx4kU3yVU366GrBw72K+BZ+QAztNcj8g==\"}]}}",
+				"firma": "C+whgB47IkcM7Lvdsg8XTQeESwu7pB7IcAPsJ/0u9xYmxINAlsDUKfyo3MuIPh7ks3TrVfk0wudH/ZoDe7/VAA==",
+				"firmas": [
+					{
+						"clave": "be63ef81e4211f0b",
+						"firma": "jYj48oXyFQErK0FophP/GsxeKICmAfDHoCzcg3tr5Z03p3npZqzoEIcM+Xj2go02roEQPXnsdZqnUAnLshbrpQ=="
+					}
+				]
+			},
+			"vale": true,
+			"vigente": true
+		},
+		{
+			"nombre": "con ancla, versión sin raíz",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "0"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.1\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+				"firma": "Poct2MXnO5FnSdDD6Wf5rby1pWqJwGAhprbn1PWveDUKagSkgl5yvoWoFJEAP6GhKgggpdy6yEBFJSx6aDtuAw==",
+				"firmas": [
+					{
+						"clave": "be63ef81e4211f0b",
+						"firma": "FGhTdXKRnnOX833x3A3TxatUi+/kfm4Id3RxE8VJLeP8GwKIE45zoIi1F4MqdWpNcZqZSS2/8mZSegznkHkadQ=="
+					}
+				]
+			},
+			"vale": false
+		},
+		{
+			"nombre": "sin ancla, versión de siempre",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk="
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.1\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+				"firma": "Poct2MXnO5FnSdDD6Wf5rby1pWqJwGAhprbn1PWveDUKagSkgl5yvoWoFJEAP6GhKgggpdy6yEBFJSx6aDtuAw==",
+				"firmas": [
+					{
+						"clave": "be63ef81e4211f0b",
+						"firma": "ccMOPJBfEINSBr3+CdFiaJscu97+iK5XPvb5gC575mFHheoXV0gUezVRzJf0Yk8MsbqLitcLeu8YyQ7YU0+EiA=="
+					}
+				]
+			},
+			"vale": true,
+			"vigente": true
+		},
+		{
+			"nombre": "rotación: claves nuevas de la raíz, no del .env",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "1"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.1.0\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"confianza\":{\"claves\":\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\",\"marcas\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":2,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\"}\",\"firmas\":[{\"clave\":\"aa99535b8f7f58a0\",\"firma\":\"9aaPhucErry7WX3GHiBDXSbmrNffIBIqokaDlrdL3VfAGhPpGJpz5XXrswNvuoq/tnY7/ndLPw6bmqG7IgM8BA==\"}]}}",
+				"firma": "3x7smlIsBHPzz9bQtzlRZ2t8MYhduFLTTxiJ7im9GOwb2Fmt8MvdQtjy7Np8JQg6NZS7qaXxaHHkrHWjdzaKgA=="
+			},
+			"vale": true,
+			"vigente": true
+		},
+		{
+			"nombre": "revocada: la raíz 2 quita k1",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "1"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.1.0\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":2,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\"}\",\"firmas\":[{\"clave\":\"aa99535b8f7f58a0\",\"firma\":\"9aaPhucErry7WX3GHiBDXSbmrNffIBIqokaDlrdL3VfAGhPpGJpz5XXrswNvuoq/tnY7/ndLPw6bmqG7IgM8BA==\"}]}}",
+				"firma": "RyZ9ygnnGiNfkxuTNtlr92npdzn1qTnCT3zD42Cz4YyIR7ZafKUZgI7DSR/eulHvD1kVeuiYuYo3ijsk3uVGog=="
+			},
+			"vale": false
+		},
+		{
+			"nombre": "revocada: volver a la raíz 1 tras ver la 2",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "2"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.1.1\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\",\\\"legado\\\":\\\"MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=\\\"}\",\"firmas\":[{\"clave\":\"3e1d67be866e1ebe\",\"firma\":\"rT6pC/u2glEnuZfdbAq8zLV9/owmuukTCg0Re46UaP4z/agZDgZ+ufFx4kU3yVU366GrBw72K+BZ+QAztNcj8g==\"}]}}",
+				"firma": "VCQd5VNN4r+Apt5YRbOf/XktEQwhtai8yxi/oBwxjrq6qZiouP7B/O2BDo8wfMRiDdi+ijruSzhd2fcw9UHY2g=="
+			},
+			"vale": false
+		},
+		{
+			"nombre": "sin legado en la raíz 2, la de legado ya no vale",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "2"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.1.2\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":2,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\"}\",\"firmas\":[{\"clave\":\"aa99535b8f7f58a0\",\"firma\":\"9aaPhucErry7WX3GHiBDXSbmrNffIBIqokaDlrdL3VfAGhPpGJpz5XXrswNvuoq/tnY7/ndLPw6bmqG7IgM8BA==\"}]}}",
+				"firma": "JTjvHssDeI8eZTxtwUKnLPjFvyIWRJ5IKcOaL0EWHzegJ79vQ9nuVPKBFlkcNG8u6YyRLss9mm37MvLLluSlAA=="
+			},
+			"vale": false
+		},
+		{
+			"nombre": "raíz caducada: auténtica, pero no se instala",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "2"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.2.0\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":3,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2026-12-02T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\"}\",\"firmas\":[{\"clave\":\"3e1d67be866e1ebe\",\"firma\":\"x+LJCU16Rz6Meq/6UDKnGW/17DkjkXJBSX593Bbp3p8fcmk1AUU8LOyPJUgU0T0JDZQOdMkQyDxA4KLwUdlzKg==\"}]}}",
+				"firma": "SmcKuYWIT/aFi55TxoJ726gJ5BH23giPOND7p/2yWGg8wo06yWih+4uIcIgBashaSosWenvPQyx+13nY9Kp00g=="
+			},
+			"vale": true,
+			"vigente": false
+		},
+		{
+			"nombre": "raíz firmada por una llave ajena",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "0"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.2\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\"}\",\"firmas\":[{\"clave\":\"231ba507e91903a7\",\"firma\":\"KAjkifqunrUz9TT1WU06+buZLv6wC6MNwf4dn1dGZDnIuibPHfxcv7MqmpAMPj7LCslhD88h63L+LHQpV/jfKQ==\"}]}}",
+				"firma": "k1i0xfJ5hKG5JIH92m7nhucRJUfzJQk4vigKMr+BBxqxJCx/1mKRi5ruGnma/f5U1inDnmBF4oVZtF0HMVBo5g=="
+			},
+			"vale": false
+		},
+		{
+			"nombre": "listas que no son las de la raíz",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==",
+				"PUBLICACION_RAIZ_VERSION": "0"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.3\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"confianza\":{\"claves\":\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcycftNw3O5/lt6jvPmwqXdJo4r4ALrLGGwhHDPMG0mjT7OBWPp/RZOKhkXI90ldqn6it4h8HB4YCVXDklmfVKg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\",\"marcas\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\",\\\"legado\\\":\\\"MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=\\\"}\",\"firmas\":[{\"clave\":\"3e1d67be866e1ebe\",\"firma\":\"rT6pC/u2glEnuZfdbAq8zLV9/owmuukTCg0Re46UaP4z/agZDgZ+ufFx4kU3yVU366GrBw72K+BZ+QAztNcj8g==\"}]}}",
+				"firma": "i5/37F7CSaPosX3GsNs9NApJ0OUfBY1pdIOTtWlVCDDQ8w9UE7XXPfxzNTBiAW2YF5bMI54eOeZC9a5RQt3Spw=="
+			},
+			"vale": false
+		},
+		{
+			"nombre": "ancla que no se entiende: falla cerrado",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=",
+				"PUBLICACION_RAIZ": "dos:xx",
+				"PUBLICACION_RAIZ_VERSION": "0"
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.0\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"confianza\":{\"claves\":\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\",\"marcas\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\",\"raiz\":\"1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\",\\\"legado\\\":\\\"MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk=\\\"}\",\"firmas\":[{\"clave\":\"3e1d67be866e1ebe\",\"firma\":\"rT6pC/u2glEnuZfdbAq8zLV9/owmuukTCg0Re46UaP4z/agZDgZ+ufFx4kU3yVU366GrBw72K+BZ+QAztNcj8g==\"}]}}",
+				"firma": "C+whgB47IkcM7Lvdsg8XTQeESwu7pB7IcAPsJ/0u9xYmxINAlsDUKfyo3MuIPh7ks3TrVfk0wudH/ZoDe7/VAA==",
+				"firmas": [
+					{
+						"clave": "be63ef81e4211f0b",
+						"firma": "jYj48oXyFQErK0FophP/GsxeKICmAfDHoCzcg3tr5Z03p3npZqzoEIcM+Xj2go02roEQPXnsdZqnUAnLshbrpQ=="
+					}
+				]
+			},
+			"vale": false
+		},
+		{
+			"nombre": "sin ancla, el ancla nueva con una raíz ajena no vale",
+			"entorno": {
+				"PUBLICACION_CLAVES": "cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=",
+				"PUBLICACION_CLAVE_PUBLICA": "MCowBQYDK2VwAyEAFnmWweoZw3bIZmOuuqD9V6iRrUKQNFnwpUBYp7WOqTk="
+			},
+			"firmada": {
+				"release": "{\"version\":\"1.0.4\",\"publicada\":\"2026-12-03T00:00:00Z\",\"notas\":\"vector\",\"servicios\":{\"consola\":\"vector.azurecr.io/sugardaddy-consola@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"confianza\":{\"claves\":\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\",\"marcas\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\",\"raiz\":\"1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==,MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\"},\"raiz\":{\"raiz\":\"{\\\"tipo\\\":\\\"raiz\\\",\\\"version\\\":1,\\\"emitida\\\":\\\"2026-12-01T00:00:00Z\\\",\\\"caduca\\\":\\\"2027-12-01T00:00:00Z\\\",\\\"raiz\\\":{\\\"claves\\\":[\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6oFo66o5P8W1jLVcmf2Qa37ZnqA9I1nBWWdBLG8w4YnPalWbDBGhKUDabacqa3E+46C+UjuIumfinYBZD9P6UQ==\\\",\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF4fZDrZG6qnPlsRgypGg/QEnMiOSZA5++9kEZpZ0PpEo5Xmbj4B3OT+mSKQ8HFIHayV6mmjEobGfGkFC81/ahg==\\\"],\\\"umbral\\\":1},\\\"claves\\\":\\\"cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2qEDokWAcZOmQjFtvmVL4wrJ1U4w9jBOGBnw6De+xXGUjOmvdJF8rJCWZKJZKZvgRLuxW80Z2W+GdeoDspQkg==,community:MCowBQYDK2VwAyEAvn5QwbK3lPHDEJLLdLilvGvVceKn0QjzzGJQbSeTqoc=,licencias:MCowBQYDK2VwAyEA0nQG9M4r8MA8Si+Ba/uFNqYhmVdzEHfqVr/bdFpKjAY=,delegaciones:MCowBQYDK2VwAyEAj9zCQbaiOkhpKjL3dKW5QhLgMFtkiApLkqEoblwRoRs=\\\",\\\"marcas\\\":\\\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJL8+kb6MHOvQY251O4lHpEwZDy7TGUItbuGrNOwkB6OB6cHnFdpjysg1ZbtyG06cyOWZchZrJ4o94UuKVOneOA==\\\"}\",\"firmas\":[{\"clave\":\"231ba507e91903a7\",\"firma\":\"KAjkifqunrUz9TT1WU06+buZLv6wC6MNwf4dn1dGZDnIuibPHfxcv7MqmpAMPj7LCslhD88h63L+LHQpV/jfKQ==\"}]}}",
+				"firma": "x8tf7W4Ira0y8b5hg8F5Z1mH0wZXH0I6QlEAkLtN2xeyIEneM0kXwgBxIg5SHaSv1wlZLY/+19c2eXHMEEheAw==",
+				"firmas": [
+					{
+						"clave": "be63ef81e4211f0b",
+						"firma": "M2M3EdyJUBTAqTPU5CKl2Q8uuEr+2KOD6zQHjTR+PixZ3xsytfJI1fN+5YHhoTqQDEpnUvADeu94MEDA5ebs8g=="
+					}
+				]
+			},
+			"vale": false
+		}
+	]
+}

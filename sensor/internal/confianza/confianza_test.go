@@ -317,3 +317,30 @@ func TestClienteSoloCertificado(t *testing.T) {
 		t.Fatal("con certificado propio hace falta un transporte propio")
 	}
 }
+
+// CheckRedirect del cliente de la consola: nada que cambie de esquema o de servidor, y poco del mismo.
+func TestSoloMismoSitio(t *testing.T) {
+	pedir := func(u string) *http.Request {
+		r, _ := http.NewRequest(http.MethodGet, u, nil)
+		return r
+	}
+	via := []*http.Request{pedir("https://consola.test/api/sensor/plan")}
+	for _, c := range []struct {
+		a    string
+		vale bool
+	}{
+		{"https://consola.test/otra", true},
+		{"https://otra.test/api/sensor/plan", false},
+		{"http://consola.test/api/sensor/plan", false},
+		{"https://consola.test:8443/x", false},
+		{"https://consola.test.otra.test/x", false},
+	} {
+		if err := SoloMismoSitio(pedir(c.a), via); (err == nil) != c.vale {
+			t.Errorf("%s: err %v", c.a, err)
+		}
+	}
+	largo := []*http.Request{via[0], via[0], via[0]}
+	if SoloMismoSitio(pedir("https://consola.test/x"), largo) == nil {
+		t.Error("más de tres redirecciones del mismo sitio no se siguen")
+	}
+}

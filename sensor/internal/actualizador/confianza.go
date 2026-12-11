@@ -32,6 +32,11 @@ type ClaveDeConfianza struct {
 type Confianza struct {
 	Claves []ClaveDeConfianza
 	Legado crypto.PublicKey // nil: retirada
+	// El ancla de la raíz de firma (PUBLICACION_RAIZ, raiz.go). Con ella, las claves para
+	// comprobar una versión salen de la raíz que trae la versión, no de Claves ni Legado.
+	Raiz *RaizDeConfianza
+	// Un ancla que no se entiende: nada se da por bueno (falla cerrado).
+	raizMal error
 }
 
 // Firma es una de las firmas añadidas de un documento: la huella de la clave y la firma.
@@ -104,7 +109,9 @@ func LeerConfianza(claves, legado string) Confianza {
 // ConfianzaDelEntorno lee PUBLICACION_CLAVES y PUBLICACION_CLAVE_PUBLICA de donde se diga
 // (os.Getenv o un .env leído).
 func ConfianzaDelEntorno(get func(string) string) Confianza {
-	return LeerConfianza(get("PUBLICACION_CLAVES"), get("PUBLICACION_CLAVE_PUBLICA"))
+	c := LeerConfianza(get("PUBLICACION_CLAVES"), get("PUBLICACION_CLAVE_PUBLICA"))
+	c.Raiz, c.raizMal = raizDelEntorno(get)
+	return c
 }
 
 // HayClave dice si se confía en algo para ese uso ("": solo la de legado).

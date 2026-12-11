@@ -8,7 +8,7 @@
  * un administrador: ningún token llega a estas acciones.
  */
 import { fail } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	AVISO_CADUCIDAD_DIAS,
 	CADUCIDADES_DIAS,
@@ -33,11 +33,11 @@ import {
 	ultimaEntrada,
 	revocarToken,
 	CADUCIDAD_MAX_DESPLEGAR_DIAS
-} from '$lib/server/api/tokens';
+} from '#lib/server/api/tokens.ts';
 import {
 	LIMITE_POR_HORA as DESPLEGAR_POR_HORA,
 	LIMITE_POR_MINUTO as DESPLEGAR_POR_MINUTO
-} from '$lib/server/api/desplegar';
+} from '#lib/server/api/desplegar.ts';
 import {
 	DESCRIPCION,
 	HERRAMIENTAS_DESPLEGAR,
@@ -45,14 +45,14 @@ import {
 	HERRAMIENTAS_LEER as HERRAMIENTAS,
 	HERRAMIENTAS_PROPONER,
 	permitidas
-} from '$lib/server/api/herramientas';
+} from '#lib/server/api/herramientas.ts';
 import {
 	CADUCIDAD_PETICION_DIAS,
 	MAX_PENDIENTES_POR_TOKEN,
 	aprobarPeticion,
 	listarPeticiones,
 	rechazarPeticion
-} from '$lib/server/api/peticiones';
+} from '#lib/server/api/peticiones.ts';
 
 export const load = async ({ locals, url }) => {
 	const u = exigir(locals, 'ajustes');

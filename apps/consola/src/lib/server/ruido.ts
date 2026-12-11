@@ -1,6 +1,6 @@
 /* Los números de la métrica de ruido (lib/ruido.ts), por honeypot. */
 import { sql } from 'drizzle-orm';
-import type { RuidoDeTrampa } from '$lib/ruido';
+import type { RuidoDeTrampa } from '#lib/ruido.ts';
 import { db, schema as s } from './db';
 
 export const DIAS_RUIDO = 30;

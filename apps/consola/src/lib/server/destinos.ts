@@ -29,7 +29,7 @@ import type {
 	TipoDestino,
 	TrampaDelCliente
 } from '@sugardaddy/contrato';
-import { avisosSensor } from '$lib/capacidades';
+import { avisosSensor } from '#lib/capacidades.ts';
 import { hechosNodo } from './balizas';
 import { coberturaLicencia } from './candado';
 import {
@@ -44,14 +44,14 @@ import {
 	versionesWindows,
 	HECHO_DE_CAMPO,
 	type CampoDestino
-} from '$lib/destinos';
+} from '#lib/destinos.ts';
 import { CANDIDATOS, idDestino, slugDestino } from '../../../scripts/destinos.mjs';
 import { EJECUTORES_CONSOLA, autorizados, honeycosas, nombresModulos } from './catalogo';
 import { estadosVisibles, type EstadoVisible } from './colocacion';
 import { db, schema as s } from './db';
 import { hechosDe, type SensorDeHechos } from './hechos';
-import { puertosParaAbrir } from '$lib/puertos-abrir';
-import { porDireccion } from '$lib/red';
+import { puertosParaAbrir } from '#lib/puertos-abrir.ts';
+import { porDireccion } from '#lib/red.ts';
 import { ipPublicaSensor } from './ip-publica-sensor';
 
 export { slugDestino };
@@ -142,7 +142,8 @@ export function destinoDelElector(
 		id: d.id,
 		nombre: d.nombre,
 		tipo: d.tipo as TipoDestino,
-		activo: d.activo,
+		/* Con su sensor retirado (gestion.ts, retirarSensor) no se pone nada nuevo en él. */
+		activo: d.activo && !x?.retirado,
 		agente: x
 			? {
 					sensor: x.id,

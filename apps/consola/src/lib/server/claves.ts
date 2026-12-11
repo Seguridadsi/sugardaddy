@@ -3,7 +3,7 @@
  * PUBLICACION_CLAVES (por uso) y PUBLICACION_CLAVE_PUBLICA (la de legado). Se leen en cada
  * llamada: el actualizador puede renovarlas con una versión firmada.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { confianzaDelEntorno, type Confianza } from '@sugardaddy/canal';
 
 /* null si no se confía en ninguna clave (un nodo o un panel sin claves no comprueba nada). */

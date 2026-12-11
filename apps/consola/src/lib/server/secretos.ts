@@ -21,7 +21,7 @@
  * y, en un error que lo repita, tapado (tapar).
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 const VERSION = 'v1';
 const ALGORITMO = 'aes-256-gcm';

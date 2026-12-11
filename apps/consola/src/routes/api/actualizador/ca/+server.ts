@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { informeDelNodo, paraElActualizador } from '$lib/server/ca-nodo';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { informeDelNodo, paraElActualizador } from '#lib/server/ca-nodo.ts';
 
 /*
  * La CA propia del nodo (docs/diseno/ca-nodo.md): el actualizador pregunta si
@@ -14,7 +15,7 @@ export const GET = async ({ request }) => {
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (!(await informeDelNodo(b)))
 		error(400, 'Expected { modo, raiz, huella, direccion, resultado }');
 	return json({ ok: true });

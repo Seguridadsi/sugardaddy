@@ -26,17 +26,15 @@
  */
 import { randomUUID } from 'node:crypto';
 import { asc, eq, sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { gestionadoPorPanel, urlPanelValida } from './canal';
+import { centralDelNodo } from './central-url';
 import { auditar, cabecera } from './consultas';
 import { db, schema as s } from './db';
 import { esCommunity } from './edicion';
 
 const CLAVE = 'estadisticas-uso';
-const PANEL = (env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebsites.net').replace(
-	/\/+$/,
-	''
-);
+const PANEL = centralDelNodo();
 /* Una vez al día: lo que se mire antes de 20 horas desde el último aviso no sale. */
 const CADA_ENVIO_MS = 20 * 3600_000;
 const ESPERA_MS = 10_000;

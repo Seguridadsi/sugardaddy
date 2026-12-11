@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { readFileSync } from 'node:fs';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 /*
  * La raíz de la CA del nodo que usa hoy el HTTPS de la consola, para

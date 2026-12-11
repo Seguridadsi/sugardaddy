@@ -69,6 +69,16 @@ type Comprobacion struct {
 	CA           bool   `json:"ca,omitempty"` // lleva la CA del nodo
 }
 
+// topeEntradas: las entradas del tar que se leen al comprobar una copia.
+const topeEntradas = 20000
+
+var errDemasiadasEntradas = errors.New("too many entries")
+
+// topeNombreTar: lo más largo que es un nombre de fichero de una copia (PATH_MAX).
+const topeNombreTar = 4096
+
+var errNombreLargo = errors.New("entry name too long")
+
 const (
 	cabeceraAge = "age-encryption.org/v1"
 	trozoAge    = 64*1024 + 16
@@ -271,10 +281,31 @@ func descifrar(ctx context.Context, ruta, identidad, age string) (map[string]int
 	if err := cmd.Start(); err != nil {
 		return nil, false, fmt.Errorf("cannot run age: %w", err)
 	}
-	contenido := map[string]int64{}
-	ca, dumpMal := false, false
-	tr := tar.NewReader(salida)
-	var errTar error
+	contenido, ca, dumpMal, errTar := leerTar(salida)
+	// Hasta el final: age solo da por buena la copia cuando ha comprobado el último trozo.
+	_, _ = io.Copy(io.Discard, salida)
+	if err := cmd.Wait(); err != nil {
+		return nil, false, errors.New("the backup cannot be decrypted with the private key on this machine: wrong key, or the backup was changed or is incomplete")
+	}
+	if errTar != nil {
+		if errTar == errDemasiadasEntradas {
+			return nil, false, errors.New("the backup decrypts but its tar archive holds far more entries than a Sugardaddy backup")
+		}
+		return nil, false, errors.New("the backup decrypts but its tar archive is damaged")
+	}
+	if dumpMal {
+		return nil, false, errors.New("the backup decrypts but its database dump is not a pg_dump file")
+	}
+	return contenido, ca, nil
+}
+
+// leerTar recorre el tar de una copia (ya descifrado) sin extraer nada: qué ficheros trae y de qué
+// tamaño, si trae la CA del nodo y si consola.dump no empieza por PGDMP. Con más de topeEntradas
+// entradas para (errDemasiadasEntradas).
+func leerTar(r io.Reader) (contenido map[string]int64, ca, dumpMal bool, errTar error) {
+	contenido = map[string]int64{}
+	tr := tar.NewReader(r)
+	entradas := 0
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -282,6 +313,17 @@ func descifrar(ctx context.Context, ruta, identidad, age string) (map[string]int
 		}
 		if err != nil {
 			errTar = err
+			break
+		}
+		// copia.sh mete unas decenas de ficheros: un tar con millones de entradas (de quien
+		// escribe en el almacén, sin firma que lo pare) llenaría de nombres la memoria.
+		if entradas++; entradas > topeEntradas {
+			errTar = errDemasiadasEntradas
+			break
+		}
+		// Un nombre de PAX o de GNU puede pesar hasta 1 MiB: con 20000 entradas serían 20 GB de claves.
+		if len(h.Name) > topeNombreTar {
+			errTar = errNombreLargo
 			break
 		}
 		n := strings.TrimPrefix(path.Clean("/"+h.Name), "/")
@@ -298,16 +340,5 @@ func descifrar(ctx context.Context, ruta, identidad, age string) (map[string]int
 			}
 		}
 	}
-	// Hasta el final: age solo da por buena la copia cuando ha comprobado el último trozo.
-	_, _ = io.Copy(io.Discard, salida)
-	if err := cmd.Wait(); err != nil {
-		return nil, false, errors.New("the backup cannot be decrypted with the private key on this machine: wrong key, or the backup was changed or is incomplete")
-	}
-	if errTar != nil {
-		return nil, false, errors.New("the backup decrypts but its tar archive is damaged")
-	}
-	if dumpMal {
-		return nil, false, errors.New("the backup decrypts but its database dump is not a pg_dump file")
-	}
-	return contenido, ca, nil
+	return contenido, ca, dumpMal, errTar
 }

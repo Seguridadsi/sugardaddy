@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { aCidrs, contenidaEn, rango } from '@sugardaddy/canal';
 import { db, schema as s } from './db';
 import { normalizarIp } from './pruebas';
@@ -111,13 +111,15 @@ export function propuestaDelInstalador(): string | null {
 export const EMERGENCIA_MS = 24 * 3600_000;
 
 /*
- * La consola nace cerrada (CONSOLA_NACE_CERRADA, que pone instalar.sh en los nodos
- * nuevos): sin lista, solo entran la red de la máquina (SENSOR_LOCAL_RED, la que
- * detecta el instalador) y la IP desde la que se instaló. Un nodo de antes no la
- * tiene y sigue «pendiente», para no dejar fuera a nadie al actualizarse.
+ * La consola nace cerrada si se instaló con CONSOLA_NACE_CERRADA=2 (por defecto nace
+ * abierta, decisión del 2026-12-06): sin lista, solo entran la red de la máquina (SENSOR_LOCAL_RED, la que
+ * detecta el instalador) y la IP desde la que se instaló. Un nodo de antes sigue
+ * «pendiente», para no dejar fuera a nadie al actualizarse: o no la tiene, o la tiene a 1
+ * (el instalador la escribió así de la 0.30.1 a la 0.33.17, cuando compose.yml aún no la
+ * pasaba a la consola; esos nodos nacieron abiertos). Por eso la marca que vale es el 2.
  */
 function nacimientoCerrado(): EntradaAcceso[] {
-	return env.CONSOLA_NACE_CERRADA === '1' ? redYPropuesta() : [];
+	return env.CONSOLA_NACE_CERRADA === '2' ? redYPropuesta() : [];
 }
 
 /* La red de la máquina y la IP desde la que se instaló, sin mirar la base. */

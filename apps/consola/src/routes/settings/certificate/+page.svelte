@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { fechaHora } from '$lib/fechas-pantalla';
+	import { fechaHora } from '#lib/fechas-pantalla.ts';
 
 	let { data, form } = $props();
 	/* El último cambio falló con la raíz que se enseña ahora: se dice y se puede volver a confirmar. */

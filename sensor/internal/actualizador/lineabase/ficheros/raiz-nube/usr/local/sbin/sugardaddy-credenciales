@@ -11,6 +11,11 @@
 # Nunca sale por la consola serie: solo a quien entra por SSH y es root.
 set -uo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run it with sudo: sudo sugardaddy-credenciales"; exit 1; }
+# Una orden mal escrita (--borar) no puede acabar enseñando los secretos en la terminal.
+case "${1:-}" in
+	"" | --borrar) ;;
+	*) echo "Usage: sudo sugardaddy-credenciales [--borrar]" >&2; exit 2 ;;
+esac
 # shellcheck source=/dev/null
 . /usr/local/lib/sugardaddy/comun.sh
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { huellaDe, MAXIMO_INFRA, partirDireccion, recolectar } from './infraestructura-atacante';
+import {
+	ejecucionCebo,
+	huellaDe,
+	MAXIMO_INFRA,
+	partirDireccion,
+	recolectar
+} from './infraestructura-atacante';
 
 const por = (d: Record<string, unknown>) => recolectar(d).map((i) => `${i.clase} ${i.valor}`);
 
@@ -133,5 +139,27 @@ describe('partirDireccion', () => {
 		expect(partirDireccion('[2001:db8::1]:443')?.host).toBe('2001:db8::1');
 		expect(partirDireccion('no es un host')).toBeNull();
 		expect(partirDireccion('javascript:alert(1)')).toBeNull();
+	});
+});
+
+describe('ejecucionCebo', () => {
+	const ej = { eventid: 'web-vulnerable.cebo.ejecuta', descarga_ip: '203.0.113.5' };
+	it('cuelga la IP que ejecuta de la que descargó', () => {
+		expect(ejecucionCebo(ej, '198.51.100.9')).toEqual({
+			ip: '203.0.113.5',
+			infra: {
+				clase: 'ejecucion',
+				campo: 'descarga_ip',
+				valor: '198.51.100.9',
+				host: '198.51.100.9',
+				huella: null
+			}
+		});
+	});
+	it('nada si es la misma IP, otro evento o algo que no es una IP', () => {
+		expect(ejecucionCebo(ej, '203.0.113.5')).toBeNull();
+		expect(ejecucionCebo({ ...ej, eventid: 'web-vulnerable.shell' }, '198.51.100.9')).toBeNull();
+		expect(ejecucionCebo({ ...ej, descarga_ip: 'evil; drop' }, '198.51.100.9')).toBeNull();
+		expect(ejecucionCebo(ej, null)).toBeNull();
 	});
 });

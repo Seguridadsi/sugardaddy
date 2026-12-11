@@ -185,12 +185,13 @@ func TestSondaDelAislamiento(t *testing.T) {
 	if sondear(dir) != 0 {
 		t.Fatal("con alguien escuchando, llega")
 	}
-	// Rechazada: el paquete llegó al otro lado, así que tampoco hay aislamiento.
+	// Rechazada: lo mismo puede ser un puerto cerrado que el RST del cortafuegos del nodo, que
+	// atiende antes que el descarte del aislamiento: no cuenta como que llega.
 	l2, _ := net.Listen("tcp", "127.0.0.1:0")
 	cerrado := l2.Addr().String()
 	l2.Close()
-	if sondear(cerrado) != 0 {
-		t.Fatal("una conexión rechazada cuenta como que llega")
+	if sondear(cerrado) != 1 {
+		t.Fatal("una conexión rechazada no cuenta como que llega")
 	}
 }
 

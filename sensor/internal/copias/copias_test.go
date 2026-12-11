@@ -1,11 +1,13 @@
 package copias
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -436,5 +438,53 @@ func TestNecesariosComoRestaurar(t *testing.T) {
 	m := regexp.MustCompile(`(?m)^for f in ([^;]+); do`).FindSubmatch(b)
 	if m == nil || strings.Join(strings.Fields(string(m[1])), " ") != strings.Join(Necesarios, " ") {
 		t.Fatalf("restaurar.sh pide %q; la prueba, %q", m, Necesarios)
+	}
+}
+
+// Una página de listado desmedida (almacén hostil o roto) se rechaza en vez de leerse entera.
+func TestListadoDesmedidoSeRechaza(t *testing.T) {
+	pad := strings.Repeat(" ", TopeListado+1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("comp") == "list" {
+			io.WriteString(w, `<?xml version="1.0"?><EnumerationResults><Blobs>`+pad+`<Blob><Name>nodo/sugardaddy-20261101-031500.tar.age</Name><Properties><Content-Length>10</Content-Length></Properties></Blob></Blobs><NextMarker/></EnumerationResults>`)
+			return
+		}
+		io.WriteString(w, `<?xml version="1.0"?><ListBucketResult>`+pad+`<Contents><Key>nodo/sugardaddy-20261101-031500.tar.age</Key><Size>10</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>`)
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	a := &Azure{C: AzConfig{URL: srv.URL + "/copias?sv=2022-11-02&sp=racwdli&sig=x", Prefijo: "nodo"}, HTTP: srv.Client()}
+	if r, err := a.Listar(ctx); err == nil {
+		t.Fatalf("azure accepted an oversized listing: %v", r)
+	}
+	s := &S3{C: S3Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "copias", Prefijo: "nodo", EstiloRuta: true, ClaveID: "id", ClaveSecreta: "secreto"}, HTTP: srv.Client()}
+	if r, err := s.Listar(ctx); err == nil {
+		t.Fatalf("s3 accepted an oversized listing: %v", r)
+	}
+}
+
+// Un tar con muchísimas entradas (de quien escribe en el almacén y no puede firmar) no llena
+// la memoria de nombres: la prueba lo da por fallida. Con un «age» falso que entrega el tar.
+func TestComprobarTarConDemasiadasEntradas(t *testing.T) {
+	dir := t.TempDir()
+	tarf := filepath.Join(dir, "x.tar")
+	f, err := os.Create(tarf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(f)
+	for i := 0; i < 20001; i++ {
+		if err := tw.WriteHeader(&tar.Header{Name: fmt.Sprintf("f%d", i), Mode: 0o600, Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tw.Close()
+	f.Close()
+	age := filepath.Join(dir, "age")
+	if err := os.WriteFile(age, []byte("#!/bin/sh\ncat "+tarf+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := descifrar(context.Background(), "testdata/sugardaddy-20261101-031500.tar.age", "testdata/clave-prueba.age", age); err == nil || !strings.Contains(err.Error(), "far more entries") {
+		t.Fatalf("a tar with 20001 entries was accepted or failed for another reason: %v", err)
 	}
 }

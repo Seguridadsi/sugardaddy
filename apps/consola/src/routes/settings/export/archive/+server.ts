@@ -5,8 +5,8 @@
  * desde una sesión de soporte de SeguridadSI: los datos salen para el cliente.
  */
 import { error } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
-import { exportacionCompleta } from '$lib/server/exportacion';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { exportacionCompleta } from '#lib/server/exportacion.ts';
 
 export const POST = async ({ locals }) => {
 	const u = exigir(locals, 'ajustes');

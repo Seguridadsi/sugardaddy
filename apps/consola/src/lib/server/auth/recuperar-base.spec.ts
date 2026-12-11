@@ -18,8 +18,8 @@ try {
 const hayBase = !!process.env.DATABASE_URL;
 process.env.LOGIN_LOCAL = '1';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const mandados: { correo: string; codigo: string }[] = [];
 vi.mock('../canal', () => ({
@@ -34,7 +34,7 @@ const { db, schema: s } = hayBase ? await import('../db') : ({} as never);
 const local = hayBase ? await import('./local') : ({} as never);
 const rec = hayBase ? await import('./recuperar') : ({} as never);
 const sf = hayBase ? await import('./segundo-factor') : ({} as never);
-const { and, eq, isNull, like } = await import('drizzle-orm');
+const { and, eq, gte, isNull, like } = await import('drizzle-orm');
 
 const P = 'zz-recup';
 const clave1 = 'contraseña muy larga uno';
@@ -183,8 +183,61 @@ describe.skipIf(!hayBase)('recuperar la contraseña con un código por correo', 
 		expect((await rec.canjearCodigo(`${P}-ana`, codigo!, clave1)).ok).toBe(false);
 	});
 
-	it('como mucho uno por minuto, y pedir otro anula el anterior', async () => {
+	it('vale el correo como usuario, y el código pegado como viene en el mensaje', async () => {
+		await db.delete(s.recuperacionesClave).where(eq(s.recuperacionesClave.usuarioId, id));
+		const codigo = await pedir(' Ana@Ejemplo.com ');
+		expect(codigo).toMatch(/^\d{6}$/);
+		expect((await rec.canjearCodigo('ana@ejemplo.com', `\n    ${codigo}\n`, clave2)).ok).toBe(true);
+	});
+
+	it('un correo de dos cuentas no elige ninguna', async () => {
+		const c = await local.crear('tester', {
+			usuario: `${P}-doble`,
+			nombre: '',
+			correo: 'ana@ejemplo.com',
+			roles: ['operador'],
+			clave: clave1
+		});
 		await envejecer();
+		expect(await pedir('ana@ejemplo.com')).toBeNull();
+		await db.delete(s.usuariosLocales).where(eq(s.usuariosLocales.id, c.ok ? c.id : ''));
+	});
+
+	it('un código incompleto lo dice, no gasta intento y queda en la auditoría', async () => {
+		await db.delete(s.recuperacionesClave).where(eq(s.recuperacionesClave.usuarioId, id));
+		const codigo = await pedir();
+		/* Con margen: el reloj de la base puede ir algo por detrás. */
+		const desde = new Date(Date.now() - 5000);
+		expect(await rec.canjearCodigo(`${P}-ana`, codigo!.slice(0, 3), clave2)).toEqual({
+			ok: false,
+			error: rec.CODIGO_INCOMPLETO
+		});
+		/* Exista o no el usuario, la misma respuesta. */
+		expect(await rec.canjearCodigo(`${P}-nadie`, '123', clave2)).toEqual({
+			ok: false,
+			error: rec.CODIGO_INCOMPLETO
+		});
+		expect(await rec.canjearCodigo(`${P}-nadie`, '123456', clave2)).toEqual({
+			ok: false,
+			error: rec.NO_VALE
+		});
+		const [fila] = await db
+			.select({ intentos: s.recuperacionesClave.intentos })
+			.from(s.recuperacionesClave)
+			.where(and(eq(s.recuperacionesClave.usuarioId, id), isNull(s.recuperacionesClave.cerrada)));
+		expect(fila.intentos).toBe(0);
+		const motivos = (
+			await db
+				.select({ detalle: s.auditoria.detalle })
+				.from(s.auditoria)
+				.where(and(eq(s.auditoria.accion, 'recovery code failed'), gte(s.auditoria.cuando, desde)))
+		).map((f: { detalle: unknown }) => (f.detalle as { resultado?: string }).resultado);
+		expect(motivos).toEqual(expect.arrayContaining(['incomplete code', 'does not exist']));
+		expect((await rec.canjearCodigo(`${P}-ana`, codigo!, clave2)).ok).toBe(true);
+	});
+
+	it('como mucho uno por minuto, y pedir otro anula el anterior', async () => {
+		await db.delete(s.recuperacionesClave).where(eq(s.recuperacionesClave.usuarioId, id));
 		const primero = await pedir();
 		expect(primero).not.toBeNull();
 		expect(await pedir()).toBeNull(); // antes del minuto: frenado

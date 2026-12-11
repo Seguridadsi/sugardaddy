@@ -166,7 +166,12 @@ def escape_gtfobins(binario: str, args: list[str]) -> tuple[bool, str | None]:
                 return True, tras_shell(partes[1:])
             return True, orden
     elif binario == "env":
-        resto = [a for a in args if "=" not in a and not a.startswith("-")]
+        # Solo las opciones y asignaciones del principio son de env: lo que
+        # sigue es la orden con sus argumentos (el -c de sh -c incluido).
+        i = 0
+        while i < len(args) and ("=" in args[i] or args[i].startswith("-")):
+            i += 1
+        resto = args[i:]
         if resto and resto[0] in _SHELLS:
             return True, tras_shell(resto[1:])
         if resto:
@@ -178,6 +183,19 @@ class Command_sudo(_sudo.Command_sudo):
     """sudo con la regla mal puesta. Root lo usa como siempre."""
 
     def start(self) -> None:
+        if self.user.get("uid") == 0 and self.args and self.args[0] in ("-l", "-ll", "--list"):
+            # root puede todo: así lo cuenta un sudo de verdad (Cowrie lo dejaba mudo).
+            equipo = self.protocol.hostname
+            self.write(
+                f"Matching Defaults entries for root on {equipo}:\n"
+                "    env_reset, mail_badpass,\n"
+                "    secure_path=/usr/local/sbin\\:/usr/local/bin\\:/usr/sbin\\:/usr/bin\\:/sbin\\:/bin\\:/snap/bin,\n"
+                "    use_pty\n\n"
+                f"User root may run the following commands on {equipo}:\n"
+                "    (ALL : ALL) ALL\n"
+            )
+            self.exit()
+            return
         if not dejar_actuar() or self.user.get("uid") == 0:
             super().start()
             return

@@ -81,7 +81,8 @@ sd_proxy_sistema() { # carpeta: apt y el almacén de CA del sistema
 	local dir="$1" ancla="" orden=""
 	if [[ -d /etc/apt/apt.conf.d ]]; then
 		if [[ -n "$SD_PROXY" ]]; then
-			printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$SD_PROXY" "$SD_PROXY" > /etc/apt/apt.conf.d/95sugardaddy-proxy
+			# Lleva la contraseña del proxy: se crea ya con 0600 (umask), no con el de quien instala.
+			(umask 077 && printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$SD_PROXY" "$SD_PROXY" > /etc/apt/apt.conf.d/95sugardaddy-proxy)
 			chmod 600 /etc/apt/apt.conf.d/95sugardaddy-proxy
 		else
 			rm -f /etc/apt/apt.conf.d/95sugardaddy-proxy
@@ -156,8 +157,10 @@ sd_proxy_env() { # fichero .env
 			PROXY_EXCEPCIONES_CLIENTE) v="$SD_PROXY_CLIENTE" ;;
 			PROXY_CA) v="$SD_PROXY_CA" ;;
 		esac
-		{ grep -v "^$k=" "$1" || true; echo "$k=$v"; } > "$1.tmp"
-		chmod 600 "$1.tmp" && mv "$1.tmp" "$1"
+		# El .env lleva el proxy con su contraseña: el temporal nace con 0600 (umask), no
+		# con el de quien instala y un chmod después.
+		(umask 077 && { grep -v "^$k=" "$1" || true; echo "$k=$v"; } > "$1.tmp") \
+			&& chmod 600 "$1.tmp" && mv "$1.tmp" "$1" || return 1
 	done
 }
 # Deja en la carpeta un proxy.sh para cambiar o quitar el proxy después, sin la línea de
@@ -234,8 +237,12 @@ sd_politica_env() { # fichero .env: deja en él las que se dieron
 	local k
 	for k in ACTUALIZACION_POLITICA ACTUALIZACION_RETARDO_HORAS ACTUALIZACION_VENTANA; do
 		[[ -n "${!k:-}" ]] || continue
-		grep -v "^$k=" "$1" > "$1.tmp" || true
-		if [[ "$k" == ACTUALIZACION_VENTANA ]]; then echo "$k=\"${!k}\"" >> "$1.tmp"; else echo "$k=${!k}" >> "$1.tmp"; fi
+		# El temporal es una copia entera del .env (con sus secretos): nace con 0600 (umask).
+		(
+			umask 077
+			grep -v "^$k=" "$1" > "$1.tmp" || true
+			if [[ "$k" == ACTUALIZACION_VENTANA ]]; then echo "$k=\"${!k}\"" >> "$1.tmp"; else echo "$k=${!k}" >> "$1.tmp"; fi
+		)
 		chmod 600 "$1.tmp" && mv "$1.tmp" "$1"
 	done
 	if [[ -n "${ACTUALIZACION_POLITICA:-}${ACTUALIZACION_RETARDO_HORAS:-}${ACTUALIZACION_VENTANA:-}" ]]; then
@@ -280,7 +287,18 @@ PUERTO="${CONSOLA_PUERTO:-443}"
 URL="https://$DOMINIO$([[ $PUERTO == 443 ]] || echo ":$PUERTO")"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 
+# --- valor entre comillas del .env ---
+# El nombre del cliente es texto libre: va entre comillas dobles en el .env, y dentro de ellas
+# compose interpreta \ " y $. Un salto de línea o un carácter de control abriría líneas
+# nuevas del .env (que lleva los secretos del nodo): se rechaza.
+sd_valor_env() { # texto -> texto escapado, sin comillas
+	local v="$1"
+	v="${v//\\/\\\\}" v="${v//\"/\\\"}" v="${v//\$/\\\$}"
+	printf '%s' "$v"
+}
+# --- fin del valor entre comillas ---
 [[ "$NODO_ID" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "Invalid node id: $NODO_ID"; exit 1; }
+[[ "$NOMBRE" != *[[:cntrl:]]* && ${#NOMBRE} -le 200 ]] || { echo "Invalid customer name: no line breaks or control characters, at most 200 characters"; exit 1; }
 [[ "$DOMINIO" =~ ^[a-z0-9.-]+$ ]] || { echo "Invalid name: $DOMINIO"; exit 1; }
 [[ "$TLS_MODO" == interno || "$TLS_MODO" == ficheros ]] || { echo "TLS_MODO must be interno or ficheros"; exit 1; }
 [[ "$(id -u)" == 0 ]] || { echo "This must be run as root (sudo)"; exit 1; }
@@ -375,6 +393,9 @@ secreto() { openssl rand -base64 48 | tr -d '\n/+=' | cut -c1-48; }
 # cuelga este (root puede leer su entorno). Instalando en local, no hay.
 ip_ssh() {
 	local pid=$$ ip
+	# Sin sudo (root por SSH con la orden en la misma línea: Ansible, un guion) no hay
+	# proceso padre con la variable: la tiene este.
+	[[ -n "${SSH_CLIENT:-}" ]] && { echo "${SSH_CLIENT%% *}"; return 0; }
 	for _ in 1 2 3 4 5 6 7 8; do
 		pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
 		[[ -n "$pid" && "$pid" -gt 1 ]] || return 0
@@ -382,19 +403,27 @@ ip_ssh() {
 		[[ -n "$ip" ]] && { echo "$ip"; return 0; }
 	done
 }
+# Desde aquí todo lo que se crea nace privado, también al reinstalar encima: los .env.tmp con
+# los secretos se escriben antes de su chmod 600 y, con el umask de siempre (022), cualquier
+# usuario de la máquina podría abrirlos en ese intervalo. Lo que debe ser legible por otros
+# (ca-raiz.crt, firmado/, la clave pública de copias) ya lleva su chmod.
+umask 077
 ENV_ANTERIOR=""
 [[ -f "$DIR/.env" ]] && ENV_ANTERIOR=1
 if [[ ! -f "$DIR/.env" ]]; then
-	umask 077
 	cat > "$DIR/.env" <<FIN
 # Generado por instalar.sh el $(date +%F). Contiene secretos: no sale de esta máquina.
-# La consola nace cerrada (docs/diseno/acceso-consola.md): sin lista, el 443 solo deja
-# entrar a la red de esta máquina y a la IP desde la que se instaló.
-CONSOLA_NACE_CERRADA=1
+# La consola nace abierta (decisión del 2026-12-06, docs/diseno/acceso-consola.md): la
+# restringe quien quiere, en Settings > Access. Quien instala con CONSOLA_NACE_CERRADA=2
+# la tiene cerrada desde el principio: sin lista, el 443 solo deja entrar a la red de esta
+# máquina y a la IP desde la que se instaló. Vale 2 y no 1: de la 0.30.1 a la 0.33.17 este
+# fichero llevaba siempre un 1 que no llegaba a la consola, y esos nodos, que nacieron
+# abiertos, no deben cerrarse al actualizarse.
+CONSOLA_NACE_CERRADA=$([[ "${CONSOLA_NACE_CERRADA:-}" == 2 ]] && echo 2)
 NODO_DIR=$DIR
 DATOS=$DIR/datos
 NODO_ID=$NODO_ID
-NODO_NOMBRE="$NOMBRE"
+NODO_NOMBRE="$(sd_valor_env "$NOMBRE")"
 CONSOLA_URL=$URL
 CONSOLA_DOMINIO=$DOMINIO
 CONSOLA_PUERTO=$PUERTO
@@ -411,6 +440,8 @@ ACTUALIZADOR_IMAGEN=$(grep '^ACTUALIZADOR_IMAGEN=' "$AQUI/imagenes.env" | cut -d
 PUBLICACION_CLAVE_PUBLICA=$(grep '^PUBLICACION_CLAVE_PUBLICA=' "$AQUI/imagenes.env" | cut -d= -f2-)
 # Las claves de publicación por uso (docs/diseno/claves-y-catalogo.md); las renueva una versión firmada.
 PUBLICACION_CLAVES=$(grep '^PUBLICACION_CLAVES=' "$AQUI/imagenes.env" | cut -d= -f2- || true)
+# El ancla de la raíz de firma (docs/diseno/firmas-raiz.md §2), si la primera etapa o el paquete la graban.
+PUBLICACION_RAIZ=$(grep '^PUBLICACION_RAIZ=' "$AQUI/imagenes.env" | cut -d= -f2- || true)
 # Registro privado de imágenes y su credencial de solo descarga.
 REGISTRO=${REGISTRO:-ghcr.io}
 REGISTRO_USUARIO=${REGISTRO_USUARIO:-}
@@ -447,6 +478,10 @@ PANEL_ALTA_CODIGO=${PANEL_ALTA_CODIGO:-}
 # Solo para pruebas contra un panel de desarrollo sin TLS.
 PANEL_HTTP_PERMITIDO=${PANEL_HTTP_PERMITIDO:-}
 FIN
+	# Las claves de la marca de tiempo (docs/diseno/firmas-raiz.md §3), si el paquete las trae
+	# (instalación desde la fuente): solo con valor, para no dejar una variable vacía en el .env.
+	MARCAS_PAQUETE="$(grep '^PUBLICACION_MARCAS=' "$AQUI/imagenes.env" 2> /dev/null | cut -d= -f2- || true)"
+	[[ -z "$MARCAS_PAQUETE" ]] || echo "PUBLICACION_MARCAS=$MARCAS_PAQUETE" >> "$DIR/.env"
 	echo "Secrets generated in $DIR/.env"
 fi
 # La dirección de entrada a la consola (nombre o IP, el 4º argumento) puede
@@ -575,8 +610,9 @@ SENSOR_IMG="$(grep '^SENSOR_IMAGEN=' versiones.env | cut -d= -f2-)"
 # consola; aislamiento-sh.spec.ts comprueba que no se separan). El auxiliar
 # «aislar-anfitrion» de cada versión pone lo mismo (aislamiento.go, con su prueba).
 sd_aislar_env() { # fichero clave valor
-	{ grep -v "^$2=" "$1" || true; echo "$2=$3"; } > "$1.tmp"
-	chmod 600 "$1.tmp" && mv "$1.tmp" "$1"
+	# El .env lleva secretos: el temporal nace con 0600 (umask), no con el de quien instala.
+	(umask 077 && { grep -v "^$2=" "$1" || true; echo "$2=$3"; } > "$1.tmp") \
+		&& chmod 600 "$1.tmp" && mv "$1.tmp" "$1" || return 1
 }
 sd_aislar_trampas() { # fichero-.env carpeta-de-datos-del-sensor imagen-del-sensor
 	local env_sd="$1" datos_sensor="$2" imagen="$3"
@@ -738,7 +774,8 @@ if [[ "$TLS_MODO" == interno && -z "$CA_PROPIA" ]]; then
 		rm -rf "$tmp/raiz.crt"
 		if docker compose --env-file .env --env-file versiones.env cp https:/data/caddy/pki/authorities/local/root.crt "$tmp/raiz.crt" 2>/dev/null \
 			&& [[ -f "$tmp/raiz.crt" && ! -L "$tmp/raiz.crt" ]] \
-			&& openssl x509 -in "$tmp/raiz.crt" -noout -text 2>/dev/null | grep -q 'CA:TRUE'; then
+			&& texto_ca="$(openssl x509 -in "$tmp/raiz.crt" -noout -text 2>/dev/null)" \
+			&& grep -q 'CA:TRUE' <<<"$texto_ca"; then
 			openssl x509 -in "$tmp/raiz.crt" > ca-raiz.crt
 			chmod 644 ca-raiz.crt
 			break
@@ -863,7 +900,7 @@ if [[ -n "$CLAVE_ADMIN" || -n "$CODIGO_EMERGENCIA" || -n "$CLAVE_COPIAS_NUEVA" ]
 	if [[ -n "$CODIGO_EMERGENCIA" ]]; then
 		echo "  Emergency code:        $CODIGO_EMERGENCIA"
 		echo "  To sign in as administrator if you lose the password and"
-		echo "  email does not arrive: $URL/emergencia"
+		echo "  email does not arrive: $URL/emergency"
 		echo "  It works once; when you use it, the console gives you a new one."
 	fi
 	if [[ -n "$CLAVE_COPIAS_NUEVA" ]]; then

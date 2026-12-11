@@ -67,6 +67,14 @@ const PlazoEstricto = 90 * time.Second
 // verla por última vez (los CDN rotan sus direcciones).
 const VidaResueltas = 24 * time.Hour
 
+// Topes de lo que se resuelve: la lista sale de la consola y los nombres, de un DNS. La
+// tabla acepta 512 destinos en total (cortafuegos.maxDestinos): ni una lista más larga
+// se resuelve ni un nombre se queda con las direcciones de los demás.
+const (
+	MaxDestinosLista = 512
+	MaxIPPorDestino  = 16
+)
+
 // ConfigEstricto es lo que contesta GET /api/actualizador/anfitrion.
 type ConfigEstricto struct {
 	Estricto   bool `json:"estricto"`
@@ -546,7 +554,29 @@ type resueltas map[string]map[string]time.Time // destino → IP → vista por �
 // destinos resuelve los host:puerto de la lista (cada diez minutos) y devuelve
 // las IP vistas en las últimas 24 horas, para que un CDN que rota no deje la
 // salida cortada ni cambie la tabla en cada vuelta.
+// metadatosNube: servicios de metadatos fuera del enlace local (Alibaba, AWS IPv6).
+var metadatosNube = []netip.Addr{netip.MustParseAddr("100.100.100.200"), netip.MustParseAddr("fd00:ec2::254")}
+
+// DireccionNoAbrible dice si una dirección nunca debe entrar en la lista de salida del
+// cortafuegos del anfitrión, venga de un nombre resuelto o escrita a mano: sin especificar,
+// bucle, enlace local (incluido 169.254.169.254), multidifusión y metadatos de nube.
+func DireccionNoAbrible(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsValid() || a.IsUnspecified() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsMulticast() || a.IsInterfaceLocalMulticast() {
+		return true
+	}
+	for _, m := range metadatosNube {
+		if a == m {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *EstrictoNodo) destinos(ctx context.Context, lista []string) ([]cortafuegos.Destino, error) {
+	if len(lista) > MaxDestinosLista {
+		return nil, fmt.Errorf("too many outbound destinations (%d, at most %d)", len(lista), MaxDestinosLista)
+	}
 	_ = os.MkdirAll(filepath.Join(e.Local, CarpetaEstricto), 0o700)
 	ruta := filepath.Join(e.Local, CarpetaEstricto, "resueltas.json")
 	res := resueltas{}
@@ -576,6 +606,9 @@ func (e *EstrictoNodo) destinos(ctx context.Context, lista []string) ([]cortafue
 		}
 		vivos[d] = true
 		if a, err := netip.ParseAddr(host); err == nil {
+			if DireccionNoAbrible(a) {
+				return nil, fmt.Errorf("invalid outbound destination %q: address never opened", d)
+			}
 			r = append(r, cortafuegos.Destino{IP: a.Unmap().String(), Puerto: p, Proto: proto})
 			continue
 		}
@@ -587,6 +620,24 @@ func (e *EstrictoNodo) destinos(ctx context.Context, lista []string) ([]cortafue
 			ips, err := resolver(rctx, host)
 			cancelar()
 			if err == nil {
+				// Ordenadas y las primeras: la misma respuesta da la misma tabla.
+				// Un DNS hostil no abre metadatos de nube, enlace local ni bucle, ni rompe
+				// la tabla entera con una dirección que el cortafuegos rechaza.
+				buenas := ips[:0:0]
+				for _, a := range ips {
+					if DireccionNoAbrible(a) {
+						if e.Log != nil {
+							e.Log("strict host firewall: ignoring an address that is never opened", "destino", d, "ip", a.String())
+						}
+						continue
+					}
+					buenas = append(buenas, a)
+				}
+				ips = buenas
+				sort.Slice(ips, func(i, j int) bool { return ips[i].Less(ips[j]) })
+				if len(ips) > MaxIPPorDestino {
+					ips = ips[:MaxIPPorDestino]
+				}
 				for _, a := range ips {
 					res[d][a.Unmap().String()] = ahora
 				}
@@ -597,8 +648,19 @@ func (e *EstrictoNodo) destinos(ctx context.Context, lista []string) ([]cortafue
 		for ip, visto := range res[d] {
 			if ahora.Sub(visto) > VidaResueltas {
 				delete(res[d], ip)
-				continue
 			}
+		}
+		// Con la rotación de 24 h pueden juntarse más: se quedan las vistas más recientes.
+		for len(res[d]) > MaxIPPorDestino {
+			vieja := ""
+			for ip, visto := range res[d] {
+				if vieja == "" || visto.Before(res[d][vieja]) || (visto.Equal(res[d][vieja]) && ip > vieja) {
+					vieja = ip
+				}
+			}
+			delete(res[d], vieja)
+		}
+		for ip := range res[d] {
 			r = append(r, cortafuegos.Destino{IP: ip, Puerto: p, Proto: proto})
 		}
 	}

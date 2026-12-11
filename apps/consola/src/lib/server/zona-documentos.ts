@@ -5,7 +5,7 @@
  * elegir, la de serie. Las salidas de avisos tienen cada una la suya.
  */
 import { eq } from 'drizzle-orm';
-import { ZONA_POR_DEFECTO, zonaValida } from '$lib/fechas';
+import { ZONA_POR_DEFECTO, zonaValida } from '#lib/fechas.ts';
 import { db, schema as s } from './db';
 
 const AJUSTE = 'zona-documentos';

@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const entorno = vi.hoisted(() => ({}) as Record<string, string | undefined>);
-vi.mock('$env/dynamic/private', () => ({ env: entorno }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: entorno }));
 
 const { cifrar, claveDelNodo, descifrar, estadoClave, final, tapar } = await import('./secretos');
 

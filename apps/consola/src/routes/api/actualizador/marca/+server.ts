@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { guardarEstadoMarca, leerEstadoMarca, marcaDelPanel } from '$lib/server/canal';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { guardarEstadoMarca, leerEstadoMarca, marcaDelPanel } from '#lib/server/canal.ts';
 
 /*
  * La marca de tiempo (docs/diseno/firmas-raiz.md). GET: la que repartió el panel, tal cual,
@@ -14,7 +15,7 @@ export const GET = async ({ request }) => {
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const e = leerEstadoMarca(await request.json().catch(() => null));
+	const e = leerEstadoMarca(await leerJson(request));
 	if (!e) error(400, 'Expected { estado, detalle, ultima, caduca, origen }');
 	await guardarEstadoMarca(e);
 	return json({ ok: true });

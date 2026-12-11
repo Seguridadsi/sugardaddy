@@ -6,7 +6,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const entorno = vi.hoisted(() => ({}) as Record<string, string | undefined>);
-vi.mock('$env/dynamic/private', () => ({ env: entorno }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: entorno }));
 
 const { abrir, huella, mascara, proteger, restaurar, OCULTO, esCampoCredencial, enmascararLinea } =
 	await import('./credenciales-protegidas');
@@ -96,6 +96,28 @@ describe('proteger una línea', () => {
 		/* Y la de la cuarentena, por el valor de la columna. */
 		const l = linea({ cuerpo });
 		expect(enmascararLinea(l, [], 'Verano2026!Real')).not.toContain('Verano2026!Real');
+	});
+
+	it('la línea nativa de la trampa (`crudo`) también va tapada: ni la contraseña ni su campo (mapa privado)', () => {
+		const crudo = JSON.stringify({
+			eventid: 'web-vulnerable.credencial',
+			usuario: 'admin',
+			contrasena: 'Passw0rd!Real',
+			cuerpo: 'log=admin&pwd=Passw0rd!Real'
+		});
+		const l = JSON.stringify({ ...JSON.parse(linea({ contrasena: 'Passw0rd!Real' })), crudo });
+		const p = proteger(l, HASH, 'contrasena');
+		expect(p.linea).not.toContain('Passw0rd!Real');
+		const x = JSON.parse(p.linea);
+		expect(JSON.parse(x.crudo).usuario).toBe('admin');
+		expect(JSON.parse(x.crudo).contrasena).toBe(mascara('Passw0rd!Real'));
+		expect(x.crudo).not.toContain('Passw0rd!Real');
+		/* Sin credencial en el detalle, pero con una en el crudo: también se tapa. */
+		const soloCampo = JSON.stringify({ ...JSON.parse(crudo), cuerpo: undefined });
+		const sin = JSON.stringify({ ...JSON.parse(linea({ ruta: '/' })), crudo: soloCampo });
+		const q = proteger(sin, HASH, 'contrasena');
+		expect(q.linea).not.toContain('Passw0rd!Real');
+		expect(q.protegida).toBe(false);
 	});
 
 	it('el sobre no sirve en otra fila (otro hash) ni con otra clave', () => {

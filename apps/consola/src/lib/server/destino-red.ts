@@ -39,8 +39,8 @@ import { BlockList, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { rootCertificates, type SecureContextOptions } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
-import { dev } from '$app/environment';
-import { env } from '$env/dynamic/private';
+import { dev } from '$app/env';
+import { env } from '#lib/server/entorno.ts';
 
 /*
  * Un error que se puede enseñar tal cual al cliente (sin secretos, sin rutas de
@@ -90,6 +90,18 @@ const RESERVADAS = new BlockList();
 v4('224.0.0.0', 4, RESERVADAS);
 v4('240.0.0.0', 4, RESERVADAS);
 v6('ff00::', 8, RESERVADAS);
+/*
+ * 192.0.0.0/24 (protocolos IETF: ahí está el servicio de metadatos antiguo de Oracle
+ * Cloud, 192.0.0.192) y las IPv6 que llevan una IPv4 dentro por otro camino que
+ * ::ffff:a.b.c.d: 6to4 (2002::/16), Teredo (2001::/32), SIIT (::ffff:0:0:0/96) y
+ * NAT64 local (64:ff9b:1::/48). Ninguna es la dirección de un servidor de un cliente.
+ */
+v4('192.0.0.0', 24, RESERVADAS);
+v6('2002::', 16, RESERVADAS);
+v6('2001::', 32, RESERVADAS);
+v6('::ffff:0:0:0', 96, RESERVADAS);
+v6('64:ff9b:1::', 48, RESERVADAS);
+v6('fec0::', 10, RESERVADAS);
 
 /* La red del cliente: lo único a lo que se puede mandar algo sin cifrar. */
 const PRIVADAS = new BlockList();
@@ -240,10 +252,32 @@ export function mirarNodo(fuentes?: FuentesNodo): Promise<void> {
 	return trabajo;
 }
 
+/*
+ * ::a.b.c.d (IPv4-compatible, ::/96, en desuso): lleva una IPv4 dentro y, según
+ * el sistema, puede acabar siendo ella. Todo ::/96 salvo :: y ::1 es de este tipo.
+ */
+function esCompatibleIpv4(ip: string): boolean {
+	if (isIP(ip) !== 6) return false;
+	const g = grupos(ip);
+	return !!g && g.slice(0, 6).every((x) => x === 0) && (g[6] !== 0 || g[7] > 1);
+}
+
+/*
+ * ¿Es una dirección de metadatos de la nube o de enlace local? Lo único que no
+ * es nunca la dirección de una trampa ni de nada del cliente, ni siquiera la
+ * propia máquina (que sí puede serlo): para lo que sí puede hablar con el propio
+ * nodo, como el toque a una trampa.
+ */
+export function esDeMetadatos(ip: string): boolean {
+	const { ip: x, familia } = normalizar(ip.split('%')[0]);
+	return isIP(x) !== 0 && (ENLACE_LOCAL.check(x, familia) || NUBE.check(x, familia));
+}
+
 /* Por qué no se puede mandar nada a esta dirección; null si se puede. */
 export function motivoIp(ip: string): string | null {
 	const { ip: x, familia } = normalizar(ip.split('%')[0]);
 	if (!isIP(x)) return `"${ip}" is not an IP address`;
+	if (esCompatibleIpv4(x)) return `${x} is not a server address`;
 	if (ENLACE_LOCAL.check(x, familia))
 		return `${x} is a link-local address, like the one used for cloud metadata: nothing is sent there`;
 	if (NUBE.check(x, familia)) return `${x} is an internal cloud service: nothing is sent there`;

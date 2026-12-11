@@ -3,7 +3,7 @@
  *
  * Es un permiso firmado por cliente/nodo: dice qué módulos de pago puede correr
  * ese nodo y hasta cuándo. Se firma con la CLAVE DE PUBLICACIÓN (la misma de las
- * versiones y el appliance, huella 42c2e2242a8ec947), que no vive en el panel:
+ * versiones y el appliance, huella b2c569556db2104c), que no vive en el panel:
  * así, quien tome el panel no puede forjar licencias de módulos que no ha
  * pagado. La verifica, con esa misma clave pública EMBEBIDA, el binario cerrado
  * de cada trampa de pago al arrancar (modulos/comun/licencia), que es quien

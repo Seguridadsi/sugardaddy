@@ -1,13 +1,14 @@
+import { leerJson, LIMITES_PEQUENOS } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { sinLlavePorIp } from '$lib/llave-por-ip';
-import { puede } from '$lib/permisos';
-import { codigoValido, opcionesRegistro } from '$lib/server/emergencia';
+import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { puede } from '#lib/permisos.ts';
+import { codigoValido, opcionesRegistro } from '#lib/server/emergencia.ts';
 
 /* Registrar una llave: un administrador con su sesión, o quien tenga un código sacado en la máquina. */
 export const POST = async ({ url, cookies, request, locals }) => {
 	const porIp = sinLlavePorIp(url.hostname);
 	if (porIp) error(400, porIp);
-	const b = await request.json().catch(() => ({}));
+	const b = (await leerJson(request, LIMITES_PEQUENOS)) ?? {};
 	const nombre = String(b?.nombre ?? '')
 		.trim()
 		.slice(0, 60);

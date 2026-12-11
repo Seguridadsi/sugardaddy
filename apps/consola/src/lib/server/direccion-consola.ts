@@ -8,7 +8,7 @@
  * la dirección con la que mira quien da el alta: puede ser una IP de paso que
  * el certificado no cubre y que el sensor no alcanza.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 export function direccionConsolaDe(origin?: string, consolaUrl?: string): string | null {
 	for (const c of [origin, consolaUrl]) {

@@ -25,7 +25,7 @@
  * exige MFA. Apagarla pide una confirmación explícita y queda en la auditoría.
  */
 import { and, eq, isNull, ne, notLike } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { canjear, CONTEXTO_AUTH, huboMfaEntra, type Config } from '@sugardaddy/entra';
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';

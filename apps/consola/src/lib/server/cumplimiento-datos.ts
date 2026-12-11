@@ -15,7 +15,7 @@ import { honeycosas, catalogoRespuestas } from './catalogo';
 import { estadosVisibles, recibe } from './colocacion';
 import { esCommunity } from './edicion';
 import { calculoEnFondo, type CalculoEnFondo } from './calculo-en-fondo';
-import { entornoDe, esEntorno } from '$lib/entorno';
+import { entornoDe, esEntorno } from '#lib/entorno.ts';
 import {
 	esSalidaSiem,
 	type EntradaCobertura,

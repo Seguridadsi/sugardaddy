@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { exigir } from '$lib/server/auth/permisos';
+import { env } from '#lib/server/entorno.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	MAX_ENTRADAS,
 	cortafuegos,
@@ -12,8 +12,8 @@ import {
 	propuestaDelInstalador,
 	sensoresFuera,
 	sensoresSinDireccion
-} from '$lib/server/acceso';
-import { normalizarIp } from '$lib/server/pruebas';
+} from '#lib/server/acceso.ts';
+import { normalizarIp } from '#lib/server/pruebas.ts';
 
 /* La IP del navegador tal como la ve la consola (la que pone Caddy). */
 function ipDe(getClientAddress: () => string): string | null {

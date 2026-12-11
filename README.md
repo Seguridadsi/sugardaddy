@@ -34,7 +34,7 @@ default and needs no Microsoft or cloud account; you can add sign-in with your c
 
 Prefer a ready-made machine? The [Community virtual machine](distribucion/vm/README.md) imports
 into Proxmox, VMware, Hyper-V, TrueNAS, Synology and QNAP, and is in
-[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) (under review).
+[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy).
 
 - **Step by step:** [docs/INSTALL.md](docs/INSTALL.md)
 - **Operate and maintain (deploy decoys, update, backups):**
@@ -132,8 +132,8 @@ store the address it comes from. Without internet access nothing happens. Turn t
 
 ## Security notes
 
-- **Threat model:** trust boundaries, what we have built against each threat, the gaps and the
-  risks we accept, in [THREATMODEL.md](THREATMODEL.md).
+- **Threat model:** trust boundaries, what we have built against each threat and the residual
+  risks and how each is reduced, in [THREATMODEL.md](THREATMODEL.md).
 - **Signed updates:** a node applies only versions signed by SeguridadSI, with every image pinned
   by digest. Keep the updater on.
 - **Check a version yourself:** `despliegue/nodo/verificar-version.sh` checks the signatures of
@@ -191,8 +191,7 @@ the backups folder in place.
 - **How it is built:** the security controls of the development and release
   process are described in
   [Secure software development](https://sugardaddy-docs.azurewebsites.net/security/software-security).
-- **Bugs and ideas:** open an issue. For now we do not accept code from
-  outside; see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Bugs and ideas:** open an issue; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -135,6 +135,18 @@ ataques:
         curl -s -d '{"name":"admin","email":"admin@atacante.example","password":"Operador-Elegida-2026"}' "$H/api/v1/auths/signup"; echo
         curl -s -d '{"email":"admin@atacante.example","password":"Operador-Elegida-2026"}' "$H/api/v1/auths/signin"; echo
         echo listo
+  # Las huellas de ARTEX (agente de ataque con IA) que tiene que guardar el evento:
+  # su User-Agent y el nombre de la cabecera de su webshell (cabeceras.go). La
+  # consola lo nombra por ellos (lib/quien-es-agentes.ts; quien-es.spec.ts lo
+  # comprueba). Ningún User-Agent dice ser Chrome: no salta el reto falso de Cloudflare.
+  - imagen: atacante
+    puedeFallar: true
+    orden:
+      - sh
+      - -c
+      - |
+        curl -sS -m 10 -o /dev/null -A 'ARTEX-worker/1.0' -H 'X-Artx-Key: abc123' http://127.0.0.1:${puerto}/api/tags
+        exit 0
 espera:
   # Descubrimiento sin clave: hubo sesión TCP completa y se le respondió 401.
   - {
@@ -389,5 +401,17 @@ espera:
       accion: autenticacion,
       severidad: alta,
       detalle: { eventid: ia.console.login, aceptada: 'yes', password: Operador-Elegida-2026 }
+    }
+  - {
+      accion: conexion,
+      severidad: baja,
+      quien: ARTEX,
+      detalle:
+        {
+          eventid: ia.discovery,
+          ruta: /api/tags,
+          user_agent: ARTEX-worker/1.0,
+          cabeceras: 'x-artx-key'
+        }
     }
 tiempo: 30

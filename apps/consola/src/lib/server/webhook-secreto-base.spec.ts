@@ -19,8 +19,8 @@ try {
 }
 const hayBase = !!process.env.DATABASE_URL && !!process.env.CLAVE_SECRETOS;
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const c = hayBase ? await import('./consultas') : ({} as never);

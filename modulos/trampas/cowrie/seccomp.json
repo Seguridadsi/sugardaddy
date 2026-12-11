@@ -1,7 +1,7 @@
 {
 	"amd64": {
-		"etiqueta": "3.1.2-sd16",
-		"fecha": "2026-11-28",
+		"etiqueta": "3.1.2-sd23",
+		"fecha": "2026-12-11",
 		"llamadas": [
 			"accept4",
 			"access",
@@ -9,6 +9,7 @@
 			"bind",
 			"brk",
 			"chdir",
+			"chmod",
 			"close",
 			"connect",
 			"epoll_create1",
@@ -47,6 +48,7 @@
 			"rseq",
 			"rt_sigaction",
 			"rt_sigprocmask",
+			"rt_sigreturn",
 			"sched_getaffinity",
 			"sendto",
 			"set_robust_list",

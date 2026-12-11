@@ -4,7 +4,7 @@
   "nombre": "Fake SSH and Telnet",
   "descripcion": "An SSH and Telnet server that accepts weak credentials and drops the attacker into a simulated shell. It records every access attempt, every command and every download. An attacker who gets in as a normal user can become root the usual ways, all simulated, to see what it does next. It flags an attacker driving an AI agent through a file only an AI agent follows.",
   "ficha": {
-    "detecta": "Anyone trying to get in over SSH or Telnet: the passwords they try, the commands they type, what they try to download and whether they want to use the machine as a stepping stone to others. With \"Let the attacker act\" on, also how it tries to become root (sudo, su with a reused password, known exploits such as PwnKit), the passwords it types and what it does as root: whether it takes the customer and payroll backups and where it sends them, or prepares a ransomware attack (encrypting, deleting backups, ransom note). It also tells when the attacker is driving an AI agent.",
+    "detecta": "Anyone trying to get in over SSH or Telnet: the passwords they try, the commands they type, what they try to download and whether they want to use the machine as a stepping stone to others. With \"When the attacker gets in\" set to \"Let it act\", also how it tries to become root (sudo, su with a reused password, known exploits such as PwnKit), the passwords it types and what it does as root: whether it takes the customer and payroll backups and where it sends them, or prepares a ransomware attack (encrypting, deleting backups, ransom note). It also tells when the attacker is driving an AI agent.",
     "donde": "Where an attacker would look for Linux servers: the server network, the DMZ or a user VLAN. With a hostname and a port that fit those on your network.",
     "requisitos": [
       "A Linux sensor with Docker (the node's own or one installed on another machine).",
@@ -14,7 +14,7 @@
       "automatica": true
     }
   },
-  "versionModulo": "0.3.1",
+  "versionModulo": "0.3.3",
   "tipo": "contenedor",
   "procedencia": {
     "proyecto": "Cowrie",
@@ -22,7 +22,7 @@
     "licencia": "BSD-3-Clause"
   },
   "contenedor": {
-    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd19@sha256:071175907193171a7ed7b6a14ae6a2e23dbb578b7431a76f5b959fcab20b1e16",
+    "imagen": "ghcr.io/seguridadsi/sugardaddy-trampa-cowrie:3.1.2-sd23@sha256:823c49d8ceebe60a4efccb675d94171ef3a82099e0656ff510d86030d296c1c3",
     "puertos": [
       {
         "interno": 2222,
@@ -42,8 +42,8 @@
       "COWRIE_HONEYPOT_ETC_PATH": "/cowrie/sd-etc",
       "COWRIE_HONEYPOT_DOWNLOAD_LIMIT_SIZE": "10485760",
       "COWRIE_HONEYPOT_DOWNLOAD_PATH": "/cowrie/cowrie-git/var/lib/cowrie/downloads",
-      "COWRIE_HONEYPOT_TTYLOG": "false",
-      "COWRIE_HONEYPOT_TTYLOG_PATH": "/tmp",
+      "COWRIE_HONEYPOT_TTYLOG": "${grabarSesion}",
+      "COWRIE_HONEYPOT_TTYLOG_PATH": "/cowrie/cowrie-git/var/lib/cowrie/tty",
       "COWRIE_OUTPUT_JSONLOG_MAX_BYTES_DAY": "52428800",
       "COWRIE_SSH_VERSION": {
         "segun": "sistema",
@@ -91,7 +91,9 @@
       "COWRIE_SSH_COMPRESSION": "none,zlib@openssh.com",
       "COWRIE_HONEYPOT_SD_NOTA_AGENTES": "${notaAgentes}",
       "COWRIE_HONEYPOT_SD_DEJAR_ACTUAR": "${dejarActuar}",
-      "COWRIE_HONEYPOT_SD_MUNDO": "${sd.mundo}"
+      "COWRIE_HONEYPOT_SD_MUNDO": "${sd.mundo}",
+      "COWRIE_HONEYPOT_SD_MARCA": "${sd.marca}",
+      "COWRIE_HONEYPOT_SD_MIGAS": "${sd.migas}"
     },
     "ficheros": [
       {
@@ -149,6 +151,20 @@
         },
         "default": "no"
       },
+      "grabarSesion": {
+        "type": "string",
+        "title": "Record sessions",
+        "description": "Keeps a byte-for-byte recording of what the attacker types and sees (Cowrie ttylog), at most 256 KiB per session, 32 MiB in total and one hour on the sensor. The recording stays in the trap volume until the sensor can send it to the console to replay the session. Off by default.",
+        "enum": [
+          "yes",
+          "no"
+        ],
+        "x-opciones": {
+          "yes": "Yes",
+          "no": "No"
+        },
+        "default": "no"
+      },
       "puertoTelnet": {
         "type": "integer",
         "title": "Telnet port",
@@ -182,15 +198,15 @@
       },
       "dejarActuar": {
         "type": "string",
-        "title": "Let the attacker act",
+        "title": "When the attacker gets in",
         "description": "Lets an attacker who gets in as a normal user become root on the simulated system the usual ways: a misconfigured sudo rule, su with the root password left in a user's shell history, or a known exploit such as PwnKit. Every attempt and every password typed is recorded, and you see what it does as root. Nothing is executed. When it is off, sudo and su behave as in plain Cowrie.",
         "enum": [
           "si",
           "no"
         ],
         "x-opciones": {
-          "si": "On",
-          "no": "Off"
+          "si": "Let it act",
+          "no": "Cut it short"
         },
         "default": "si"
       },
@@ -320,6 +336,7 @@
       "destino",
       "password",
       "input",
+      "declarado",
       "motivo",
       "url",
       "filename",
@@ -347,6 +364,7 @@
       "data": "Sends",
       "ja4": "TLS fingerprint (JA4)",
       "motivo": "Reason",
+      "declarado": "What the agent said (model, task)",
       "tecnica": "Privilege escalation technique",
       "resultado": "Result",
       "usuario_shell": "As user",

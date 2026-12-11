@@ -8,7 +8,7 @@ import { randomBytes, scryptSync } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { env } = vi.hoisted(() => ({ env: {} as Record<string, string | undefined> }));
-vi.mock('$env/dynamic/private', () => ({ env }));
+vi.mock('#lib/server/entorno.ts', () => ({ env }));
 vi.mock('../db', () => ({ db: {}, schema: {} }));
 vi.mock('../consultas', () => ({ auditar: async () => {} }));
 

@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { building } from '$app/environment';
-import { env } from '$env/dynamic/private';
+import { building } from '$app/env';
+import { env } from '#lib/server/entorno.ts';
 import * as schema from './schema';
 
 /* Al compilar se cargan los módulos pero no se consulta nada; postgres solo conecta en la primera consulta. */

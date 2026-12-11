@@ -19,7 +19,20 @@ export const USOS = ['cloud', 'community', 'licencias', 'delegaciones'] as const
 export type Uso = (typeof USOS)[number];
 
 export type ClaveDeConfianza = { uso: Uso; publica: string };
-export type Confianza = { claves: ClaveDeConfianza[]; legado: string | null };
+/*
+ * raiz: el ancla de la raíz de firma (PUBLICACION_RAIZ, raiz.ts). Con ella, las claves que
+ * comprueban una versión salen de la raíz firmada que trae la versión, no de `claves` ni
+ * `legado`. raizMal: había un ancla y no se entiende; nada se da por bueno (falla cerrado).
+ */
+export type Confianza = {
+	claves: ClaveDeConfianza[];
+	legado: string | null;
+	raiz?: RaizDeConfianza;
+	raizMal?: string;
+};
+
+/* En qué raíz se confía: sus claves, cuántas hacen falta y la versión ya vista. */
+export type RaizDeConfianza = { claves: string[]; umbral: number; version: number };
 export type Firma = { clave: string; firma: string };
 
 /* Huella corta de una clave pública (la misma que huella() de index.ts). */
@@ -111,9 +124,29 @@ export function leerConfianza(claves?: string | null, legado?: string | null): C
 	return { claves: lista.slice(0, MAX_CLAVES), legado: l && publicaValida(l) ? l : null };
 }
 
-/* La confianza que dice un entorno (process.env o el de SvelteKit). */
-export const confianzaDelEntorno = (env: Record<string, string | undefined>) =>
-	leerConfianza(env.PUBLICACION_CLAVES, env.PUBLICACION_CLAVE_PUBLICA);
+/*
+ * La raíz en la que se confía, dicha en una variable (PUBLICACION_RAIZ):
+ * "<umbral>:<pública>,<pública>,…". null si no se entiende o el umbral no cuadra.
+ */
+export function leerRaizDeConfianza(texto?: string | null, version = 0): RaizDeConfianza | null {
+	const m = /^\s*(\d+)\s*:(.*)$/s.exec(texto ?? '');
+	if (!m) return null;
+	const claves = leerClavesMarca(m[2]);
+	const umbral = Number(m[1]);
+	if (umbral < 1 || umbral > claves.length) return null;
+	return { claves, umbral, version };
+}
+
+/* La confianza que dice un entorno (process.env o el de SvelteKit), con el ancla si la hay. */
+export function confianzaDelEntorno(env: Record<string, string | undefined>): Confianza {
+	const c = leerConfianza(env.PUBLICACION_CLAVES, env.PUBLICACION_CLAVE_PUBLICA);
+	const ancla = (env.PUBLICACION_RAIZ ?? '').trim();
+	if (!ancla) return c;
+	const v = (env.PUBLICACION_RAIZ_VERSION ?? '').trim();
+	if (v && !/^\d+$/.test(v)) return { ...c, raizMal: 'PUBLICACION_RAIZ_VERSION is malformed' };
+	const raiz = leerRaizDeConfianza(ancla, v ? Number(v) : 0);
+	return raiz ? { ...c, raiz } : { ...c, raizMal: 'PUBLICACION_RAIZ is malformed' };
+}
 
 /* Una clave suelta, como se pasaba antes: la de legado, válida para todo. */
 export const aConfianza = (x: string | Confianza): Confianza =>

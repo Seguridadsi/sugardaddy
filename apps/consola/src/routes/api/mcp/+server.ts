@@ -3,10 +3,10 @@
  * token de la API. Solo POST: sin sesiones ni flujo SSE abierto, GET y DELETE
  * contestan 405 como pide la especificación para un servidor sin estado.
  */
-import { env } from '$env/dynamic/private';
-import { errorJson, ipDe, respuestaFallo, textoConTope } from '$lib/server/api/http';
-import { atenderMcp } from '$lib/server/api/mcp';
-import { auditarUso, autenticar } from '$lib/server/api/tokens';
+import { env } from '#lib/server/entorno.ts';
+import { errorJson, ipDe, respuestaFallo, textoConTope } from '#lib/server/api/http.ts';
+import { atenderMcp } from '#lib/server/api/mcp.ts';
+import { auditarUso, autenticar } from '#lib/server/api/tokens.ts';
 
 const MAX_CUERPO_MCP = 64 * 1024;
 

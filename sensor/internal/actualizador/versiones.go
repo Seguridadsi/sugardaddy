@@ -2,7 +2,6 @@ package actualizador
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -13,8 +12,8 @@ import (
 // EscribirVersiones deja en el versiones.env del compose las imágenes que
 // están corriendo, para que compose y el nodo no se lleven la contraria.
 // Con configuracion, apunta también que la configuración firmada de esa
-// versión está aplicada. Escribe en un temporal y lo renombra: o queda el
-// fichero viejo o el nuevo.
+// versión está aplicada. Escribe en un temporal, lo sincroniza y lo renombra: o queda el
+// fichero viejo o el nuevo (escribirAtomicoEn).
 func EscribirVersiones(ruta string, r Release, configuracion bool) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Written by the updater after installing a version. Do not edit by hand.\nSUGARDADDY_VERSION=%s\n", r.Version)
@@ -32,11 +31,7 @@ func EscribirVersiones(ruta string, r Release, configuracion bool) error {
 	if configuracion {
 		fmt.Fprintf(&b, "SUGARDADDY_CONFIGURACION=%s\n", r.Version)
 	}
-	tmp := filepath.Join(filepath.Dir(ruta), ".versiones.env.tmp")
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, ruta)
+	return escribirAtomicoEn(ruta, filepath.Join(filepath.Dir(ruta), ".versiones.env.tmp"), []byte(b.String()), 0o644)
 }
 
 // VersionInstalada lee SUGARDADDY_VERSION de un versiones.env; "" si no hay.
@@ -55,7 +50,7 @@ func VueltaAtras(instalada, nueva string) bool {
 func ConfiguracionAplicada(ruta string) string { return valorDe(ruta, "SUGARDADDY_CONFIGURACION") }
 
 func valorDe(ruta, clave string) string {
-	b, err := os.ReadFile(ruta)
+	b, err := leerFicheroNormal(ruta, topeFicheroEstado)
 	if err != nil {
 		return ""
 	}

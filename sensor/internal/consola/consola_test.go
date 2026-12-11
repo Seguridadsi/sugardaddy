@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -199,6 +200,110 @@ func TestEntregarRechazaAceptadasImposibles(t *testing.T) {
 		}
 		if !vale && (err == nil || errors.Is(err, ErrFalloConsola) || r.Aceptadas != 0) {
 			t.Errorf("%d: quería un error normal y nada aceptado; err %v, aceptadas %d", aceptadas, err, r.Aceptadas)
+		}
+	}
+}
+
+// Una consola tomada no puede meter miles de trampas (copias de un manifiesto firmado con ids
+// distintos): el plan se rechaza entero, sin truncarlo (truncar haría retirar las que quedan fuera).
+func TestPlanConDemasiadasTrampasSeRechaza(t *testing.T) {
+	servir := func(n, toques int) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var b strings.Builder
+			b.WriteString(`{"sensor":"s","trampas":[`)
+			for i := 0; i < n; i++ {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				fmt.Fprintf(&b, `{"id":"t-%d"}`, i)
+			}
+			b.WriteString(`],"toques":[`)
+			for i := 0; i < toques; i++ {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				fmt.Fprintf(&b, `{"id":"q-%d"}`, i)
+			}
+			b.WriteString(`]}`)
+			_, _ = w.Write([]byte(b.String()))
+		}))
+	}
+	for _, c := range []struct {
+		trampas, toques int
+		vale            bool
+	}{{TopeTrampasPlan, 0, true}, {TopeTrampasPlan + 1, 0, false}, {1, TopeToquesPlan, true}, {1, TopeToquesPlan + 1, false}} {
+		srv := servir(c.trampas, c.toques)
+		p, err := Nuevo(srv.URL, "t").Plan(context.Background())
+		srv.Close()
+		if c.vale && (err != nil || len(p.Trampas) != c.trampas) {
+			t.Errorf("%d trampas y %d toques: debía valer; err %v, %d trampas", c.trampas, c.toques, err, len(p.Trampas))
+		}
+		if !c.vale && (err == nil || len(p.Trampas) != 0) {
+			t.Errorf("%d trampas y %d toques: debía rechazarse; err %v, %d trampas", c.trampas, c.toques, err, len(p.Trampas))
+		}
+	}
+}
+
+// Un plan de más del tope de bytes no se lee entero.
+func TestPlanMasGrandeQueElTopeSeRechaza(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"sensor":"`))
+		chunk := []byte(strings.Repeat("a", 1<<20))
+		for i := 0; i < topePlan>>20+2; i++ {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	if _, err := Nuevo(srv.URL, "t").Plan(context.Background()); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("un plan por encima del tope tenía que rechazarse: %v", err)
+	}
+}
+
+// El cliente de la consola no sigue una redirección a otra máquina ni de https a http: el token y
+// los eventos no van a donde diga una consola suplantada.
+func TestClienteNoSigueRedireccionesAOtraMaquina(t *testing.T) {
+	var visitas int
+	otra := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		visitas++
+		_, _ = w.Write([]byte(`{"sensor":"robado"}`))
+	}))
+	defer otra.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, otra.URL+"/api/sensor/plan", http.StatusFound)
+	}))
+	defer srv.Close()
+	c := Nuevo(srv.URL, "t")
+	if _, err := c.Plan(context.Background()); err == nil {
+		t.Fatal("el plan de una máquina a la que redirige la consola no se debe aceptar")
+	}
+	if _, err := c.Entregar(context.Background(), [][]byte{[]byte("{}")}); err == nil {
+		t.Fatal("la entrega redirigida a otra máquina no se debe dar por buena")
+	}
+	if visitas != 0 {
+		t.Fatalf("el cliente llegó a pedir a la otra máquina %d veces", visitas)
+	}
+}
+
+// Los topes de trampas y toques se aplican ANTES de decodificar: un plan con cientos de miles
+// de entradas vacías no puede gastar memoria en decodificarlas para luego contarlas.
+func TestPlanConMilesDeTrampasVaciasNoSeDecodifica(t *testing.T) {
+	for _, campo := range []string{"trampas", "TRAMPAS", "senuelos", "toques"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"sensor":"s","` + campo + `":[` + strings.Repeat("{},", 300000) + `{}]}`))
+		}))
+		var antes, despues runtime.MemStats
+		runtime.ReadMemStats(&antes)
+		_, err := Nuevo(srv.URL, "t").Plan(context.Background())
+		runtime.ReadMemStats(&despues)
+		srv.Close()
+		if err == nil {
+			t.Errorf("%s: un plan con 300001 entradas tenía que rechazarse", campo)
+		}
+		if gastado := despues.TotalAlloc - antes.TotalAlloc; gastado > 24<<20 {
+			t.Errorf("%s: se gastaron %d MiB en rechazarlo: se decodificó antes de contar", campo, gastado>>20)
 		}
 	}
 }

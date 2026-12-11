@@ -9,7 +9,7 @@
  * GitHub, y las trampas de partner son de otro registro y otra firma.
  */
 import { and, eq } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { db, schema as s } from './db';
 import { releaseDelNodo } from './canal';
 import { honeycosas, viaContenedor } from './catalogo';

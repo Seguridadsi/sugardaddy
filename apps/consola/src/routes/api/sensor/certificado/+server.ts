@@ -1,6 +1,7 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { sensorDe } from '$lib/server/sensor';
-import { CABECERA_HUELLA, CABECERA_MTLS, renovarConCsr } from '$lib/server/ca-sensores';
+import { sensorDe } from '#lib/server/sensor.ts';
+import { CABECERA_HUELLA, CABECERA_MTLS, renovarConCsr } from '#lib/server/ca-sensores.ts';
 
 /*
  * El actualizador de un sensor remoto renueva aquí su certificado de cliente
@@ -11,7 +12,7 @@ import { CABECERA_HUELLA, CABECERA_MTLS, renovarConCsr } from '$lib/server/ca-se
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
 	if (!sensor.remoto) error(400, 'Only remote sensors use client certificates');
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	const presentada =
 		request.headers.get(CABECERA_MTLS) === '1' ? (request.headers.get(CABECERA_HUELLA) ?? '') : '';
 	const r = await renovarConCsr(sensor.id, b?.csr, presentada);

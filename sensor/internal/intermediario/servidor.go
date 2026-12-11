@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
@@ -32,6 +33,8 @@ const CabeceraManifiesto = "X-Sugardaddy-Manifiesto"
 const (
 	RutaAislamiento = "/sd/v1/aislamiento"
 	RutaDiscos      = "/sd/v1/discos"
+	// RutaEventos: los eventos de falta de memoria (oom) de las trampas. Ver eventos.go.
+	RutaEventos = "/events"
 )
 
 // Servidor atiende el socket de sd-motor y reenvía a Docker lo que deja pasar.
@@ -55,6 +58,9 @@ type Servidor struct {
 	cliente *http.Client
 	proxy   *httputil.ReverseProxy
 	una     sync.Once
+
+	// flujos: los /events abiertos a la vez (eventos.go).
+	flujos atomic.Int32
 
 	mu          sync.Mutex
 	aislamiento *Aislamiento
@@ -133,6 +139,8 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 		}
 		w.Header().Set("Content-Type", "application/json")
 		return json.NewEncoder(w).Encode(a)
+	case m == http.MethodGet && ruta == RutaEventos:
+		return s.eventos(w, r)
 	case m == http.MethodPost && ruta == RutaPerforar:
 		return s.perforar(w, r)
 	case m == http.MethodPost && ruta == RutaBorrarRegistros:
@@ -510,7 +518,7 @@ func (s *Servidor) pedir(ctx context.Context, metodo, ruta string, salida any) (
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
 		return resp.StatusCode, fmt.Errorf("docker %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 	}
-	return resp.StatusCode, json.NewDecoder(resp.Body).Decode(salida)
+	return resp.StatusCode, json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(salida)
 }
 
 // Aislamiento: lo que sd-motor aplica a las trampas, medido con lo que dice el

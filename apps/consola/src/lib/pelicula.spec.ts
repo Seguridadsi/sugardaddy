@@ -91,6 +91,35 @@ describe('la película del ataque', () => {
 		]);
 	});
 
+	it('la joya de la web vulnerable va en las mismas fases que la de Cowrie', () => {
+		const j = (resultado: string) =>
+			faseDe(ev('web-vulnerable', 'comando', { eventid: 'web-vulnerable.joya', resultado }));
+		expect([j('access'), j('exfiltration'), j('ransomware')]).toEqual([
+			'recogida',
+			'exfiltracion',
+			'impacto'
+		]);
+	});
+
+	it('cuenta la profundidad de la cadena y los secretos marcados', () => {
+		const p = pelicula([
+			{
+				...ev('login-web', 'autenticacion', { eventid: 'web.login.cebo' }),
+				alerta: 'Chain step 2: used an access…'
+			},
+			{
+				...ev('git', 'autenticacion', { eventid: 'git.auth' }),
+				alerta: 'Used a bait secret handed out by the decoy "Portal" to 203.0.113.9 (first seen …)'
+			}
+		]);
+		expect(p.cadena).toBe(2);
+		expect(p.secretos).toHaveLength(1);
+		expect(p.secretos[0]).toContain('"Portal"');
+		expect(pelicula([ev('cowrie', 'conexion', { eventid: 'cowrie.session.connect' })]).cadena).toBe(
+			0
+		);
+	});
+
 	it('junta los seguidos de la misma fase en una escena', () => {
 		const p = pelicula(intrusion());
 		expect(p.escenas[0]).toMatchObject({ n: 2, fase: { id: 'recon' } });

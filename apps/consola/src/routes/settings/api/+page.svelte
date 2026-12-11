@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { pestanaDe } from '$lib/pestanas';
-	import { fechaCorta, fechaHora } from '$lib/fechas-pantalla';
-	import { haceCuanto } from '$lib/formato';
-	import CopiarTexto from '$lib/components/CopiarTexto.svelte';
-	import MenuAjustes from '$lib/components/MenuAjustes.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { fechaCorta, fechaHora } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto } from '#lib/formato.ts';
+	import CopiarTexto from '#lib/components/CopiarTexto.svelte';
+	import MenuAjustes from '#lib/components/MenuAjustes.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
 
 	let { data, form } = $props();
 

@@ -17,8 +17,8 @@ try {
 	/* sin .env: hayBase será false y el bloque se salta */
 }
 const hayBase = !!process.env.DATABASE_URL;
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const { cambiarEntornoTrampa } = hayBase ? await import('./gestion') : ({} as never);

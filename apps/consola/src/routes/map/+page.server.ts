@@ -1,9 +1,9 @@
 import { fail } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { exigir } from '$lib/server/auth/permisos';
-import { nombrarRed } from '$lib/server/gestion';
-import { mapaDespliegue } from '$lib/server/mapa-despliegue';
-import { origenDe } from '$lib/server/mapa-despliegue-armar';
+import { env } from '#lib/server/entorno.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { nombrarRed } from '#lib/server/gestion.ts';
+import { mapaDespliegue } from '#lib/server/mapa-despliegue.ts';
+import { origenDe } from '#lib/server/mapa-despliegue-armar.ts';
 
 export const load = async ({ url, depends }) => {
 	/* La página se pone al día sola con esto, sin volver a leer todo lo de la barra. */

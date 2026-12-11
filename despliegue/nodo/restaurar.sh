@@ -64,6 +64,11 @@ TMP="$(mktemp -d "$PWD/.restaurar.XXXXXX")"
 chmod 700 "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 IMAGEN="$(grep '^ACTUALIZADOR_IMAGEN=' versiones.env 2>/dev/null | cut -d= -f2- || true)"
+# Va a «docker run» como argumento: una referencia de imagen, nunca algo que docker leería como opción.
+if [[ -n "$IMAGEN" && ! "$IMAGEN" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+	echo "ACTUALIZADOR_IMAGEN in versiones.env is not an image reference: nothing was touched."
+	exit 1
+fi
 
 # ---------- La firma, antes que nada ----------
 MARCA_KIT='# sugardaddy-signing-key: '
@@ -101,7 +106,8 @@ comprobar_firma() {
 		echo "ssh-keygen (OpenSSH 8.1 or later) is needed to check the signature: install it (apt install openssh-client) or put the node's versiones.env in this folder"
 		return 1
 	fi
-	campo() { sed -n "s/^$1 //p" "$manifiesto" | head -1; }
+	# Sin caracteres de control: lo que se imprime viene de un fichero, aunque esté firmado.
+	campo() { sed -n "s/^$1 //p" "$manifiesto" | head -1 | tr -d '\000-\037\177'; }
 	if [[ "$(wc -c < "$COPIA" | tr -d ' ')" != "$(campo bytes)" || "$(suma_sha256 "$COPIA")" != "$(campo sha256)" ]]; then
 		echo "the backup is not the one that was signed (its size or SHA-256 differs): it was changed"
 		return 1
@@ -140,6 +146,12 @@ if [[ -n "$FIRMADA" ]]; then
 	if [[ "$FIRMADO_FICHERO" != "$(basename "$COPIA")" ]]; then
 		echo "WARNING: it was signed as $FIRMADO_FICHERO, not $(basename "$COPIA"): check that the date above is the backup you mean to restore."
 	fi
+	# Moverse a otra máquina o rehacer el nodo es legítimo: solo se avisa, no se para. Se compara
+	# con el NODO_ID de esta carpeta (en una máquina nueva sin .env no hay con qué comparar).
+	ACTUAL="$({ sed -n 's/^NODO_ID=//p' .env 2>/dev/null || true; } | head -1 | tr -d '\000-\037')"
+	if [[ -n "$ACTUAL" && -n "${FIRMADO_NODO:-}" && "$FIRMADO_NODO" != "$ACTUAL" ]]; then
+		echo "WARNING: this backup was made by node $(printf '%s' "$FIRMADO_NODO" | tr -d '\000-\037') and this folder belongs to node $ACTUAL. That is normal when you move to another machine or rebuild the node; if you did not mean to restore another node's data, stop now (Ctrl+C) and check the backup name and date."
+	fi
 elif [[ -z "$SIN_FIRMA" ]]; then
 	echo "REJECTED: the backup signature cannot be verified: $MOTIVO."
 	echo "Nothing was opened or touched. Anyone who can write to your backup storage and knows the public backup key can make a backup that decrypts; only a valid signature proves your node made it."
@@ -160,7 +172,7 @@ if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 	if [[ -n "$COMPROBAR" && ! -f "$IDENTIDAD" ]]; then
 		cabecera="$(head -c 4096 "$COPIA" | LC_ALL=C tr -d '\0' | sed -n '1,/^--- /p')"
 		destinatarios="$(printf '%s\n' "$cabecera" | grep -c '^-> X25519 ' || true)"
-		if [[ "$destinatarios" -lt 1 ]] || ! printf '%s\n' "$cabecera" | grep -q '^--- '; then
+		if [[ "$destinatarios" -lt 1 ]] || ! grep -q '^--- ' <<< "$cabecera"; then
 			echo "The backup is damaged: its age header is not complete. Nothing was touched."
 			exit 1
 		fi
@@ -203,9 +215,32 @@ else
 	echo "$COPIA is not a Sugardaddy backup"
 	exit 1
 fi
+# El tar se extrae como root y de él se copian ficheros con cp, que sigue los enlaces: un «.env»
+# o una clave de ca-nodo/ que fuera un enlace simbólico a un fichero de esta máquina acabaría
+# dentro del nodo. copia.sh solo mete ficheros normales y carpetas; con cualquier otra cosa
+# (enlaces, dispositivos, tuberías) no se extrae nada.
+# El listado va a un fichero y grep lo lee entero: con «tar -t | grep -q» y pipefail, grep sale
+# al primer enlace, tar muere por SIGPIPE si queda listado por escribir y la tubería «falla»:
+# un enlace seguido de miles de ficheros se daba por bueno.
+tar -tvf "$TMP/copia.tar" > "$TMP/lista" 2>/dev/null || { echo "The backup is damaged (tar). Nothing was touched."; exit 1; }
+if grep -q '^[^-d]' "$TMP/lista"; then
+	echo "The backup holds something that is not a plain file or folder (a link, a device or a pipe): it is unsafe to restore and was not opened. Nothing was touched."
+	exit 1
+fi
+# Nombres: nada absoluto ni con «..» (tar de GNU ya se niega, pero otros tar no), y un tope de
+# entradas como el de copias.Comprobar (20000): un almacén hostil no llena el disco de nombres.
+tar -tf "$TMP/copia.tar" > "$TMP/nombres" 2>/dev/null || { echo "The backup is damaged (tar). Nothing was touched."; exit 1; }
+if [[ "$(wc -l < "$TMP/nombres" | tr -d ' ')" -gt 20000 ]] || grep -qE '^/|(^|/)\.\.(/|$)' "$TMP/nombres"; then
+	echo "The backup has too many entries or names that climb out of its folder: it is unsafe to restore and was not opened. Nothing was touched."
+	exit 1
+fi
 mkdir "$TMP/c"
-tar -C "$TMP/c" -xf "$TMP/copia.tar" || { echo "The backup is damaged (tar). Nothing was touched."; exit 1; }
+# --no-same-owner: como root, tar pondría de dueño de lo extraído al uid que diga la copia, y cp -a
+# se lo llevaría a la carpeta del nodo.
+tar -C "$TMP/c" --no-same-owner -xf "$TMP/copia.tar" || { echo "The backup is damaged (tar). Nothing was touched."; exit 1; }
 rm -f "$TMP/copia.tar"
+# Ni setuid ni setgid en lo extraído: cp -a de ca-nodo/ los conservaría en la carpeta del nodo.
+find "$TMP/c" \( -perm -4000 -o -perm -2000 \) -exec chmod ug-s {} +
 for f in consola.dump .env versiones.env; do
 	[[ -s "$TMP/c/$f" ]] || { echo "The backup is incomplete: $f is missing. Nothing was touched."; exit 1; }
 done
@@ -217,6 +252,7 @@ fi
 if [[ ! -f .env ]]; then
 	echo "New machine: restoring .env, versiones.env and the CA root"
 	cp "$TMP/c/.env" "$TMP/c/versiones.env" .
+	chmod 600 .env
 	[[ -f "$TMP/c/ca-raiz.crt" ]] && cp "$TMP/c/ca-raiz.crt" .
 	[[ -d "$TMP/c/ca-nodo" && ! -e ca-nodo ]] && cp -a "$TMP/c/ca-nodo" .
 fi

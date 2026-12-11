@@ -1,3 +1,5 @@
+import { verTextoAtacante } from '@sugardaddy/contrato/texto-atacante';
+
 export function haceCuanto(iso: string, ahora = Date.now()): string {
 	const min = Math.round((ahora - Date.parse(iso)) / 60_000);
 	if (min < 1) return 'just now';
@@ -185,7 +187,8 @@ export const textoGeo = (g: Geo | null | undefined) =>
 		? [
 				nombrePais(g.pais) +
 					(g.region && COMUNIDADES[g.region] ? ` (${COMUNIDADES[g.region]})` : ''),
-				g.organizacion
+				/* El nombre de la red lo escribe su operador: puede llevar caracteres de dirección o invisibles. */
+				verTextoAtacante(g.organizacion)
 			]
 				.filter(Boolean)
 				.join(' · ')

@@ -73,7 +73,14 @@ export type Pelicula = {
 	resumen: string[];
 	destinos: string[];
 	quien: Quien | null;
+	/* Hasta qué paso de la cadena llegó (trampas abiertas con lo que dejaron ver otras); 0 si ninguno. */
+	cadena: number;
+	/* Los secretos marcados que usó (marca-secretos-nodo.ts): de qué trampa salió cada uno y a quién se dio. */
+	secretos: string[];
 };
+
+/* El principio de la alerta de un secreto marcado (alertaMarca en marca-secretos-nodo.ts). */
+export const PREFIJO_SECRETO = 'Used a bait secret handed out by the decoy';
 
 const MAX_ESCENAS = 60;
 /* Si varios eventos dicen quién es, el que más dice. */
@@ -106,13 +113,17 @@ const TIPOS_SHELL: Record<string, IdFase> = {
 	'reverse-shell': 'control'
 };
 
+/* Los eventos de la joya (dejar actuar, idea 5): en Cowrie y en la web vulnerable. */
+const EVENTOS_JOYA = new Set(['cowrie.sugardaddy.joya', 'web-vulnerable.joya']);
+
 /* La fase de un evento, o null si no cuenta (cierres, avisos del registro…). */
 export function faseDe(ev: EventoPelicula): IdFase | null {
 	const e = { ...ev, detalle: ev.detalle ?? {} };
 	const id = texto(e.detalle.eventid);
 	const resultado = texto(e.detalle.resultado);
-	if (e.alerta?.startsWith('Chain step ')) return 'lateral';
-	if (id === 'cowrie.sugardaddy.joya')
+	if (e.alerta?.startsWith('Chain step ') || e.alerta?.startsWith(PREFIJO_SECRETO))
+		return 'lateral';
+	if (EVENTOS_JOYA.has(id))
 		return resultado === 'ransomware'
 			? 'impacto'
 			: resultado === 'exfiltration'
@@ -175,7 +186,8 @@ export function pelicula(eventos: EventoPelicula[]): Pelicula {
 		saltos: new Set<string>(),
 		joya: new Set<string>(),
 		ransomware: [] as string[],
-		descargas: 0
+		descargas: 0,
+		secretos: new Set<string>()
 	};
 	for (const e of orden) {
 		const detalle = e.detalle ?? {};
@@ -195,9 +207,11 @@ export function pelicula(eventos: EventoPelicula[]): Pelicula {
 		if (f === 'lateral') {
 			const m = /^Chain step (\d+)/.exec(e.alerta ?? '');
 			if (m) hechos.pasos = Math.max(hechos.pasos, Number(m[1]));
+			if (e.alerta?.startsWith(PREFIJO_SECRETO) && hechos.secretos.size < 10)
+				hechos.secretos.add(e.alerta);
 			hechos.saltos.add(e.trampa.id);
 		}
-		if (id === 'cowrie.sugardaddy.joya' && resultado !== 'ransomware') hechos.joya.add(resultado);
+		if (EVENTOS_JOYA.has(id) && resultado !== 'ransomware') hechos.joya.add(resultado);
 		if (f === 'impacto') hechos.ransomware.push(ejemplo(e));
 		if (f === 'control') hechos.descargas++;
 		const ultima = escenas.at(-1);
@@ -262,5 +276,14 @@ export function pelicula(eventos: EventoPelicula[]): Pelicula {
 		resumen.push(`Attacker infrastructure seen: ${[...destinos].slice(0, 5).join(', ')}.`);
 	if (quien) resumen.push(`Looks like ${quien.nombre} (${quien.motivo}).`);
 	if (hastaDonde) resumen.unshift(`Got as far as: ${hastaDonde.nombre}.`);
-	return { escenas, alcanzadas: lista, hastaDonde, resumen, destinos: [...destinos], quien };
+	return {
+		escenas,
+		alcanzadas: lista,
+		hastaDonde,
+		resumen,
+		destinos: [...destinos],
+		quien,
+		cadena: hechos.pasos || hechos.saltos.size,
+		secretos: [...hechos.secretos]
+	};
 }

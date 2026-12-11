@@ -9,13 +9,13 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, isNull } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { lineasDeClaves } from './claves';
 import { lineasDePartner } from './catalogo-partner';
 import { esCommunity } from './edicion';
 import { db, schema as s } from './db';
 import { credencialSensorRemoto, releaseCompletaDelNodo } from './canal';
-import type { Entorno } from '$lib/entorno';
+import type { Entorno } from '#lib/entorno.ts';
 import { crearSensor, prepararToken, reactivarSensor } from './gestion';
 import { PROXY_SH } from './proxy-sh';
 import { AISLAMIENTO_SH } from './aislamiento-sh';
@@ -519,8 +519,11 @@ if [[ -z $SD_FIJA ]]; then
 	getent hosts "$SD_DOMINIO" >/dev/null || { echo "Sugardaddy: this machine cannot resolve $SD_DOMINIO. In Sensors in the console, generate a new line and fill in 'Address of this console as seen from that machine' with the IP address this machine reaches the console at." >&2; exit 1; }
 fi
 PASO="prepare the folder"
-mkdir -p "$DIR/datos"
-chmod 700 "$DIR/datos"
+# Cerrada a los demás usuarios. Solo 700 si es nueva: al arrancar, sd-motor la deja de root
+# con el grupo del sensor (1770, intermediario/camino.go), y un 700 al reinstalar dejaba fuera
+# al sensor (uid 65532), que no podía leer su estado («permission denied»), porque sd-motor
+# no se recrea si no cambia. Visto en una VM al dar de alta otra vez el mismo sensor.
+if [[ -d "$DIR/datos" ]]; then chmod o= "$DIR/datos"; else install -d -m 700 "$DIR/datos"; fi
 umask 077
 # Al reinstalar, el suelo de la política de cambios que ya tenía la máquina se queda.
 SD_POLITICA_ANTES="$(grep -E '^ACTUALIZACION_(POLITICA|RETARDO_HORAS|VENTANA)=' "$DIR/.env" 2>/dev/null || true)"

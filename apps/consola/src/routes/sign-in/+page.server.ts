@@ -1,13 +1,14 @@
-import { Freno, claveIp } from '$lib/server/auth/freno';
+import { Freno, claveIp } from '#lib/server/auth/freno.ts';
+import { conPiso } from '#lib/server/auth/latencia.ts';
 import { fail, redirect } from '@sveltejs/kit';
 import { volverSeguro } from '@sugardaddy/entra';
 import { descubrir } from '@sugardaddy/entra/oidc';
-import { configActiva } from '$lib/server/auth/entra-propio';
-import { oidcActivo } from '$lib/server/auth/oidc-propio';
-import { loginLocalHabilitado, verificar } from '$lib/server/auth/local';
-import { despuesDeLaClave } from '$lib/server/auth/segundo-factor';
-import { INACTIVIDAD_MS, MAXIMO_MS } from '$lib/server/auth/sesion';
-import { auditar } from '$lib/server/consultas';
+import { configActiva } from '#lib/server/auth/entra-propio.ts';
+import { oidcActivo } from '#lib/server/auth/oidc-propio.ts';
+import { loginLocalHabilitado, verificar } from '#lib/server/auth/local.ts';
+import { despuesDeLaClave } from '#lib/server/auth/segundo-factor.ts';
+import { INACTIVIDAD_MS, MAXIMO_MS } from '#lib/server/auth/sesion.ts';
+import { auditar } from '#lib/server/consultas.ts';
 
 const MENSAJES: Record<string, string> = {
 	caducado: 'Sign-in took too long. Try again.',
@@ -70,6 +71,9 @@ export const load = async ({ url, locals }) => {
 	};
 };
 
+/* Lo que tarda como mínimo una comprobación de contraseña (scrypt, con o sin usuario). */
+const PISO_ENTRAR_MS = 400;
+
 /* Intentos de entrada por IP: veinte cada cuarto de hora. */
 const ENTRADAS_POR_IP = new Freno(20, 15 * 60_000);
 
@@ -103,7 +107,8 @@ export const actions = {
 			});
 			return fail(429, { error: 'Too many attempts. Wait a few minutes and try again.', usuario });
 		}
-		const r = await verificar(usuario, clave);
+		/* Siempre al menos el mismo tiempo, exista el usuario, esté bloqueado o no: el reloj no dice qué usuarios hay. */
+		const r = await conPiso(PISO_ENTRAR_MS, () => verificar(usuario, clave));
 		if (!r.ok) {
 			/* El motivo real (credenciales/bloqueado) va a la auditoría, pero NO al
 			 * mensaje: si solo un usuario existente pudiera ver «bloqueado», eso

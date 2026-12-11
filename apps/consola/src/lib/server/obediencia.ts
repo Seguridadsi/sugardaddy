@@ -5,10 +5,11 @@
  * conocidos, y sin los rastreadores de IA (GPTBot, ClaudeBot…), que no atacan.
  * Es de Community: no tira de nada de pago.
  */
+import type { LatidoAgentes } from '@sugardaddy/canal';
 import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
-import { RASTREADORES_IA } from '$lib/agente-compartido';
-import { medirObediencia, modulosConNota, type FilaObediencia } from '$lib/obediencia';
-import { ritmoPorAgente } from '$lib/ritmo-agentes';
+import { RASTREADORES_IA } from '#lib/agente-compartido.ts';
+import { medirObediencia, modulosConNota, type FilaObediencia } from '#lib/obediencia.ts';
+import { ritmoPorAgente } from '#lib/ritmo-agentes.ts';
 import { honeycosas, traductorDeTrampa } from './catalogo';
 import { db, schema as s } from './db';
 
@@ -74,4 +75,24 @@ export async function obedienciaDeAgentes(dias = DIAS_OBEDIENCIA, ahora = Date.n
 		/* El ritmo (idea 13): de todos los eventos de agentes, haya nota o no. */
 		ritmo: ritmoPorAgente(limpias.filter((f) => f.clase === 'ia'))
 	};
+}
+
+/*
+ * El embudo para el latido (mejora 3 de «Lo que hace la IA en las trampas»): solo los
+ * números del total, y solo si el cliente comparte. Se calcula como mucho cada 6 horas:
+ * el latido va cada minuto y la consulta lee hasta MAX_FILAS eventos.
+ */
+const CADA = 6 * 3_600_000;
+let enCache: { cuando: number; agentes: LatidoAgentes } | undefined;
+
+export async function agentesParaLatido(
+	compartir: boolean,
+	ahora = Date.now()
+): Promise<{ agentes?: LatidoAgentes }> {
+	if (!compartir) return {};
+	if (!enCache || ahora - enCache.cuando >= CADA) {
+		const o = await obedienciaDeAgentes(DIAS_OBEDIENCIA, ahora);
+		enCache = { cuando: ahora, agentes: { dias: o.dias, ...o.total } };
+	}
+	return { agentes: enCache.agentes };
 }

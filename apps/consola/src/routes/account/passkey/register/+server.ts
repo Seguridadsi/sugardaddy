@@ -1,6 +1,7 @@
+import { leerJson, LIMITES_PEQUENOS } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { altaPasskey, factores, nuevosCodigos } from '$lib/server/auth/segundo-factor';
-import { COOKIE_RETO_CUENTA, idLocalDe, tomarRetoCuenta } from '$lib/server/auth/reto-cuenta';
+import { altaPasskey, factores, nuevosCodigos } from '#lib/server/auth/segundo-factor.ts';
+import { COOKIE_RETO_CUENTA, idLocalDe, tomarRetoCuenta } from '#lib/server/auth/reto-cuenta.ts';
 
 /* La respuesta del navegador: guarda la passkey. La primera trae sus códigos de recuperación. */
 export const POST = async ({ url, cookies, locals, request }) => {
@@ -9,7 +10,7 @@ export const POST = async ({ url, cookies, locals, request }) => {
 	const r = tomarRetoCuenta(cookies.get(COOKIE_RETO_CUENTA));
 	cookies.delete(COOKIE_RETO_CUENTA, { path: '/account', secure: true });
 	if (!r || r.id !== id) error(400, 'The request has expired. Try again.');
-	const cuerpo = (await request.json().catch(() => null)) as {
+	const cuerpo = (await leerJson(request, LIMITES_PEQUENOS)) as {
 		respuesta?: unknown;
 		nombre?: unknown;
 	} | null;

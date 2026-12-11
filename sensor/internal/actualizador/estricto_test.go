@@ -372,3 +372,127 @@ func TestEstrictoDestinosUDP(t *testing.T) {
 		t.Fatalf("udp %v tcp %v", udp, tcp)
 	}
 }
+
+// Un panel comprometido puede mandar una lista de destinos interminable (cada nombre
+// se resuelve con 5 s de espera, seguidos): el actualizador no resuelve más de lo que
+// cabe en la tabla (revisión del 2026-12-05).
+func TestEstrictoNoResuelveUnaListaDesmedida(t *testing.T) {
+	c := &consolaEstricta{}
+	c.cfg.Estricto = true
+	c.cfg.Consola.Estado = "restringida"
+	c.cfg.Consola.Redes = []string{"192.0.2.0/24"}
+	c.cfg.Salida.Restringida = true
+	for i := 0; i < 5000; i++ {
+		c.cfg.Salida.Destinos = append(c.cfg.Salida.Destinos, fmt.Sprintf("h%d.example:443", i))
+	}
+	e, lanzados, _ := nodoEstricto(t, c)
+	resueltos := 0
+	e.Resolver = func(context.Context, string) ([]netip.Addr, error) {
+		resueltos++
+		return []netip.Addr{netip.MustParseAddr("20.0.0.1")}, nil
+	}
+	_ = e.Vuelta(context.Background())
+	if resueltos != 0 || len(*lanzados) != 0 {
+		t.Fatalf("resolved %d names and launched %d times for an oversized list", resueltos, len(*lanzados))
+	}
+	if e.Estado() != cortafuegos.ConError {
+		t.Fatalf("state %q", e.Estado())
+	}
+}
+
+// Un DNS hostil (o un nombre con cientos de direcciones) no puede llenar el tope de la
+// tabla y dejar sin cortafuegos al nodo: se guardan unas pocas por nombre.
+func TestEstrictoUnNombreNoLlenaLaTabla(t *testing.T) {
+	c := &consolaEstricta{}
+	c.cfg.Estricto = true
+	c.cfg.Consola.Estado = "restringida"
+	c.cfg.Consola.Redes = []string{"192.0.2.0/24"}
+	c.cfg.Salida.Restringida = true
+	c.cfg.Salida.Destinos = []string{"cdn.example:443", "panel.example:443"}
+	c.cfg.Salida.Comprobar = []string{"panel.example:443"}
+	e, lanzados, _ := nodoEstricto(t, c)
+	e.Resolver = func(_ context.Context, h string) ([]netip.Addr, error) {
+		if h != "cdn.example" {
+			return []netip.Addr{netip.MustParseAddr("30.0.0.1")}, nil
+		}
+		var l []netip.Addr
+		for i := 0; i < 600; i++ {
+			l = append(l, netip.AddrFrom4([4]byte{40, 0, byte(i / 250), byte(i%250 + 1)}))
+		}
+		return l, nil
+	}
+	if err := e.Vuelta(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if e.Estado() != cortafuegos.EstrictoAplicado || len(*lanzados) != 1 {
+		t.Fatalf("state %q (%s), launched %d", e.Estado(), e.ultimoDetalle, len(*lanzados))
+	}
+	var est cortafuegos.Estricto
+	_ = json.Unmarshal([]byte(strings.TrimPrefix(strings.Fields((*lanzados)[0])[0], "ESTRICTO=")), &est)
+	if len(est.Salida.Destinos) > MaxIPPorDestino+1 {
+		t.Fatalf("%d outbound entries for two names", len(est.Salida.Destinos))
+	}
+}
+
+// Un nombre de la lista de destinos que resuelve (DNS hostil o envenenado) a metadatos de
+// nube, enlace local, bucle, sin especificar o multidifusión no abre el cortafuegos del
+// anfitrión hacia ellos. Las redes privadas sí valen: un syslog o un SMTP internos son
+// destinos legítimos con nombre.
+func TestEstrictoDNSHostilNoAbreMetadatosNiBucle(t *testing.T) {
+	c := &consolaEstricta{}
+	c.cfg.Estricto = true
+	c.cfg.Consola.Estado = "restringida"
+	c.cfg.Consola.Redes = []string{"192.0.2.0/24"}
+	c.cfg.Salida.Restringida = true
+	c.cfg.Salida.Destinos = []string{"cdn.example:443", "interno.example:514"}
+	c.cfg.Salida.Comprobar = []string{"cdn.example:443"}
+	e, lanzados, _ := nodoEstricto(t, c)
+	e.Resolver = func(_ context.Context, h string) ([]netip.Addr, error) {
+		if h == "interno.example" {
+			return []netip.Addr{netip.MustParseAddr("10.1.2.3")}, nil
+		}
+		var l []netip.Addr
+		for _, s := range []string{"169.254.169.254", "127.0.0.1", "0.0.0.0", "ff02::1", "fe80::1", "::ffff:169.254.169.254",
+			"fd00:ec2::254", "100.100.100.200", "::1", "::", "20.0.0.9"} {
+			l = append(l, netip.MustParseAddr(s))
+		}
+		return l, nil
+	}
+	if err := e.Vuelta(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(*lanzados) != 1 {
+		t.Fatalf("state %q (%s), launched %d", e.Estado(), e.ultimoDetalle, len(*lanzados))
+	}
+	var est cortafuegos.Estricto
+	_ = json.Unmarshal([]byte(strings.TrimPrefix(strings.Fields((*lanzados)[0])[0], "ESTRICTO=")), &est)
+	var ips []string
+	for _, d := range est.Salida.Destinos {
+		ips = append(ips, d.IP)
+	}
+	got := strings.Join(ips, ",")
+	for _, mala := range []string{"169.254.169.254", "127.0.0.1", "0.0.0.0", "ff02::1", "fe80::1", "fd00:ec2::254", "100.100.100.200", "::1", "::"} {
+		if strings.Contains(","+got+",", ","+mala+",") {
+			t.Fatalf("the firewall was opened towards %s: %s", mala, got)
+		}
+	}
+	if !strings.Contains(got, "20.0.0.9") || !strings.Contains(got, "10.1.2.3") {
+		t.Fatalf("legitimate destinations missing: %s", got)
+	}
+}
+
+// Escrita a mano en la lista, una dirección de metadatos tampoco se abre: se rechaza el
+// destino (el error se ve en el estado) y no se lanza nada.
+func TestEstrictoDireccionLiteralDeMetadatosSeRechaza(t *testing.T) {
+	c := &consolaEstricta{}
+	c.cfg.Estricto = true
+	c.cfg.Consola.Estado = "restringida"
+	c.cfg.Consola.Redes = []string{"192.0.2.0/24"}
+	c.cfg.Salida.Restringida = true
+	c.cfg.Salida.Destinos = []string{"169.254.169.254:80"}
+	e, lanzados, _ := nodoEstricto(t, c)
+	_ = e.Vuelta(context.Background())
+	if len(*lanzados) != 0 || e.Estado() != cortafuegos.ConError {
+		t.Fatalf("state %q launched %d", e.Estado(), len(*lanzados))
+	}
+}

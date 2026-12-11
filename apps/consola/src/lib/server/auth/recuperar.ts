@@ -18,11 +18,11 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
 import { codigoRecuperacionCorrecto, hashCodigoRecuperacion } from '@sugardaddy/canal';
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
 import { mandarCodigoPorCanal, urlPanelValida } from '../canal';
+import { centralDelNodo } from '../central-url';
 import { Freno, claveIp } from './freno';
 import { hashClave } from '@sugardaddy/entra/clave';
 import {
@@ -65,13 +65,36 @@ export function _olvidarFrenos() {
 	CANJE_POR_IP.olvidar();
 }
 
-const PANEL = (env.SUGARDADDY_PANEL_URL ?? 'https://sugardaddy-central.azurewebsites.net').replace(
-	/\/+$/,
-	''
-);
+const PANEL = centralDelNodo();
 
 const rc = s.recuperacionesClave;
 const norma = (u: string) => u.trim().toLowerCase().slice(0, 64);
+
+/*
+ * A quién se refiere lo escrito en «usuario». Vale también su correo: el mensaje con
+ * el código no dice el usuario, y quien lo recibe escribe lo que tiene delante. Solo
+ * si ese correo es de una cuenta y nada más; con dos, no se elige por nadie.
+ */
+async function deQuien(escrito: string) {
+	const campos = {
+		id: s.usuariosLocales.id,
+		usuario: s.usuariosLocales.usuario,
+		correo: s.usuariosLocales.correo
+	};
+	const nombre = norma(escrito);
+	if (!nombre) return undefined;
+	const [u] = await db
+		.select(campos)
+		.from(s.usuariosLocales)
+		.where(eq(s.usuariosLocales.usuario, nombre));
+	if (u || !escrito.includes('@')) return u;
+	const porCorreo = await db
+		.select(campos)
+		.from(s.usuariosLocales)
+		.where(sql`lower(${s.usuariosLocales.correo}) = ${escrito.trim().toLowerCase().slice(0, 254)}`)
+		.limit(2);
+	return porCorreo.length === 1 ? porCorreo[0] : undefined;
+}
 
 export const hashCodigo = hashCodigoRecuperacion;
 export const codigoCorrecto = codigoRecuperacionCorrecto;
@@ -118,12 +141,7 @@ export async function pedirCodigo(usuario: string, ip?: string | null): Promise<
 		});
 		return;
 	}
-	const [u] = nombre
-		? await db
-				.select({ id: s.usuariosLocales.id, correo: s.usuariosLocales.correo })
-				.from(s.usuariosLocales)
-				.where(eq(s.usuariosLocales.usuario, nombre))
-		: [];
+	const u = await deQuien(usuario);
 	if (!u || !correoValido(u.correo)) {
 		await auditar('anonymous', 'recovery code requested', {
 			usuario: nombre,
@@ -171,7 +189,7 @@ export async function pedirCodigo(usuario: string, ip?: string | null): Promise<
 			caduca: new Date(ahora + MINUTOS_CODIGO * 60_000)
 		});
 	});
-	void enviarYApuntar(nombre, u.correo, codigo).catch(() => {});
+	void enviarYApuntar(u.usuario, u.correo, codigo).catch(() => {});
 }
 
 /*
@@ -183,7 +201,12 @@ export type Canje =
 	| { ok: true; id: string; identidad: Identidad; pendiente?: ClavePendiente }
 	| { ok: false; error: string };
 
-const NO_VALE = 'The code is not valid or has expired. Request another.';
+/* El mismo texto exista el usuario o no: lo que falla puede ser cualquiera de las tres cosas. */
+export const NO_VALE =
+	'That username and code do not match, or the code has expired. Use the code from the most recent email, or request another.';
+/* Lo que se ve sin mirar la base: no delata nada y no gasta un intento. */
+export const CODIGO_INCOMPLETO =
+	'The code has 6 digits. Check that you entered all of them and try again.';
 const SIN_FACTOR =
 	'This account has no second factor yet, so a code alone cannot reset its password. Ask an administrator to reset it.';
 
@@ -204,15 +227,29 @@ export async function canjearCodigo(
 	}
 	if (nueva.length < MIN_CLAVE)
 		return { ok: false, error: `The password needs at least ${MIN_CLAVE} characters.` };
-	const limpio = codigo.replace(/\s+/g, '');
-	const nombre = norma(usuario);
-	if (!/^\d{6}$/.test(limpio) || !nombre) return { ok: false, error: NO_VALE };
-
-	const [u] = await db
-		.select({ id: s.usuariosLocales.id })
-		.from(s.usuariosLocales)
-		.where(eq(s.usuariosLocales.usuario, nombre));
-	if (!u) return { ok: false, error: NO_VALE };
+	/* Se pega con espacios, guiones o el salto de línea del correo: cuentan solo las cifras. */
+	const limpio = codigo.replace(/\D+/g, '');
+	const escrito = norma(usuario);
+	/*
+	 * Todo rechazo queda en la auditoría con su motivo. Estos dos salían sin dejar
+	 * rastro y con el mensaje de «caducado», y no había forma de saber qué pasó.
+	 */
+	if (limpio.length !== 6) {
+		await auditar('anonymous', 'recovery code failed', {
+			usuario: escrito,
+			resultado: 'incomplete code'
+		});
+		return { ok: false, error: CODIGO_INCOMPLETO };
+	}
+	const u = await deQuien(usuario);
+	if (!u) {
+		await auditar('anonymous', 'recovery code failed', {
+			usuario: escrito,
+			resultado: 'does not exist'
+		});
+		return { ok: false, error: NO_VALE };
+	}
+	const nombre = u.usuario;
 
 	/*
 	 * El intento se gasta ANTES de comparar, en la misma sentencia que mira si
@@ -234,7 +271,10 @@ export async function canjearCodigo(
 		.returning({ id: rc.id, codigoHash: rc.codigoHash, origen: rc.origen });
 	const buena = abiertas.find((r) => codigoCorrecto(limpio, r.codigoHash));
 	if (!buena) {
-		await auditar('anonymous', 'recovery code failed', { usuario: nombre });
+		await auditar('anonymous', 'recovery code failed', {
+			usuario: nombre,
+			resultado: abiertas.length ? 'wrong code' : 'no open code'
+		});
 		return { ok: false, error: NO_VALE };
 	}
 

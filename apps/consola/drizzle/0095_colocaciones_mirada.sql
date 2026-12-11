@@ -1,0 +1,1 @@
+ALTER TABLE "colocaciones" ADD COLUMN "mirada" timestamp with time zone;

@@ -1,16 +1,16 @@
 import { redirect } from '@sveltejs/kit';
 import { volverSeguro } from '@sugardaddy/entra';
 import { canjearOidc, descubrir } from '@sugardaddy/entra/oidc';
-import { puede } from '$lib/permisos';
+import { puede } from '#lib/permisos.ts';
 import {
 	COOKIE_OIDC_PROPIO,
 	activarOidc,
 	configOidc,
 	identidadOidc,
 	oidcActivo
-} from '$lib/server/auth/oidc-propio';
-import { abrir } from '$lib/server/auth/sesion';
-import { auditar } from '$lib/server/consultas';
+} from '#lib/server/auth/oidc-propio.ts';
+import { abrir } from '#lib/server/auth/sesion.ts';
+import { auditar } from '#lib/server/consultas.ts';
 
 /* Vuelta del proveedor de identidad (OIDC): mismo recorrido que auth/callback con Microsoft. */
 export const GET = async ({ url, cookies, locals }) => {

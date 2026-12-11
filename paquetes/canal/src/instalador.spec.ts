@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	CABECERA_ETAPA1,
+	anclaDeEtapa1,
 	clavesDeEtapa1,
 	conSueloEtapa1,
 	FICHEROS_INSTALADOR,
@@ -22,6 +23,9 @@ import {
 	sellarEtapa1,
 	sueloDeEtapa1,
 	tamanoParaNodos,
+	recortarSeccomp,
+	MAX_VERSION_NODOS,
+	RESERVA_FIRMAS_NODOS,
 	verificarRelease,
 	type Release
 } from './index.ts';
@@ -174,6 +178,23 @@ describe('la primera etapa', () => {
 		expect(() => sellarEtapa1('#!/bin/sh\n', `cloud:${ec}`, '')).toThrow();
 	});
 
+	it('lleva el ancla de la raíz (vacía hasta la ceremonia) y solo la cambia quien la pide (K14)', () => {
+		expect(anclaDeEtapa1(ETAPA1)).toMatch(/^([0-9]+:[A-Za-z0-9+/=,]+)?$/);
+		const ancla = `1:${ec},${ed}`;
+		const conAncla = sellarEtapa1(ETAPA1, `cloud:${ec}`, '', ancla);
+		expect(anclaDeEtapa1(conAncla)).toBe(ancla);
+		/* Sellar sin darla no la toca; darla vacía la quita; las claves no cambian. */
+		expect(anclaDeEtapa1(sellarEtapa1(conAncla, `cloud:${ec}`, ''))).toBe(ancla);
+		expect(anclaDeEtapa1(sellarEtapa1(conAncla, `cloud:${ec}`, '', ''))).toBe('');
+		expect(clavesDeEtapa1(conAncla)).toEqual({ claves: `cloud:${ec}`, legado: '' });
+		/* Solo el alfabeto de un .env: nada que el guion pudiera ejecutar. */
+		for (const mala of ["1:a'; touch /tmp/x; '", '1:a b', 'sin-umbral', '1:a\n'])
+			expect(() => sellarEtapa1(ETAPA1, `cloud:${ec}`, '', mala)).toThrow();
+		expect(() =>
+			sellarEtapa1("#!/bin/sh\nSD_CLAVES=''\nSD_LEGADO=''\n", `cloud:${ec}`, '', ancla)
+		).toThrow(/SD_RAIZ/);
+	});
+
 	it('lleva una versión mínima, y se cambia sin tocar el resto ni las claves (V15)', () => {
 		const suelo = sueloDeEtapa1(ETAPA1);
 		expect(suelo).toMatch(/^\d+\.\d+\.\d+$/);
@@ -310,5 +331,59 @@ describe('la versión para los nodos (0.32.1)', () => {
 		expect(tamanoParaNodos({ release: 'a<b', firma: 'f' })).toBe(
 			JSON.stringify({ release: 'a<b', firma: 'f' }).length + 5
 		);
+	});
+});
+
+describe('recortarSeccomp: las listas que caben en la versión para los nodos', () => {
+	const go = ['accept4', 'bind', 'close', 'epoll_pwait', 'futex', 'read', 'write'];
+	const con = (modulos: Record<string, string[]>) =>
+		release((r) => {
+			r.seccomp = Object.fromEntries(Object.entries(modulos).map(([m, l]) => [m, { amd64: l }]));
+		});
+	const mide = (r: Release) =>
+		tamanoParaNodos({ release: JSON.stringify(releaseParaNodos(r)), firma: '' });
+
+	it('si cabe, no toca nada', () => {
+		const r = con({ a: go, b: go });
+		const s = recortarSeccomp(r);
+		expect(s.fuera).toEqual([]);
+		expect(s.release).toBe(r);
+	});
+
+	it('deja fuera las que no caben y lo que queda cabe', () => {
+		const muchas = Object.fromEntries(
+			Array.from({ length: 1200 }, (_, i) => [`trampa-${String(i).padStart(4, '0')}`, go])
+		);
+		const r = con(muchas);
+		expect(mide(r)).toBeGreaterThan(MAX_VERSION_NODOS);
+		const s = recortarSeccomp(r);
+		expect(s.fuera.length).toBeGreaterThan(0);
+		expect(mide(s.release)).toBeLessThanOrEqual(MAX_VERSION_NODOS - RESERVA_FIRMAS_NODOS);
+		expect(Object.keys(s.release.seccomp!).length + s.fuera.length).toBe(1200);
+		/* Con una más ya no cabría. */
+		const otra = structuredClone(s.release);
+		otra.seccomp![s.fuera[0]] = { amd64: go };
+		expect(mide(otra)).toBeGreaterThan(MAX_VERSION_NODOS - RESERVA_FIRMAS_NODOS);
+		/* No cambia nada más de la versión. */
+		expect({ ...s.release, seccomp: undefined }).toEqual({ ...r, seccomp: undefined });
+	});
+
+	it('conserva primero las de la versión anterior, luego las de lista propia', () => {
+		const propia = ['clone3', 'execve', 'mmap', 'openat', 'read', 'socket', 'write'];
+		const r = con({ nueva: go, otra: go, tercera: go, vieja: go, rara: propia });
+		const max = mide(r) - 1;
+		const s = recortarSeccomp(r, new Set(['vieja']), max);
+		expect(s.fuera).toEqual(['tercera']);
+		const dos = recortarSeccomp(r, new Set(['vieja']), mide(con({ vieja: go, rara: propia })));
+		expect(Object.keys(dos.release.seccomp!).sort()).toEqual(['rara', 'vieja']);
+		const una = recortarSeccomp(r, new Set(['vieja']), mide(con({ vieja: go })));
+		expect(Object.keys(una.release.seccomp!)).toEqual(['vieja']);
+	});
+
+	it('si no cabe ninguna, la versión va sin listas', () => {
+		const r = con({ a: go });
+		const s = recortarSeccomp(r, new Set(), 10);
+		expect(s.release.seccomp).toBeUndefined();
+		expect(s.fuera).toEqual(['a']);
 	});
 });

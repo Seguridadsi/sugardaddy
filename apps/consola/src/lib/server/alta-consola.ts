@@ -8,7 +8,7 @@
  */
 import { motivo, validarParametros } from '@sugardaddy/contrato';
 import type { Honeycosa } from '@sugardaddy/contrato';
-import { SIN_IDENTIFICADOR, identificador } from '$lib/identificador';
+import { SIN_IDENTIFICADOR, identificador } from '#lib/identificador.ts';
 import { darDeAlta, type FalloAlta } from './alta';
 import { coberturaLicencia } from './candado';
 import { trampasAutorizadas } from './catalogo';

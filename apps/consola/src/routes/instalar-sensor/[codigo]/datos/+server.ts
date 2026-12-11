@@ -3,7 +3,7 @@ import {
 	datosParaEtapa1,
 	errorEtapa1,
 	versionParaEtapa1
-} from '$lib/server/sensores-remotos';
+} from '#lib/server/sensores-remotos.ts';
 
 /*
  * Lo que pide la primera etapa verificada en la máquina de un sensor remoto

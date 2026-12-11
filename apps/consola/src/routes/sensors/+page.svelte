@@ -1,19 +1,21 @@
 <script lang="ts">
-	import CopiarTexto from '$lib/components/CopiarTexto.svelte';
-	import DireccionesSensor from '$lib/components/DireccionesSensor.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import SaludSensores from '$lib/components/SaludSensores.svelte';
-	import { pestanaDe } from '$lib/pestanas';
+	import CopiarTexto from '#lib/components/CopiarTexto.svelte';
+	import DireccionesSensor from '#lib/components/DireccionesSensor.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import SaludSensores from '#lib/components/SaludSensores.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { sensoresActivos } from '#lib/sensores-activos.ts';
 	import { enhance } from '$app/forms';
-	import { sinVaciar } from '$lib/guardar';
+	import { sinVaciar } from '#lib/guardar.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { nombreTipoDestino } from '$lib/destinos';
-	import { ENTORNOS, ENTORNO_ETIQUETA } from '$lib/entorno';
-	import { haceCuanto } from '$lib/formato';
-	import { puede } from '$lib/permisos';
-	import { redYVlan } from '$lib/red';
-	import { fechaHora } from '$lib/fechas-pantalla';
+	import { nombreTipoDestino } from '#lib/destinos.ts';
+	import { avisoDeVersion } from '#lib/compatibilidad.ts';
+	import { ENTORNOS, ENTORNO_ETIQUETA } from '#lib/entorno.ts';
+	import { haceCuanto } from '#lib/formato.ts';
+	import { puede } from '#lib/permisos.ts';
+	import { redYVlan } from '#lib/red.ts';
+	import { fechaHora } from '#lib/fechas-pantalla.ts';
 
 	let { data, form } = $props();
 	const admin = $derived(puede(page.data.usuario?.roles ?? [], 'ajustes'));
@@ -91,7 +93,7 @@
 {#if pestana === 'health' && data.salud}
 	<SaludSensores
 		salud={data.salud}
-		sensores={data.sensores}
+		sensores={sensoresActivos(data.sensores)}
 		ahora={data.ahora}
 		community={data.community}
 	/>
@@ -117,9 +119,8 @@
 		<ul>
 			{#each avisos as a (`${a.sensor}/${a.codigo}`)}
 				<li class:grave={a.gravedad === 'error'}>
-					<p>
+					<p title={`Support code: ${a.codigo}`}>
 						<b>{a.nombre}: {a.titulo}</b>
-						<small class="mono" title="Support code">{a.codigo}</small>
 					</p>
 					<p>{a.texto}</p>
 				</li>
@@ -130,7 +131,7 @@
 
 {#if pestana === 'sensors'}
 	<section class="panel">
-		<table>
+		<table aria-label="Sensors">
 			<thead>
 				<tr>
 					<th>Sensor</th>
@@ -152,9 +153,9 @@
 								<b>{x.nombre}</b>
 							{/if}
 							<small class="mono"
-								>{x.id} · {x.remoto
-									? `remote${x.version ? ` · v${x.version}` : ''}`
-									: 'node'}</small
+								>{x.id} · {x.remoto ? 'remote' : 'node'}{x.versionAgente
+									? ` · agent v${x.versionAgente}`
+									: ''}{x.remoto && x.version ? ` · updater v${x.version}` : ''}</small
 							>
 							{#if x.motor}<small title="Its container engine">{x.motor}</small>{/if}
 						</td>
@@ -276,6 +277,15 @@
 							{#if data.silencios[x.id]?.length}
 								<small class="aviso" title="Set on the Alerts tab of this sensor"
 									>Alerts muted: {data.silencios[x.id].join(', ')}</small
+								>
+							{/if}
+							{#if avisoDeVersion(x.versionAgente, !!x.retirado)}
+								{@const v = avisoDeVersion(x.versionAgente, !!x.retirado)}
+								<small class="aviso" title={v?.detalle}>{v?.titulo}</small>
+							{/if}
+							{#if x.compatibilidad}
+								<small class="aviso" title={x.compatibilidad.detalle}
+									>{x.compatibilidad.titulo}</small
 								>
 							{/if}
 							{#each x.avisos as a (a.codigo)}
@@ -758,11 +768,6 @@
 		gap: 4px 10px;
 		margin-bottom: 3px;
 		color: var(--ink);
-	}
-
-	.avisos small {
-		font-size: 11.5px;
-		color: var(--ink-3);
 	}
 
 	.cuarentena {

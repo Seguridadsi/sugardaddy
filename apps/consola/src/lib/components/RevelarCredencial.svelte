@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	/*
 	 * Las credenciales capturadas de un evento: en la lista van enmascaradas. Con el
 	 * permiso ver-credenciales, un botón las pide (POST /events/<id>/credentials) y
@@ -6,7 +7,7 @@
 	 * cerrar el evento; nunca se guardan en el navegador.
 	 */
 	import { page } from '$app/state';
-	import { puede } from '$lib/permisos';
+	import { puede } from '#lib/permisos.ts';
 
 	let { evento }: { evento: string } = $props();
 
@@ -46,8 +47,8 @@
 		<dl>
 			{#each reveladas as c (c.k)}
 				<div>
-					<dt>{c.k}</dt>
-					<dd class="mono">{c.v}</dd>
+					<dt>{ver(c.k)}</dt>
+					<dd class="mono">{ver(c.v)}</dd>
 				</div>
 			{/each}
 		</dl>

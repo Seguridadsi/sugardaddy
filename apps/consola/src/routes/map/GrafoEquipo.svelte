@@ -5,8 +5,8 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import LogoTrampa from '$lib/components/LogoTrampa.svelte';
-	import { etiquetaTrampa } from '$lib/mapa-despliegue';
+	import LogoTrampa from '#lib/components/LogoTrampa.svelte';
+	import { etiquetaTrampa } from '#lib/mapa-despliegue.ts';
 	import {
 		FAMILIA,
 		HOJA,
@@ -15,7 +15,7 @@
 		type AristaGrafo,
 		type Grafo,
 		type NodoGrafo
-	} from '$lib/mapa-despliegue-grafo';
+	} from '#lib/mapa-despliegue-grafo.ts';
 	import GlifoEstado from './GlifoEstado.svelte';
 
 	type Props = {

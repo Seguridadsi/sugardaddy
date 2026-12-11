@@ -20,8 +20,8 @@ const hayBase = !!process.env.DATABASE_URL;
 for (const k of ['ACTUALIZACION_POLITICA', 'ACTUALIZACION_RETARDO_HORAS', 'ACTUALIZACION_VENTANA'])
 	delete process.env[k];
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const pol = hayBase ? await import('./politica-actualizacion') : ({} as never);

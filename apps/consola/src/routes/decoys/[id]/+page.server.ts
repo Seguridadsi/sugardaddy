@@ -1,8 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { esDeRegistro } from '@sugardaddy/canal';
 import { proyectarParaSensor, validarParametros, viaDe } from '@sugardaddy/contrato';
-import { esEntorno } from '$lib/entorno';
-import { recibeSenalDe } from '$lib/formato';
+import { esEntorno } from '#lib/entorno.ts';
+import { recibeSenalDe } from '#lib/formato.ts';
 import {
 	avisosDeTrampa,
 	cambiarEscucha,
@@ -10,28 +10,28 @@ import {
 	modificarConElector,
 	opcionesDeEscucha,
 	regenerarPasos
-} from '$lib/server/alta';
-import { exigir } from '$lib/server/auth/permisos';
-import { permisoDeAlcance } from '$lib/permisos';
-import { alcanceDeFicha, fijarAlcance, leerAlcance } from '$lib/server/alcance-ficha';
-import { honeycosas, trampasAutorizadas } from '$lib/server/catalogo';
-import { estadosVisibles } from '$lib/server/colocacion';
-import { entornoDeTrampa, trampa } from '$lib/server/consultas';
-import { destinoDeTrampa, listaDestinos, trampasDelCliente } from '$lib/server/destinos';
-import { esCommunity } from '$lib/server/edicion';
+} from '#lib/server/alta.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { permisoDeAlcance } from '#lib/permisos.ts';
+import { alcanceDeFicha, fijarAlcance, leerAlcance } from '#lib/server/alcance-ficha.ts';
+import { honeycosas, trampasAutorizadas } from '#lib/server/catalogo.ts';
+import { estadosVisibles } from '#lib/server/colocacion.ts';
+import { entornoDeTrampa, trampa } from '#lib/server/consultas.ts';
+import { destinoDeTrampa, listaDestinos, trampasDelCliente } from '#lib/server/destinos.ts';
+import { esCommunity } from '#lib/server/edicion.ts';
 import {
 	cambiarEntornoTrampa,
 	retirarTrampa,
 	trampaHecha,
 	trampaQuitada
-} from '$lib/server/gestion';
-import { fichaDePasos, opcionesDeObjetivo } from '$lib/server/pasos';
-import { abrirPrueba, normalizarIp, pruebaDeTrampa } from '$lib/server/pruebas';
-import { fijarPolitica, inventario, leerPolitica } from '$lib/server/colocaciones';
-import { activacionesDe } from '$lib/server/sembradas';
-import { colocarPorConector, retirarPorConector } from '$lib/server/conector-ficheros';
-import { EJECUTORES_CONECTOR } from '$lib/server/ejecutores-conector';
-import { adondeMover, otrosObjetivos, reapuntar } from '$lib/server/reapuntar';
+} from '#lib/server/gestion.ts';
+import { fichaDePasos, opcionesDeObjetivo } from '#lib/server/pasos.ts';
+import { abrirPrueba, normalizarIp, pruebaDeTrampa } from '#lib/server/pruebas.ts';
+import { fijarPolitica, inventario, leerPolitica } from '#lib/server/colocaciones.ts';
+import { activacionesDe } from '#lib/server/sembradas.ts';
+import { colocarPorConector, retirarPorConector } from '#lib/server/conector-ficheros.ts';
+import { EJECUTORES_CONECTOR } from '#lib/server/ejecutores-conector.ts';
+import { adondeMover, otrosObjetivos, reapuntar } from '#lib/server/reapuntar.ts';
 
 /* Lo sembrado de una trampa (D7): su política y sus colocaciones, de la más nueva a la más vieja. */
 async function colocacionesDe(t: { id: string; caduca: Date | null; rotarDias: number | null }) {

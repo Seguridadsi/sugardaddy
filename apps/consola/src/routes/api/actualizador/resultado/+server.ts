@@ -1,10 +1,11 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { resultadoActualizacion } from '$lib/server/canal';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { resultadoActualizacion } from '#lib/server/canal.ts';
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	const estado = b?.estado;
 	if (typeof b?.version !== 'string' || !['aplicando', 'aplicada', 'fallida'].includes(estado))
 		error(400, 'Expected { version, estado, detalle }');

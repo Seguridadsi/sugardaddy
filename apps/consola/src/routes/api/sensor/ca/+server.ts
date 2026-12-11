@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { apuntarRaicesSensor, raicesParaSensores } from '$lib/server/ca-nodo';
-import { sensorDe } from '$lib/server/sensor';
+import { apuntarRaicesSensor, raicesParaSensores } from '#lib/server/ca-nodo.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * El actualizador de un sensor remoto pregunta en qué raíces tiene que confiar

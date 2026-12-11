@@ -68,9 +68,14 @@ fi
 
 rm -rf "$NUEVO" "$CACHE"/gvisor.tar.zstd "$CACHE"/paquete
 paquete="$CACHE/gvisor.tar.zstd"
-curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --max-time 900 -o "$paquete" \
-	"https://storage.googleapis.com/gvisor/releases/release/$version/x86_64/gvisor.tar.zstd" \
-	|| fallo "cannot download gVisor $version"
+# Con tope de tamaño (512 MiB; el paquete real pesa unas decenas): un servidor, o un proxy, que no
+# deje de mandar no llena el disco de la máquina antes de que se compruebe el sha512. curl lo
+# corta si dice cuánto va a mandar y ulimit -f (sin eso, mandando a trozos) lo mata al pasarse.
+(
+	ulimit -f 1048576
+	curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --max-time 900 --max-filesize 536870912 -o "$paquete" \
+		"https://storage.googleapis.com/gvisor/releases/release/$version/x86_64/gvisor.tar.zstd"
+) || fallo "cannot download gVisor $version (or it is larger than 512 MiB)"
 echo "$suma  $paquete" | sha512sum -c - || fallo "gVisor $version does not match the sha512 of the signed version"
 
 mkdir -p "$CACHE/paquete"

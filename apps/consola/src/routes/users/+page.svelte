@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { sinVaciar } from '$lib/guardar';
-	import { haceCuanto } from '$lib/formato';
+	import { sinVaciar } from '#lib/guardar.ts';
+	import { haceCuanto } from '#lib/formato.ts';
 	import { page } from '$app/state';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import { pestanaDe } from '$lib/pestanas';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
 
 	let { data, form } = $props();
 

@@ -98,6 +98,9 @@ services:
       # NODO_DIR, para decir dónde está el fichero de emergencia (abrir-consola).
       CONSOLA_ACCESO: ${CONSOLA_ACCESO:-}
       CONSOLA_ACCESO_PROPUESTA: ${CONSOLA_ACCESO_PROPUESTA:-}
+      # Un nodo instalado con CONSOLA_NACE_CERRADA=2 nace cerrado: sin lista, solo la
+      # red de la máquina y la IP de instalación. Vacío o 1 (nodo de antes), sigue «pendiente».
+      CONSOLA_NACE_CERRADA: ${CONSOLA_NACE_CERRADA:-}
       NODO_DIR: ${NODO_DIR:-}
       NODO_ID: ${NODO_ID:?falta en .env}
       NODO_NOMBRE: ${NODO_NOMBRE:?falta en .env}
@@ -107,10 +110,20 @@ services:
       SENSOR_LOCAL_RED: ${SENSOR_LOCAL_RED:-}
       SENSOR_LOCAL_VLAN: ${SENSOR_LOCAL_VLAN:-}
       ACTUALIZADOR_TOKEN: ${ACTUALIZADOR_TOKEN}
+      # Ajustes del nodo que se ponen en su .env; vacíos, valen los de serie del código.
+      # Búsqueda de versión nueva en un nodo sin panel (0 la apaga); minutos sin latir tras
+      # los que un honeypot callado es un evento; IPs al día que entran en la lista común;
+      # tope de capturas de binarios por sensor (MB).
+      BUSCAR_ACTUALIZACIONES: ${BUSCAR_ACTUALIZACIONES:-}
+      SD_SILENCIO_MINUTOS: ${SD_SILENCIO_MINUTOS:-}
+      LISTA_COMUN_TOPE_DIA: ${LISTA_COMUN_TOPE_DIA:-}
+      ARTEFACTOS_TOPE_SENSOR_MB: ${ARTEFACTOS_TOPE_SENSOR_MB:-}
       # Las claves de publicación en las que se confía, por uso, y la de legado
       # (docs/diseno/claves-y-catalogo.md): las renueva una versión firmada.
       PUBLICACION_CLAVES: ${PUBLICACION_CLAVES:-}
       PUBLICACION_CLAVE_PUBLICA: ${PUBLICACION_CLAVE_PUBLICA:-}
+      PUBLICACION_RAIZ: ${PUBLICACION_RAIZ:-}
+      PUBLICACION_RAIZ_VERSION: ${PUBLICACION_RAIZ_VERSION:-}
       # El suelo de la política de cambios (docs/diseno/politica-cambios.md): la consola
       # solo lo enseña y cuenta igual; quien lo hace cumplir es el actualizador, que lo lee
       # él mismo del .env.
@@ -277,6 +290,8 @@ services:
       EDICION: ${EDICION:-}
       PUBLICACION_CLAVES: ${PUBLICACION_CLAVES:-}
       PUBLICACION_CLAVE_PUBLICA: ${PUBLICACION_CLAVE_PUBLICA:-}
+      PUBLICACION_RAIZ: ${PUBLICACION_RAIZ:-}
+      PUBLICACION_RAIZ_VERSION: ${PUBLICACION_RAIZ_VERSION:-}
       PARTNER: ${PARTNER:-}
       # El perfil AppArmor de las trampas, si el instalador lo cargó en la máquina.
       TRAMPAS_APPARMOR: ${TRAMPAS_APPARMOR:-}
@@ -339,6 +354,8 @@ services:
       EDICION: ${EDICION:-}
       PUBLICACION_CLAVES: ${PUBLICACION_CLAVES:-}
       PUBLICACION_CLAVE_PUBLICA: ${PUBLICACION_CLAVE_PUBLICA:-}
+      PUBLICACION_RAIZ: ${PUBLICACION_RAIZ:-}
+      PUBLICACION_RAIZ_VERSION: ${PUBLICACION_RAIZ_VERSION:-}
       # Con su propia imagen comprueba que las trampas no se ven entre sí y lanza el
       # acompañante de captura de las trampas de enlace.
       SENSOR_IMAGEN: ${SENSOR_IMAGEN}
@@ -412,6 +429,8 @@ services:
       EDICION: ${EDICION:-}
       PUBLICACION_CLAVES: ${PUBLICACION_CLAVES:-}
       PUBLICACION_CLAVE_PUBLICA: ${PUBLICACION_CLAVE_PUBLICA:-}
+      PUBLICACION_RAIZ: ${PUBLICACION_RAIZ:-}
+      PUBLICACION_RAIZ_VERSION: ${PUBLICACION_RAIZ_VERSION:-}
       # Para descargar las versiones nuevas de un registro privado (solo lectura).
       REGISTRO: ${REGISTRO:-ghcr.io}
       REGISTRO_USUARIO: ${REGISTRO_USUARIO:-}

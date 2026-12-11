@@ -18,8 +18,8 @@ try {
 	/* Sin .env: vale el DATABASE_URL del entorno, si lo hay. */
 }
 hayBase = !!process.env.DATABASE_URL;
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 /* Cada máquina de sensor, en su país; lo demás, sin país. */
 vi.mock('./geo', () => ({
 	geo: (ip: string) =>

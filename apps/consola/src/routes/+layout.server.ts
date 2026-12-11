@@ -1,30 +1,30 @@
-import { avisoAnfitrion } from '$lib/server/anfitrion';
-import { actualizacionDisponible, autoActualizar, cabecera } from '$lib/server/consultas';
-import { actualizacion as actualizacionPendiente, estadoBaja } from '$lib/server/canal';
-import { esperaActual } from '$lib/server/politica-actualizacion';
-import { hayGeo } from '$lib/server/geo';
-import { porCaducar, posturaSoporte, soporte } from '$lib/server/soporte';
-import { estadoRevision } from '$lib/server/revision-accesos';
-import { estadoB2B } from '$lib/server/auth/b2b';
-import { estadoEntraPropio } from '$lib/server/auth/entra-propio';
-import { estadoMarca, logo } from '$lib/server/canal';
-import { pentestActivo } from '$lib/server/pentest-activo';
-import { mantenimientoActivo } from '$lib/server/mantenimiento';
-import { esCommunity } from '$lib/server/edicion';
-import { OPERADOR_POR_DEFECTO, operador } from '$lib/server/operador';
-import { zonasDe } from '$lib/server/zona-horaria';
+import { avisoAnfitrion } from '#lib/server/anfitrion.ts';
+import { actualizacionDisponible, autoActualizar, cabecera } from '#lib/server/consultas.ts';
+import { actualizacion as actualizacionPendiente, estadoBaja } from '#lib/server/canal.ts';
+import { esperaActual } from '#lib/server/politica-actualizacion.ts';
+import { hayGeo } from '#lib/server/geo.ts';
+import { porCaducar, posturaSoporte, soporte } from '#lib/server/soporte.ts';
+import { estadoRevision } from '#lib/server/revision-accesos.ts';
+import { estadoB2B } from '#lib/server/auth/b2b.ts';
+import { estadoEntraPropio } from '#lib/server/auth/entra-propio.ts';
+import { estadoMarca, logo } from '#lib/server/canal.ts';
+import { pentestActivo } from '#lib/server/pentest-activo.ts';
+import { mantenimientoActivo } from '#lib/server/mantenimiento.ts';
+import { esCommunity } from '#lib/server/edicion.ts';
+import { OPERADOR_POR_DEFECTO, operador } from '#lib/server/operador.ts';
+import { zonasDe } from '#lib/server/zona-horaria.ts';
 import { redirect } from '@sveltejs/kit';
-import { puede } from '$lib/permisos';
+import { puede } from '#lib/permisos.ts';
 import {
 	cortafuegos,
 	cortafuegosAplicando,
 	cortafuegosConfirma,
 	leerAcceso
-} from '$lib/server/acceso';
-import { avisoCa } from '$lib/server/ca-nodo';
-import { resumenConfiguracion } from '$lib/server/configuracion-inicial';
-import { avisoPartnerFuera } from '$lib/server/catalogo-partner';
-import { peticionesPendientes } from '$lib/server/api/peticiones';
+} from '#lib/server/acceso.ts';
+import { avisoCa } from '#lib/server/ca-nodo.ts';
+import { resumenConfiguracion } from '#lib/server/configuracion-inicial.ts';
+import { avisoPartnerFuera } from '#lib/server/catalogo-partner.ts';
+import { peticionesPendientes } from '#lib/server/api/peticiones.ts';
 
 /*
  * El acceso a la consola por IP (docs/diseno/acceso-consola.md): sin decidir,

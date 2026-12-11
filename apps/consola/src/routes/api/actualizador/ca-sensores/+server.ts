@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { asegurarCaSensores } from '$lib/server/ca-sensores';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { asegurarCaSensores } from '#lib/server/ca-sensores.ts';
 
 /*
  * La raíz de la CA de sensores (docs/diseno/mtls-sensores.md): el actualizador

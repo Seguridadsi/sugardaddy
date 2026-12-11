@@ -45,11 +45,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { contenidaEn } from '@sugardaddy/canal';
-import { puede } from '$lib/permisos';
+import { puede } from '#lib/permisos.ts';
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
 import { loginLocalHabilitado } from '../auth/local';
-import { Freno } from '../auth/freno';
+import { Freno, redDe } from '../auth/freno';
 import { entradaValida } from '../acceso';
 import { normalizarIp } from '../buscar-ip';
 import { quitarDeCentral } from './push-central';
@@ -724,7 +724,7 @@ export async function autenticar(
 	ip: string | null,
 	ahora = new Date()
 ): Promise<{ ok: true; ctx: ContextoApi } | { ok: false; fallo: FalloApi }> {
-	const claveIp = `ip:${ip ?? 'sin-ip'}`;
+	const claveIp = ip ? `ip:${redDe(ip)}` : 'ip:sin-ip';
 	const cabecera = request.headers.get('authorization') ?? '';
 	const token = /^Bearer (\S+)$/.exec(cabecera)?.[1] ?? '';
 	const fallar = async (
@@ -781,15 +781,7 @@ export async function autenticar(
 		const motivo = await creadorVigente(f.creadorOid, ahora);
 		if (motivo) return fallar(motivo, f);
 	}
-	if (!f.alcance.includes(alcance))
-		return {
-			ok: false,
-			fallo: {
-				estado: 403,
-				codigo: 'insufficient_scope',
-				mensaje: `This token lacks the ${alcance} scope.`
-			}
-		};
+	/* El cupo se gasta ANTES del alcance: un token válido sin el alcance (de lectura contra rutas de escritura) no puede repetir sin tope la comprobación, que lee la base. */
 	if (!frenoToken.pasa(f.id, ahora.getTime()))
 		return {
 			ok: false,
@@ -798,6 +790,15 @@ export async function autenticar(
 				codigo: 'rate_limited',
 				mensaje: `Rate limit reached (${LIMITE_POR_MINUTO} requests per minute per token).`,
 				reintentar: 60
+			}
+		};
+	if (!f.alcance.includes(alcance))
+		return {
+			ok: false,
+			fallo: {
+				estado: 403,
+				codigo: 'insufficient_scope',
+				mensaje: `This token lacks the ${alcance} scope.`
 			}
 		};
 	await db

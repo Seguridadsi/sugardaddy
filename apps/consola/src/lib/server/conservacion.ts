@@ -251,6 +251,8 @@ export async function borrarAntesDe(limite: Date) {
 		);
 		cuarentena += lote.length;
 	}
+	/* Las huellas TLS por IP no cuelgan de un evento: se van con el plazo (huellas-tls-db.ts). */
+	await db.delete(s.huellasTls).where(lt(s.huellasTls.ultima, limite));
 	return { eventos, cuarentena, cadena: colas(ultimas) };
 }
 

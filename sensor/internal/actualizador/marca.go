@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -146,8 +145,21 @@ func clavesDeMarca(c Confianza, marcas []string, edicion string) []string {
 // VerificarMarca comprueba firma y forma. Una caducada se devuelve con Caducada: quien la
 // recibe tiene que saber que existe para avisar. Una del futuro no vale.
 func VerificarMarca(c Confianza, marcas []string, edicion string, f MarcaFirmada, ahora time.Time) (MarcaVista, error) {
+	m, firmada, err := verificarMarcaSinReloj(c, marcas, edicion, f)
+	if err != nil {
+		return MarcaVista{}, err
+	}
+	e, cad, _ := m.fechas()
+	if e.After(ahora.Add(margenFuturoMarca)) {
+		return MarcaVista{}, errors.New("the timestamp comes from the future")
+	}
+	return MarcaVista{Marca: m, Firmada: f, FirmadaCon: firmada, Caducada: !cad.After(ahora)}, nil
+}
+
+// verificarMarcaSinReloj: firma y forma, sin mirar el reloj de la máquina.
+func verificarMarcaSinReloj(c Confianza, marcas []string, edicion string, f MarcaFirmada) (Marca, string, error) {
 	if len(f.Marca) > 64*1024 || len(f.Firmas) > 8 {
-		return MarcaVista{}, errors.New("does not have the form of a signed timestamp")
+		return Marca{}, "", errors.New("does not have the form of a signed timestamp")
 	}
 	cand := clavesDeMarca(c, marcas, edicion)
 	firmada := ""
@@ -171,20 +183,47 @@ func VerificarMarca(c Confianza, marcas []string, edicion string, f MarcaFirmada
 		}
 	}
 	if firmada == "" {
-		return MarcaVista{}, errors.New("the timestamp is not signed by SeguridadSI")
+		return Marca{}, "", errors.New("the timestamp is not signed by SeguridadSI")
 	}
 	var m Marca
 	if err := json.Unmarshal([]byte(f.Marca), &m); err != nil {
-		return MarcaVista{}, errors.New("it is not a timestamp")
+		return Marca{}, "", errors.New("it is not a timestamp")
 	}
 	if err := m.motivo(); err != nil {
-		return MarcaVista{}, err
+		return Marca{}, "", err
 	}
-	e, cad, _ := m.fechas()
-	if e.After(ahora.Add(margenFuturoMarca)) {
-		return MarcaVista{}, errors.New("the timestamp comes from the future")
+	return m, firmada, nil
+}
+
+// RelojFiable devuelve la hora de la máquina, salvo que sea anterior a la de la última marca de
+// tiempo firmada que ha visto este nodo (marca.json, en su carpeta): un documento firmado no
+// puede ser del futuro, así que un reloj que va por detrás (una pila agotada, un NTP falso, una
+// máquina virtual restaurada de una instantánea vieja) se sube hasta ella. Sin esto, con el reloj
+// en el pasado una raíz caducada seguiría valiendo, el retardo mínimo de la política contaría
+// de menos y la marca de tiempo (que se rechaza si es del futuro) dejaría de verse; un reloj
+// por delante no se puede corregir: solo hace que todo parezca caducado y que no se instale
+// nada (falla cerrado). Usa las claves del .env de esa carpeta. Sin marca válida, la hora tal cual.
+func RelojFiable(dir string, ahora time.Time) time.Time {
+	b, err := leerFicheroNormal(filepath.Join(dir, FicheroMarca), 128<<10)
+	if err != nil {
+		return ahora
 	}
-	return MarcaVista{Marca: m, Firmada: f, FirmadaCon: firmada, Caducada: !cad.After(ahora)}, nil
+	var f MarcaFirmada
+	if json.Unmarshal(b, &f) != nil {
+		return ahora
+	}
+	env, err := LeerEnv(filepath.Join(dir, ".env"))
+	if err != nil {
+		return ahora
+	}
+	m, _, err := verificarMarcaSinReloj(ConfianzaDelEntorno(func(k string) string { return env[k] }), LeerClavesMarca(env["PUBLICACION_MARCAS"]), "", f)
+	if err != nil {
+		return ahora
+	}
+	if e, _, _ := m.fechas(); e.After(ahora) {
+		return e
+	}
+	return ahora
 }
 
 // MasNueva devuelve la más nueva por emitida (nil si no hay ninguna).
@@ -272,6 +311,8 @@ type Vigia struct {
 	estatica      *MarcaVista
 	estaticaVista time.Time
 	registro      string
+	// Por qué las cabezas del registro de las marcas vistas no encajan (coherencia.go); vacío si encajan.
+	incoherencia string
 	// La última versión mirada en el registro y qué salió.
 	regHuella, regEstado, regDetalle string
 	regCuando                        time.Time
@@ -349,7 +390,7 @@ func (v *Vigia) Vuelta(ctx context.Context, ahora time.Time) (EstadoMarca, error
 	}
 	if !v.cargada {
 		v.cargada = true
-		if b, err := os.ReadFile(filepath.Join(v.Dir, FicheroMarca)); err == nil {
+		if b, err := leerFicheroNormal(filepath.Join(v.Dir, FicheroMarca), 128<<10); err == nil {
 			var f MarcaFirmada
 			if json.Unmarshal(b, &f) == nil {
 				v.actual = v.comprobar(&f, "guardada", ahora)
@@ -378,6 +419,7 @@ func (v *Vigia) Vuelta(ctx context.Context, ahora time.Time) (EstadoMarca, error
 		// La guardada se vuelve a mirar con el reloj de ahora: puede haber caducado.
 		v.actual = v.comprobar(&v.actual.Firmada, v.actual.Origen, ahora)
 	}
+	v.revisarCoherencia(v.actual, deFuera, delPanel)
 	nueva := MasNueva(v.actual, deFuera, delPanel)
 	if nueva != nil && nueva != v.actual {
 		if b, err := json.Marshal(nueva.Firmada); err == nil && v.Dir != "" {

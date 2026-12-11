@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import FormularioParametros from '$lib/components/FormularioParametros.svelte';
-	import { nombreTipoDestino } from '$lib/destinos';
-	import { enFrase, licenciaVisible, nombreTipo } from '$lib/formato';
-	import { puede } from '$lib/permisos';
+	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
+	import { nombreTipoDestino } from '#lib/destinos.ts';
+	import { enFrase, licenciaVisible, nombreTipo } from '#lib/formato.ts';
+	import { identificador } from '#lib/identificador.ts';
+	import { puede } from '#lib/permisos.ts';
 
 	let { data, form } = $props();
 	const m = $derived(data.modulo);
@@ -28,6 +29,9 @@
 	const elegida = $derived(f?.eleccion.elegida ?? null);
 	const otras = $derived(f && elegida ? f.eleccion.vias.filter((v) => v.via !== elegida.via) : []);
 	const plataforma = (p: string | null) => p ?? 'no system data';
+	/* El nombre que propone y el id que saldría de él si se deja vacío: el ejemplo es el de esta trampa. */
+	const nombrePropuesto = $derived(data.pieza?.nombre || m.nombre);
+	const idPropuesto = $derived(identificador('', nombrePropuesto));
 </script>
 
 <svelte:head>
@@ -141,7 +145,7 @@
 					{/each}
 
 					<label for="id">Identifier</label>
-					<input id="id" name="id" class="mono" value={form?.id ?? ''} placeholder="ssh-fs02" />
+					<input id="id" name="id" class="mono" value={form?.id ?? ''} placeholder={idPropuesto} />
 					<p class="ayuda">
 						Write it however you like: it is saved in lowercase with hyphens ("DNS Honeypot" →
 						dns-honeypot). If left empty, it is derived from the display name.
@@ -152,8 +156,8 @@
 						id="nombre"
 						name="nombre"
 						required
-						value={form?.nombre ?? (data.pieza?.nombre || m.nombre)}
-						placeholder="srv-fs02"
+						value={form?.nombre ?? nombrePropuesto}
+						placeholder={nombrePropuesto}
 					/>
 					<p class="ayuda">
 						It defaults to the honeypot's name; change it if you will deploy more than one.
@@ -206,9 +210,8 @@
 							<li>
 								{#if f.eleccion.vias.length > 1}<p><b>{v.nombre}</b></p>{/if}
 								{#each v.motivos as x (x.codigo + x.texto)}
-									<p>
+									<p title={`Support code: ${x.codigo}`}>
 										{x.texto}
-										<small class="mono" title="Support code">{x.codigo}</small>
 									</p>
 									{#if x.remedio}<p class="remedio">{x.remedio}</p>{/if}
 								{/each}
@@ -236,9 +239,8 @@
 									>
 								</p>
 								{#each v.motivos as x (x.codigo + x.texto)}
-									<p>
+									<p title={`Support code: ${x.codigo}`}>
 										{x.texto}
-										<small class="mono" title="Support code">{x.codigo}</small>
 									</p>
 									{#if x.remedio}<p class="remedio">{x.remedio}</p>{/if}
 								{/each}
@@ -578,12 +580,6 @@
 	.vias b {
 		color: var(--ink);
 		margin-right: 6px;
-	}
-
-	.vias small {
-		font-size: 11px;
-		color: var(--ink-3);
-		margin-left: 4px;
 	}
 
 	.errores {

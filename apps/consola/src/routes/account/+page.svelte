@@ -2,10 +2,10 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { startRegistration } from '@simplewebauthn/browser';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import CodigosRecuperacion from '$lib/components/CodigosRecuperacion.svelte';
-	import { pestanaDe } from '$lib/pestanas';
-	import { fechaCorta } from '$lib/fechas-pantalla';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import CodigosRecuperacion from '#lib/components/CodigosRecuperacion.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { fechaCorta } from '#lib/fechas-pantalla.ts';
 
 	let { data, form } = $props();
 
@@ -46,8 +46,8 @@
 			nombrePasskey = '';
 			clavePasskey = '';
 			if (j.codigos) codigosPasskey = j.codigos;
-			const { invalidateAll } = await import('$app/navigation');
-			await invalidateAll();
+			const { refreshAll } = await import('$app/navigation');
+			await refreshAll();
 		} catch (e) {
 			errorPasskey = (e as Error).message;
 		}
@@ -228,7 +228,7 @@
 							inputmode="numeric"
 							autocomplete="one-time-code"
 							pattern="[0-9 ]*"
-							maxlength="7"
+							maxlength="32"
 							required
 						/>
 					</label>

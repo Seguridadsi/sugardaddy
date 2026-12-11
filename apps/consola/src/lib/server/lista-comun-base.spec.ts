@@ -17,8 +17,8 @@ try {
 	hayBase = false;
 }
 process.env.LISTA_COMUN_TOPE_DIA = '2';
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const { aplicarLista, edl, fijarTopeListaComun, listaComunEnEspera, retirarListaGlobal } = hayBase

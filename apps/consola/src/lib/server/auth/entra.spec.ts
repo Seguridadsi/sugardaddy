@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { puede } from '$lib/permisos';
+import { puede } from '#lib/permisos.ts';
 import { identidadDesdePayload, identidadPropia } from './entra';
 import { urlDeAutorizacion } from '@sugardaddy/entra';
 

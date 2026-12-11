@@ -1,0 +1,12 @@
+{
+	"descripcion": "Nodo de antes de la variable (vacía en el .env): sigue «pendiente» y el actualizador no pone regla, como siempre. No se cierra al actualizarse.",
+	"entorno": {
+		"CONSOLA_NACE_CERRADA": "",
+		"SENSOR_LOCAL_RED": "10.70.0.0/24",
+		"CONSOLA_ACCESO_PROPUESTA": "192.168.5.9"
+	},
+	"respuesta": { "estado": "pendiente", "redes": [], "huella": "HUELLA" },
+	"pedido": { "abierta": true, "redes": [] },
+	"entran": ["10.70.0.44", "203.0.113.9"],
+	"noEntran": []
+}

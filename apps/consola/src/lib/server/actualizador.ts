@@ -5,7 +5,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 export function exigirActualizador(request: Request) {
 	const esperado = env.ACTUALIZADOR_TOKEN;

@@ -60,8 +60,16 @@ func TestCertificadoSensorPideElPrimeroYNoRepite(t *testing.T) {
 	srv, pedidas := consolaCertificados(t, &estado, 90*24*time.Hour)
 	dir := t.TempDir()
 	var dueno []int
+	// Como el kernel con root sin CAP_FOWNER: tras cambiar el dueño, los permisos ya no
+	// se pueden tocar, así que tienen que estar puestos antes.
 	c := &CertificadoSensor{Consola: srv.URL, Token: "tok", HTTP: srv.Client(), Fichero: filepath.Join(dir, FicheroCertificadoSensor),
-		Dueno: func(_ string, uid, gid int) error { dueno = []int{uid, gid}; return nil }}
+		Dueno: func(ruta string, uid, gid int) error {
+			if fi, err := os.Stat(ruta); err != nil || fi.Mode().Perm() != 0o640 {
+				t.Errorf("cambió el dueño antes de poner los permisos: %v %v", fi.Mode(), err)
+			}
+			dueno = []int{uid, gid}
+			return nil
+		}}
 	if err := c.Vuelta(context.Background()); err != nil {
 		t.Fatal(err)
 	}

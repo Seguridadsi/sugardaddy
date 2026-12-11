@@ -1,7 +1,8 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { json } from '@sveltejs/kit';
-import { leerRed, leerVlan } from '$lib/red';
-import { redDetectada } from '$lib/server/gestion';
-import { sensorDe } from '$lib/server/sensor';
+import { leerRed, leerVlan } from '#lib/red.ts';
+import { redDetectada } from '#lib/server/gestion.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 const texto = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -12,7 +13,7 @@ const texto = (v: unknown) => (typeof v === 'string' ? v : '');
  */
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
-	const cuerpo = await request.json().catch(() => null);
+	const cuerpo = await leerJson(request);
 	const guardada = await redDetectada(sensor.id, {
 		red: leerRed(texto(cuerpo?.red)) ?? null,
 		vlan: leerVlan(texto(cuerpo?.vlan)) ?? null

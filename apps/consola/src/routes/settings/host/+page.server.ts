@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	MAX_DESTINOS,
 	MAX_REDES,
@@ -13,8 +13,8 @@ import {
 	hechosAnfitrion,
 	pinPantalla,
 	maquinasSensores
-} from '$lib/server/anfitrion';
-import { estadoIntegridad } from '$lib/server/integridad';
+} from '#lib/server/anfitrion.ts';
+import { estadoIntegridad } from '#lib/server/integridad.ts';
 
 /*
  * La máquina del nodo (lib/server/anfitrion.ts, docs/diseno/cortafuegos-anfitrion.md):

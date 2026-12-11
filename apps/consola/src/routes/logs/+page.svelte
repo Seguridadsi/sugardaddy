@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { diaCorto, horaCorta } from '$lib/fechas-pantalla';
-	import Pestanas from '$lib/components/Pestanas.svelte';
-	import { pestanaDe } from '$lib/pestanas';
+	import { diaCorto, horaCorta } from '#lib/fechas-pantalla.ts';
+	import Pestanas from '#lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
 
 	let { data } = $props();
 
@@ -95,6 +95,11 @@
 	{:else}
 		<section class="panel"><p class="vacio">Support has not signed in to this console.</p></section>
 	{/each}
+	{#if data.masSoporte}
+		<p class="nota" role="status">
+			Showing the {data.soporteMostradas} most recent recorded requests. Older ones are not shown here.
+		</p>
+	{/if}
 {:else}
 	<section class="panel">
 		<ul>
@@ -110,6 +115,14 @@
 			{/each}
 		</ul>
 	</section>
+	{#if data.masEntradas}
+		<p class="nota" role="status">
+			Showing the {data.filasMostradas} most recent {data.q ? 'matching ' : ''}entries. Older ones
+			are not shown{data.q
+				? '; narrow the search to find them'
+				: '; search by email, action or IP to find them'}.
+		</p>
+	{/if}
 {/if}
 <p class="nota">
 	Audit logs are append-only: nobody, including {data.operador}, can delete entries from the

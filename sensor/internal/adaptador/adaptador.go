@@ -211,7 +211,23 @@ var formatosFecha = []string{
 // fecha lee la fecha de un evento: RFC 3339 con o sin zona, con espacio en
 // vez de T, o en segundos o milisegundos desde 1970 (número o texto).
 func fecha(v any) (time.Time, error) {
+	d, err := fechaSinAcotar(v)
+	if err != nil {
+		return d, err
+	}
+	// Solo años de cuatro cifras: un número desmesurado (o NaN) daba años de nueve cifras o negativos,
+	// que no son RFC 3339 y la consola pone en cuarentena (o, peor, ordenan el registro del atacante el último).
+	if y := d.Year(); y < 1970 || y > 9999 {
+		return time.Time{}, fmt.Errorf("date out of range: year %d", y)
+	}
+	return d, nil
+}
+
+func fechaSinAcotar(v any) (time.Time, error) {
 	if n, ok := numero(v); ok && n > 0 {
+		if n > 1e15 || n != n { // más allá de los milisegundos del año 9999 (o NaN)
+			return time.Time{}, fmt.Errorf("date out of range: %v", n)
+		}
 		if n > 1e12 { // milisegundos
 			return time.UnixMilli(int64(n)).UTC(), nil
 		}

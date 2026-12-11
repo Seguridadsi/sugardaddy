@@ -148,6 +148,10 @@
 					"description": "directa (el atacante habla con una trampa nuestra), registros (el sistema lo apunta y lo leemos) o baliza (el cebo avisa al relé). Para el catálogo; no decide nada.",
 					"enum": ["directa", "registros", "baliza"]
 				},
+				"evidencia": {
+					"description": "De dónde sale la prueba, para las vías con señal por relé: directa (por defecto), auditoria-nube (el log de la nube del cliente, como CloudTrail o el de Entra) o registro-destino. Las demás vías lo deducen de su fuente.",
+					"enum": ["directa", "auditoria-nube", "registro-destino"]
+				},
 				"eventos": {
 					"description": "Traductor por defecto de las vías que no traen el suyo: el «eventos» de v1 sin «fuente».",
 					"$ref": "#/$defs/traductor"

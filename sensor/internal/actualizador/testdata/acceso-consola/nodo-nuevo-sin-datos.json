@@ -1,0 +1,12 @@
+{
+	"descripcion": "Instalación nueva en la que el instalador no pudo saber ni la red ni la IP de la sesión: sin nada que poner no se cierra a todo el mundo, queda «pendiente».",
+	"entorno": {
+		"CONSOLA_NACE_CERRADA": "2",
+		"SENSOR_LOCAL_RED": "",
+		"CONSOLA_ACCESO_PROPUESTA": ""
+	},
+	"respuesta": { "estado": "pendiente", "redes": [], "huella": "HUELLA" },
+	"pedido": { "abierta": true, "redes": [] },
+	"entran": ["203.0.113.9"],
+	"noEntran": []
+}

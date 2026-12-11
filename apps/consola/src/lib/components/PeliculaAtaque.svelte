@@ -3,8 +3,9 @@
 	hasta qué fase de ATT&CK llegó y la línea de tiempo por escenas.
 -->
 <script lang="ts">
-	import { horaLarga } from '$lib/fechas-pantalla';
-	import { FASES, type Pelicula } from '$lib/pelicula';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
+	import { horaLarga } from '#lib/fechas-pantalla.ts';
+	import { FASES, type Pelicula } from '#lib/pelicula.ts';
 
 	let {
 		pelicula,
@@ -75,7 +76,7 @@
 						>
 						{#if e.ejemplos.length}
 							<ul class="ejemplos">
-								{#each e.ejemplos as x, j (j)}<li class="mono">{x}</li>{/each}
+								{#each e.ejemplos as x, j (j)}<li class="mono">{ver(x)}</li>{/each}
 							</ul>
 						{/if}
 					</div>

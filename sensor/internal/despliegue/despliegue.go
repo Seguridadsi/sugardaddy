@@ -481,9 +481,9 @@ func config(o Opciones, sensor, licenciaRuta string, s plan.TrampaPlan, conDisco
 			"ReadonlyRootfs": a.SoloLectura,
 			"CapDrop":        []string{"ALL"},
 			"SecurityOpt":    []string{"no-new-privileges"},
-			"Memory":         int64(a.MemoriaMb) << 20,
+			"Memory":         memoriaTrampa(a.MemoriaMb),
 			// Sin swap de más: en un anfitrión con swap, el tope de memoria es el real.
-			"MemorySwap":    int64(a.MemoriaMb) << 20,
+			"MemorySwap":    memoriaTrampa(a.MemoriaMb),
 			"NanoCpus":      nanoCPUTrampa(a.CPU),
 			"CpuShares":     docker.PesoCPUTrampa,
 			"PidsLimit":     256,
@@ -530,12 +530,29 @@ func config(o Opciones, sensor, licenciaRuta string, s plan.TrampaPlan, conDisco
 // tope, una trampa tomada podría comerse la CPU del sensor y de la consola.
 const cpuTrampaPorDefecto = 0.5
 
-// nanoCPUTrampa: el tope de CPU de una trampa, nunca «sin tope» (0).
+// Los topes del tope: lo que pide un manifiesto (que con catálogo firmado es el firmado, pero un
+// nodo montado a mano no lo tiene) se acota; las trampas del catálogo piden hasta 256 MB y 0,5 CPU.
+const (
+	memoriaTrampaPorDefectoMb = 128
+	memoriaTrampaMaximaMb     = 1024
+	cpuTrampaMaxima           = 2.0
+)
+
+// memoriaTrampa: el tope de memoria de una trampa en bytes, nunca «sin tope» (0, que en Docker
+// es ilimitado) ni más del máximo.
+func memoriaTrampa(mb int) int64 {
+	if mb <= 0 {
+		mb = memoriaTrampaPorDefectoMb
+	}
+	return int64(min(mb, memoriaTrampaMaximaMb)) << 20
+}
+
+// nanoCPUTrampa: el tope de CPU de una trampa, nunca «sin tope» (0) ni más del máximo.
 func nanoCPUTrampa(cpu float64) int64 {
-	if cpu <= 0 {
+	if cpu <= 0 || cpu != cpu { // NaN
 		cpu = cpuTrampaPorDefecto
 	}
-	return int64(cpu * 1e9)
+	return int64(min(cpu, cpuTrampaMaxima) * 1e9)
 }
 
 // objetivosFijos: dónde monta config algo en la trampa, además de los VOLUME de su imagen.
@@ -1018,6 +1035,12 @@ func Aplicar(ctx context.Context, d *docker.Cliente, o Opciones, p plan.Plan) ([
 		// El contenedor de antes se quita antes de montar su disco: lo que tenga
 		// en la carpeta de la máquina pasa al disco nuevo con nadie escribiendo.
 		if existe {
+			// Si lo que se quita es una trampa que se cayó con la misma configuración, su
+			// cuenta de reinicios y su falta de memoria se van con el contenedor: se apuntan
+			// antes (salud.go, caidas).
+			if !enMarcha && c.Labels[etiquetaHuella] == h {
+				anotarCaida(ctx, d, s.ID, c)
+			}
 			_ = borrar(ctx, d, nombreCaptura(p.Sensor, s.ID))
 			if err := borrar(ctx, d, c.ID); err != nil {
 				sigue("could not remove the previous container (" + err.Error() + ")")
@@ -1679,6 +1702,17 @@ func sondear(ctx context.Context, d *docker.Cliente, imagen, sensor, red string)
 	if err != nil {
 		return false, err
 	}
+	if codigo != 0 {
+		// Sin llegar, vale solo si la mitad que escucha seguía en pie: si se cayó, no hay
+		// resultado (se reintenta), no «están aisladas».
+		i, err := d.Inspeccionar(ctx, escucha)
+		if err != nil {
+			return false, err
+		}
+		if st, ok := i["State"].(map[string]any); ok && st["Running"] == false {
+			return false, errors.New("the probe listener stopped before the call")
+		}
+	}
 	return codigo == 0, nil
 }
 
@@ -1834,7 +1868,11 @@ func encendido(v any) bool {
 func puerto(expuesto any, rellenar func(string) string, desplazar int) (int, error) {
 	switch e := expuesto.(type) {
 	case float64:
-		return int(e) + desplazar, nil
+		n := int(e) + desplazar
+		if e != e || n < 1 || n > 65535 {
+			return 0, fmt.Errorf("invalid port: %v", expuesto)
+		}
+		return n, nil
 	case string:
 		n, err := strconv.Atoi(rellenar(e))
 		if err != nil || n < 1 || n > 65535 {
@@ -1933,4 +1971,27 @@ func textoDeParametro(v any) string {
 	default:
 		return fmt.Sprint(x)
 	}
+}
+
+// PrimerPuertoTCP: el puerto del anfitrión del primer puerto TCP que publica la
+// trampa con sus parámetros, el que toca «Prueba mi detección» (en la consola,
+// puertoTcp de pruebas.ts). false si no publica ninguno (solo UDP, o «IP propia»,
+// que no publica puertos).
+func PrimerPuertoTCP(s plan.TrampaPlan, desplazar int) (int, bool) {
+	c := s.Manifiesto.Contenedor
+	if c == nil || s.Manifiesto.Red != nil {
+		return 0, false
+	}
+	rellenar := func(t string) string {
+		return hueco.ReplaceAllStringFunc(t, func(h string) string { return textoDeParametro(s.Parametros[h[2:len(h)-1]]) })
+	}
+	for _, p := range c.Puertos {
+		if p.Protocolo != "tcp" || (p.Si != "" && !encendido(s.Parametros[p.Si])) {
+			continue
+		}
+		if n, err := puerto(p.Expuesto, rellenar, desplazar); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
 }

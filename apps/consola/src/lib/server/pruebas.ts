@@ -291,7 +291,54 @@ type PasosDePrueba =
 			formatos: FormatoPasos[];
 	  }
 	| { forma: 'via'; pasos: PasoGenerado[]; variables: [string, string][] }
-	| { forma: 'generica'; direccion: string; puerto: number; windows: string; linux: string };
+	| {
+			forma: 'generica';
+			direccion: string;
+			puerto: number;
+			/* Con protocolo, la conexión sola no basta: hace falta su petición. */
+			protocolo?: Protocolo;
+			windows: string;
+			linux: string;
+	  };
+
+type Protocolo = NonNullable<CargaContenedor['contenedor']['toque']>['protocolo'];
+
+/*
+ * Lo que tiene que hacer una persona para tocar la trampa genérica, lo mismo que
+ * hace su sensor (sensor/internal/toque): sin contenedor.toque, conectar y colgar;
+ * con él, la petición de su protocolo (sin credenciales ni nada que sea ataque).
+ * En Windows, curl.exe y nslookup vienen con el sistema. Pura.
+ */
+export function ordenesDeToque(
+	toque: CargaContenedor['contenedor']['toque'],
+	direccion: string,
+	puerto: number
+): { windows: string; linux: string } {
+	const hostPuerto = `${direccion.includes(':') ? `[${direccion}]` : direccion}:${puerto}`;
+	const ruta = toque?.ruta ?? '/';
+	switch (toque?.protocolo) {
+		case 'http':
+			return {
+				windows: `curl.exe -s -o NUL "http://${hostPuerto}${ruta}"`,
+				linux: `curl -s -o /dev/null 'http://${hostPuerto}${ruta}'`
+			};
+		case 'https':
+		case 'tls':
+			/* Su certificado es propio, de nadie: -k. Un GET también hace el saludo TLS. */
+			return {
+				windows: `curl.exe -sk -o NUL "https://${hostPuerto}${ruta}"`,
+				linux: `curl -sk -o /dev/null 'https://${hostPuerto}${ruta}'`
+			};
+		case 'dns': {
+			const nslookup = `nslookup -vc -port=${puerto} sugardaddy-healthcheck.invalid ${direccion}`;
+			return { windows: nslookup, linux: nslookup };
+		}
+	}
+	return {
+		windows: `Test-NetConnection -ComputerName ${direccion} -Port ${puerto}`,
+		linux: `nc -vz ${direccion} ${puerto}`
+	};
+}
 
 function pasosDePrueba(
 	t: Trampa,
@@ -341,13 +388,14 @@ function pasosDePrueba(
 	const puerto = puertoTcp(via, parametros);
 	if (puerto === null || !d.direccion || !DIRECCION.test(d.direccion))
 		return { error: 'It no longer has a TCP port, or its target no longer has an address.' };
+	const toque = (via.carga as Partial<CargaContenedor>).contenedor?.toque;
 	return {
 		pasos: {
 			forma,
 			direccion: d.direccion,
 			puerto,
-			windows: `Test-NetConnection -ComputerName ${d.direccion} -Port ${puerto}`,
-			linux: `nc -vz ${d.direccion} ${puerto}`
+			...(toque ? { protocolo: toque.protocolo } : {}),
+			...ordenesDeToque(toque, d.direccion, puerto)
 		},
 		marca: null
 	};

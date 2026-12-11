@@ -41,10 +41,12 @@ set -uo pipefail
 # --- publication keys (written by herramientas/etapa1.ts; do not edit by hand) ---
 SD_CLAVES='cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEK4wY19UHamiOcmyuoLsEQ9GvV6MZ7G+Y6qb5C+Y3Pzdq/tNwVujF2gTAvf/Cv+TS0tqCbDPVGlvYxBsFzty7WQ==,cloud:MCowBQYDK2VwAyEAceDEute8W7AXB/02qZDMWZQFyM98tGUVh1Sfq3SAJFw=,licencias:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEeWKEJxZsCgrcZppbKnUvDsMzIbfaGe7I1TLHf4frgzvC3k4nl96+uT1rfvV8q0RkuJ09RwSdD/cAf86a9POiA==,licencias:MCowBQYDK2VwAyEApv+AOrzC7Ewm02EtXJvGz91E0TktgvFDBupo5goBQVE=,delegaciones:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECJcCrOn2crd7VUOyriPZmr92zZF4u5PGIbxpcnOyz9RYZXwd88fJhws+DAtq/0wbLlp7Bg/piXmj+WjgoUHBaA==,delegaciones:MCowBQYDK2VwAyEAXzv9xDKMWCwMtaEC8EBEQrrOfyE6oLqBhOm08TOgqwQ=,cloud:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1AiclbVIwOsaieN2nmqKC7mwfeMHbLVcFCgOG28OPGSYlF2AIl7JwAR1VL+1XJJ1myAe9muCXL8e0OuUNPbatw==,licencias:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElPf/zVYh7NXepp8vBFOoH4/BeOpRsojZZmUv2hbr5aD8Tvcb+U8V7d+T94pR0XP840C9LqIJTJOkKBAC3JM6TQ==,delegaciones:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzCvd2qw3Xldn+5I+S1UJTt3vdCBLc2PPYERir8VGOD+0qPLvJTPr3/NVtNfOoOZwR2eZoDEpoqRJ7nGI+4xQg=='
 SD_LEGADO='MCowBQYDK2VwAyEA+mhA3YHVr2fHVfTPf9Xik4haX9NglBXS27t7rQx+bwA='
+# The signing-root anchor (docs/diseno/firmas-raiz.md §2): empty until the root ceremony is done.
+SD_RAIZ=''
 # --- end of publication keys ---
 
 # --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
-SD_VERSION_MINIMA='0.33.16'
+SD_VERSION_MINIMA='0.33.19'
 # --- end of oldest release ---
 
 SD_EDICION=cloud
@@ -324,6 +326,7 @@ sd_preparar() {
 		cat "$SD_TMP/piezas/imagenes.env"
 		echo "PUBLICACION_CLAVES=$SD_CLAVES"
 		echo "PUBLICACION_CLAVE_PUBLICA=$SD_LEGADO"
+		echo "PUBLICACION_RAIZ=$SD_RAIZ"
 	} > "$d/imagenes.env"
 	{
 		echo "EDICION=$SD_EDICION"
@@ -388,6 +391,11 @@ sd_instalar() {
 	done
 	if [[ -z $SD_CLAVES && -z $SD_LEGADO ]]; then
 		sd_di "this copy of the installer has no publication keys: it is not a published one. Download it again from Central or from the Sugardaddy documentation."
+		return $SD_SIGUE
+	fi
+	# The anchor goes into a .env: only its own alphabet (<threshold>:<key>,<key>...).
+	if [[ -n $SD_RAIZ && ! $SD_RAIZ =~ ^[0-9]+:[A-Za-z0-9+/=,]+$ ]]; then
+		sd_di "this copy of the installer has a malformed signing-root anchor. Download it again from Central or from the Sugardaddy documentation."
 		return $SD_SIGUE
 	fi
 
@@ -560,6 +568,10 @@ sd_instalar_sensor() {
 		sd_di "this copy of the installer has no publication keys: it is not a published one."
 		return $SD_SIGUE
 	fi
+	if [[ -n $SD_RAIZ && ! $SD_RAIZ =~ ^[0-9]+:[A-Za-z0-9+/=,]+$ ]]; then
+		sd_di "this copy of the installer has a malformed signing-root anchor."
+		return $SD_SIGUE
+	fi
 	SD_PIEZAS=$SD_PIEZAS_SENSOR
 	SD_TMP="$(mktemp -d)" || return $SD_SIGUE
 	trap 'rm -rf "$SD_TMP"' EXIT
@@ -649,6 +661,7 @@ sd_instalar_sensor() {
 		[[ -z $fija ]] || echo "CONSOLA_FIJA=$dominio:$fija"
 		echo "PUBLICACION_CLAVES=$SD_CLAVES"
 		echo "PUBLICACION_CLAVE_PUBLICA=$SD_LEGADO"
+		echo "PUBLICACION_RAIZ=$SD_RAIZ"
 		echo "EDICION=$SD_EDICION"
 		echo "REGISTRO=$registro"
 		echo "REGISTRO_USUARIO=$usuario"

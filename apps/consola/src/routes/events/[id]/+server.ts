@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { visita } from '$lib/server/consultas';
+import { visita } from '#lib/server/consultas.ts';
 
 /* La visita a la que pertenece un evento, para desplegarla en la lista. */
 export const GET = async ({ params }) => {

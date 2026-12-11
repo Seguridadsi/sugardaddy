@@ -51,6 +51,18 @@ export async function grabar(p: {
 		});
 }
 
-export async function grabaciones(limite = 500) {
-	return db.select().from(s.soporteRegistro).orderBy(desc(s.soporteRegistro.id)).limit(limite);
+export const FILAS_GRABACIONES = 500;
+
+/* Las más recientes y si hay más que no caben (se lee una de más, sin contar la tabla). */
+export async function grabacionesPagina(limite = FILAS_GRABACIONES) {
+	const filas = await db
+		.select()
+		.from(s.soporteRegistro)
+		.orderBy(desc(s.soporteRegistro.id))
+		.limit(limite + 1);
+	return { filas: filas.slice(0, limite), hayMas: filas.length > limite };
+}
+
+export async function grabaciones(limite = FILAS_GRABACIONES) {
+	return (await grabacionesPagina(limite)).filas;
 }

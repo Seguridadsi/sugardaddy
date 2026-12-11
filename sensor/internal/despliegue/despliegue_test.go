@@ -445,3 +445,44 @@ func TestImagenQueNoEsReferenciaSeRechaza(t *testing.T) {
 		}
 	}
 }
+
+// Un manifiesto sin tope de memoria, o con uno desmesurado, no deja a la trampa sin límite: Docker
+// entiende 0 como ilimitado.
+func TestTopesDeMemoriaYCPUAcotados(t *testing.T) {
+	for _, c := range []struct {
+		cpu, nano float64
+		mb        int
+		memoria   int64
+	}{
+		{0.5, 0.5, 0, 128 << 20},
+		{0.5, 0.5, -5, 128 << 20},
+		{0.5, 0.5, 1 << 30, 1024 << 20},
+		{1e9, 2, 64, 64 << 20},
+	} {
+		s := plan.TrampaPlan{ID: "redis-1", Manifiesto: plan.Manifiesto{
+			Contenedor:  &plan.Contenedor{Imagen: "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", Registros: "/log"},
+			Aislamiento: &plan.Aislamiento{CPU: c.cpu, MemoriaMb: c.mb},
+		}}
+		cfg, _, err := config(Opciones{Datos: "/d", Escucha: "127.0.0.1"}, "s", "", s, false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hc := cfg["HostConfig"].(map[string]any)
+		if hc["Memory"] != c.memoria || hc["MemorySwap"] != c.memoria || hc["NanoCpus"] != int64(c.nano*1e9) {
+			t.Errorf("cpu %v mb %d: Memory %v, Swap %v, NanoCpus %v", c.cpu, c.mb, hc["Memory"], hc["MemorySwap"], hc["NanoCpus"])
+		}
+	}
+}
+
+// Un puerto fijo fuera de rango no se publica.
+func TestPuertoFijoFueraDeRango(t *testing.T) {
+	rellenar := func(s string) string { return s }
+	for _, c := range []struct {
+		e    any
+		vale bool
+	}{{float64(80), true}, {float64(0), false}, {float64(-1), false}, {float64(70000), false}, {float64(65535), true}, {"8080", true}, {"0", false}, {"65536", false}} {
+		if _, err := puerto(c.e, rellenar, 0); (err == nil) != c.vale {
+			t.Errorf("puerto %v: err %v", c.e, err)
+		}
+	}
+}

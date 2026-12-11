@@ -53,6 +53,7 @@ const APPLE: HuellaTls = {
 	tipo: 'navegador'
 };
 const PYTHON: HuellaTls = { familia: 'python', nombre: 'Python', tipo: 'programa' };
+const CURL_CFFI: HuellaTls = { familia: 'python', nombre: 'Python curl_cffi', tipo: 'programa' };
 const GO: HuellaTls = { familia: 'go', nombre: 'Go', tipo: 'programa' };
 const NODE: HuellaTls = { familia: 'node', nombre: 'Node.js', tipo: 'programa' };
 const JAVA: HuellaTls = { familia: 'java', nombre: 'Java', tipo: 'programa' };
@@ -86,8 +87,23 @@ export const JA4_CIFRADOS: Record<string, HuellaTls> = {
 	a09f3c656075: APPLE,
 	/* Python 3.12, 3.13 y 3.15: urllib, http.client, requests, httpx y aiohttp. 17 cifrados. */
 	ab0a1bf427ad: PYTHON,
+	/*
+	 * Python 3.10 a 3.13 sobre OpenSSL 3.0 (18 cifrados), y urllib3 1.x (requests y httpx antiguos: 36 cifrados
+	 * sobre OpenSSL 3.5, 43 sobre OpenSSL 3.0 y 1.1.1). De lab/tls-fingerprints/fingerprints.csv de ThreatDefence
+	 * (commit b82d006; MIT). Los SDK de Anthropic y de OpenAI, httpx, aiohttp y requests dan la MISMA huella: dice
+	 * «cliente Python», nunca «agente de IA» ni un framework en concreto.
+	 */
+	'85036bcba153': PYTHON,
+	bcee18a5b459: PYTHON,
+	c7886603b240: PYTHON,
+	/* curl_cffi sin perfil de navegador (con perfil copia la huella de Chrome y no se distingue). */
+	b4f9224df7c1: CURL_CFFI,
+	'257f3020b3a2': CURL_CFFI,
 	/* Go 1.24, 1.25, 1.26 y 1.27: net/http. 13 cifrados. */
 	f57a46bbacb6: GO,
+	/* Go 1.21 y 1.22 (ThreatDefence, lab/tls-fingerprints). */
+	cbb2034c60b8: GO,
+	'9dc949149365': GO,
 	/* Node.js 20 (59 cifrados) y Node.js 22 y 24 (52): fetch, https y axios. */
 	a33745022dd6: NODE,
 	b262b3658495: NODE,

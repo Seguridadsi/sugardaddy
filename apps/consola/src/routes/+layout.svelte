@@ -3,19 +3,19 @@
 	import '@sugardaddy/estilo/senaletica.css';
 	import { ICONOS_MENU, type IconoMenu } from '@sugardaddy/estilo/iconos-menu';
 	import { asset, resolve } from '$app/paths';
-	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import { afterNavigate, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { nombreRol, puede } from '$lib/permisos';
+	import { nombreRol, puede } from '#lib/permisos.ts';
 	import { onMount } from 'svelte';
-	import { vigilarSesion } from '$lib/sesion-caducada';
-	import SelectorZona from '$lib/components/SelectorZona.svelte';
-	import { anotarZonaDelNavegador, diaHora, fechaHora, fechaLarga } from '$lib/fechas-pantalla';
+	import { vigilarSesion } from '#lib/sesion-caducada.ts';
+	import SelectorZona from '#lib/components/SelectorZona.svelte';
+	import { anotarZonaDelNavegador, diaHora, fechaHora, fechaLarga } from '#lib/fechas-pantalla.ts';
 
 	let { data, children } = $props();
 
 	/* También en la pantalla de entrada: así lo primero que se ve al entrar ya sale en su zona. */
 	onMount(() => {
-		if (anotarZonaDelNavegador() && data.usuario) void invalidateAll();
+		if (anotarZonaDelNavegador() && data.usuario) void refreshAll();
 	});
 	/*
 	 * Con sesión de verdad: si caduca, a la entrada sin esperar a que se recargue.
@@ -42,7 +42,9 @@
 			{
 				titulo: 'Detect',
 				entradas: [
+					{ href: '/live', texto: 'Live', icono: 'directo' },
 					{ href: '/events', texto: 'Events', icono: 'eventos' },
+					{ href: '/attack', texto: 'ATT&CK tactics', icono: 'tacticas' },
 					{ href: '/passwords', texto: 'Captured passwords', icono: 'contrasenas' }
 				]
 			},
@@ -169,8 +171,8 @@
 	<a class="marca" href={resolve('/')}>
 		<img
 			class="abeja"
-			src={asset('/abeja-64.webp')}
-			srcset="{asset('/abeja-64.webp')} 64w, {asset('/abeja-192.webp')} 192w"
+			src={asset('abeja-64.webp')}
+			srcset="{asset('abeja-64.webp')} 64w, {asset('abeja-192.webp')} 192w"
 			sizes="34px"
 			alt=""
 			width="34"
@@ -184,6 +186,7 @@
 <div class="senaletica" hidden></div>
 
 {#if data.usuario && data.cliente}
+	<a class="salto" href="#contenido">Skip to main content</a>
 	<div class="armazon">
 		<header class="menu-movil">
 			{@render marca()}
@@ -499,7 +502,7 @@
 					{/if}
 				</div>{/if}
 
-			<main class="contenido">
+			<main class="contenido" id="contenido" tabindex="-1">
 				{@render children()}
 				<!-- El país y la red de cada IP salen de las bases de DB-IP, cuya licencia pide citarlas. -->
 				{#if data.geo}
@@ -519,6 +522,29 @@
 {/if}
 
 <style>
+	/* Solo se ve al enfocarlo con el teclado: salta el menú lateral. */
+	.salto {
+		position: absolute;
+		left: 12px;
+		top: -48px;
+		z-index: 100;
+		padding: 8px 14px;
+		background: var(--surface);
+		color: var(--ink);
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.salto:focus {
+		top: 12px;
+	}
+
+	.contenido:focus {
+		outline: none;
+	}
+
 	.abeja {
 		display: block;
 	}

@@ -1,6 +1,15 @@
 /* Las tareas en segundo plano de la consola (tareas.ts): cómo se apuntan y qué avisa. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { estadoTareas, olvidarTareas, problemasDeTareas, tarea, type EstadoTarea } from './tareas';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+	estadoTareas,
+	olvidarTareas,
+	problemasDeTareas,
+	queHace,
+	tarea,
+	type EstadoTarea
+} from './tareas';
 
 afterEach(() => olvidarTareas());
 
@@ -87,5 +96,18 @@ describe('problemasDeTareas', () => {
 		/* Una de cada minuto no se da por colgada a los 3 minutos. */
 		expect(en(29, 60_000)).toEqual([]);
 		expect(en(30, 60_000)[0].codigo).toBe('salud.tarea-colgada');
+	});
+});
+
+describe('queHace', () => {
+	/* Repaso de KEBAPS (2026-12-03): «Incidentes-resumen» salía en español en Health. */
+	it('cada tarea que arranca la consola dice en inglés qué hace', () => {
+		const hooks = readFileSync(
+			fileURLToPath(new URL('../../hooks.server.ts', import.meta.url)),
+			'utf8'
+		);
+		const nombres = [...hooks.matchAll(/\btarea\(\s*'([^']+)'/g)].map((m) => m[1]!);
+		expect(nombres.length).toBeGreaterThan(0);
+		for (const n of nombres) expect(queHace(n), n).not.toBe(n);
 	});
 });

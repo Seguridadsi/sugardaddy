@@ -6,8 +6,8 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { fechaCorta } from '$lib/fechas-pantalla';
-	import { ROLES } from '$lib/permisos';
+	import { fechaCorta } from '#lib/fechas-pantalla.ts';
+	import { ROLES } from '#lib/permisos.ts';
 
 	type Estado = {
 		tenant: string;

@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { LIMITE_ENTREGA, LIMITE_LINEAS, recibirEventos, sensorDe } from '$lib/server/sensor';
+import { LIMITE_ENTREGA, LIMITE_LINEAS, recibirEventos, sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * Los eventos llegan como NDJSON: una línea por evento, tal cual las emitió el

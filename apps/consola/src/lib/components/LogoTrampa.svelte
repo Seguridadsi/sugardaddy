@@ -8,9 +8,10 @@
 -->
 <script lang="ts">
 	import { asset } from '$app/paths';
+	import type { AssetPath } from '$app/types';
 	import type { ManifiestoTrampa } from '@sugardaddy/contrato';
 	import type { TipoDeServicio } from '@sugardaddy/estilo/pictogramas';
-	import { iconosTrampa } from '$lib/logos';
+	import { iconosTrampa } from '#lib/logos.ts';
 
 	let {
 		procedencia,
@@ -28,6 +29,8 @@
 	/* El pictograma ya es el recuadro y ocupa la caja entera; lo demás va dentro, con margen. */
 	const caja = $derived(grande ? 46 : 30);
 	const lado = $derived(icono.de === 'tipo' ? caja : grande ? 34 : 22);
+	/* Las rutas de logos.ts empiezan por «/»; asset() de Kit 3 las quiere sin ella. */
+	const estatico = (ruta: string) => asset(ruta.replace(/^\//, '') as AssetPath);
 	const fallo = () => {
 		if (fallos < iconos.length - 1) fallos++;
 	};
@@ -36,8 +39,8 @@
 <span class="logo" class:grande class:pictograma={icono.de === 'tipo'} title={icono.titulo}>
 	{#if icono.src2x}
 		<img
-			src={asset(icono.src)}
-			srcset="{asset(icono.src)} 64w, {asset(icono.src2x)} 192w"
+			src={estatico(icono.src)}
+			srcset="{estatico(icono.src)} 64w, {estatico(icono.src2x)} 192w"
 			sizes="{lado}px"
 			alt=""
 			width={lado}
@@ -47,7 +50,7 @@
 		/>
 	{:else}
 		<img
-			src={asset(icono.src)}
+			src={estatico(icono.src)}
 			alt=""
 			width={lado}
 			height={lado}

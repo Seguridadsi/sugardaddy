@@ -34,7 +34,7 @@ ficha:
     - The chosen port must be free (the machine must not already have its own website).
   instalacion:
     automatica: true
-versionModulo: 0.1.1
+versionModulo: 0.1.3
 tipo: contenedor
 procedencia:
   proyecto: Sugardaddy (SeguridadSI)
@@ -42,8 +42,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.14@sha256:c981b9824e2f70766e59169f42dc5a03c7146bde839cd49a2e7747f407cc4c5c
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.14@sha256:c981b9824e2f70766e59169f42dc5a03c7146bde839cd49a2e7747f407cc4c5c
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.18@sha256:d9b6cddb47eee1d82352e2188180421dd6e43eab47f6a6488b6cfcb80a7a8480
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.18@sha256:d9b6cddb47eee1d82352e2188180421dd6e43eab47f6a6488b6cfcb80a7a8480
   puertos:
     - { interno: 8080, expuesto: '${puertoWeb}', protocolo: tcp }
   entorno:
@@ -185,6 +185,7 @@ eventos:
       web.agente.reto: conexion
       web.agente.herramienta: conexion
       web.agente.doble_carga: conexion
+      web.intercambio: otra
     porDefecto: otra
   severidad:
     porDefecto: media
@@ -205,6 +206,7 @@ eventos:
       web.sondeo: baja
       web.session.connect: baja
       web.session.closed: baja
+      web.intercambio: baja
   conexionEstablecida: true
   coste: { tiempo: duration }
   detalle:
@@ -215,6 +217,10 @@ eventos:
     - metodo
     - agente
     - token
+    - estado
+    - cuerpo
+    - respuesta
+    - bytes
     - cabeceras
     - resultado
     - grave
@@ -247,6 +253,7 @@ eventos:
       agente,
       resultado,
       grave,
+      declarado,
       motivo,
       rechazadas,
       omitidos,
@@ -260,10 +267,15 @@ eventos:
     metodo: Method
     agente: Tool (User-Agent)
     token: Session presented
+    estado: HTTP status returned
+    cuerpo: Request body (start)
+    respuesta: Response (start)
+    bytes: Response size (bytes)
     cabeceras: Request headers (names only)
     resultado: Result
     grave: Why it is critical
     motivo: Reason
+    declarado: What the agent said (model, task)
     omitidos: Events not recorded
     omitidos_cebo: Of which, decoy logins
     omitidos_login: Of which, credentials tried
@@ -283,6 +295,7 @@ eventos:
     session: Session
     web.session.connect: Connection
     web.sondeo: Probe (scanner, nonexistent path, odd request)
+    web.intercambio: Request and response
     web.session.tope: Request cut off by size limit
     web.session.rechazos: Connections rejected (summary)
     web.login: Login rejected (credential tried)

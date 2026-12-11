@@ -1,6 +1,16 @@
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error: sin tipos; es la misma función que usa resolve() de $app/paths.
-import { resolve_route } from '../../../../node_modules/@sveltejs/kit/src/utils/routing.js';
+
+/*
+ * La misma función que usa resolve() de $app/paths. Kit no la exporta: se carga de su
+ * carpeta, esté donde esté (npm la deja en la raíz o en apps/consola/node_modules).
+ */
+const kit = dirname(createRequire(import.meta.url).resolve('@sveltejs/kit/package.json'));
+const { resolve_route } = (await import(
+	/* @vite-ignore */ pathToFileURL(`${kit}/src/utils/routing.js`).href
+)) as { resolve_route: (id: string, params: Record<string, string>) => string };
 import { segmentoRuta } from './segmento-ruta';
 
 describe('segmentoRuta (C43)', () => {

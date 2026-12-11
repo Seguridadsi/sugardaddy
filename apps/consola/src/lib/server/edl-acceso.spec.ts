@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const entorno: Record<string, string | undefined> = {};
-vi.mock('$env/dynamic/private', () => ({ env: entorno }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: entorno }));
 
 const { rechazoEdl } = await import('./edl-acceso');
 

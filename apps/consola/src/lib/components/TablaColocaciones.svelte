@@ -5,7 +5,7 @@
 	 * su retirada. La usan la pestaña Placements de Honeypots y la ficha de cada uno.
 	 */
 	import { resolve } from '$app/paths';
-	import { fechaCorta, fechaHoraLarga } from '$lib/fechas-pantalla';
+	import { fechaCorta, fechaHoraLarga } from '#lib/fechas-pantalla.ts';
 
 	type Fila = {
 		id: string;

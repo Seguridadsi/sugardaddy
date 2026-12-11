@@ -2,8 +2,10 @@ package actualizador
 
 import (
 	"crypto"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -136,6 +138,9 @@ func CambiosSensibles(r Release, modo string, env, versiones map[string]string, 
 			}
 		}
 	}
+	if cambiaRaiz(r, env) {
+		cambios = append(cambios, "signing root")
+	}
 	if c := r.Confianza; c != nil {
 		if !mismaLista(c.Claves, env["PUBLICACION_CLAVES"]) {
 			cambios = append(cambios, "trusted keys")
@@ -174,10 +179,34 @@ func ComprobarUmbral(c Confianza, r Release, f ReleaseFirmada, cambios []string)
 	if len(cambios) == 0 {
 		return nil
 	}
+	// Con ancla, las claves que cuentan son las de la raíz que trae la versión.
+	c, _, err := c.conRaiz(f)
+	if err != nil {
+		return err
+	}
 	exigidas := min(FirmasExigidas, c.clavesDistintas())
 	if n := len(c.FirmantesDistintos(f.Release, f.Firma, f.Firmas)); n < exigidas {
 		return fmt.Errorf("version %s changes %s and needs signatures from %d different trusted keys; it has %d: not applied",
 			r.Version, strings.Join(cambios, ", "), exigidas, n)
 	}
 	return nil
+}
+
+// cambiaRaiz: si la versión pone el ancla de la raíz en un nodo que no la tiene, o trae una
+// raíz de otra versión que la que el nodo ya vio. Solo mira la forma: las firmas las comprueban
+// Verificar y validarAncla.
+func cambiaRaiz(r Release, env map[string]string) bool {
+	if strings.TrimSpace(env["PUBLICACION_RAIZ"]) == "" {
+		return r.Confianza != nil && strings.TrimSpace(r.Confianza.Raiz) != ""
+	}
+	if r.Raiz == nil {
+		return false
+	}
+	var x struct {
+		Version int64 `json:"version"`
+	}
+	if json.Unmarshal([]byte(r.Raiz.Raiz), &x) != nil {
+		return true
+	}
+	return strconv.FormatInt(x.Version, 10) != strings.TrimSpace(env["PUBLICACION_RAIZ_VERSION"])
 }

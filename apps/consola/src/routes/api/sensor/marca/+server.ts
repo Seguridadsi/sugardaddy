@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { marcaDelPanel } from '$lib/server/canal';
-import { sensorDe } from '$lib/server/sensor';
+import { marcaDelPanel } from '#lib/server/canal.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * La marca de tiempo para el actualizador de un sensor remoto (docs/diseno/firmas-raiz.md §3):

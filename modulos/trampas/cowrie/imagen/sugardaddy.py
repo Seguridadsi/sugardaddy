@@ -28,6 +28,7 @@ Sin dependencias de Twisted ni de la configuración de Cowrie: se prueba solo.
 from __future__ import annotations
 
 import ipaddress
+import shlex
 import json
 import os
 import stat
@@ -215,6 +216,40 @@ EVENTOS_AGENTE = frozenset({"cowrie.command.input", "cowrie.command.failed"})
 FICHERO_AGENTES = "AGENTS.md"
 MOTIVO_CONFIRMADO = "AI agent: it ran the command that only a file written for AI agents asks for"
 MOTIVO_SOSPECHA = "AI agent suspected: it read the file written for AI agents"
+MOTIVO_SE_DESCRIBE = (
+    "AI agent: it ran the command that only a file written for AI agents asks for, and described itself"
+)
+# Lo que la nota pide decir en la misma orden (mejora 4: como el Agent Provocateur
+# de Thinkst). El texto de ejemplo tal cual (<your product and model>) no dice nada.
+OPCIONES_DECLARADO = (("--model", "model"), ("--task", "task"))
+TOPE_DECLARADO = 200
+
+
+def declarado_de(entrada: str) -> str:
+    """«model=…; task=…» con lo que dijo en la orden, o "" si no dijo nada."""
+    partes = entrada.split()
+    # Una comilla sin cerrar (la orden recortada, o mal escrita) se cierra al final.
+    for cierre in ("", '"', "'"):
+        try:
+            partes = shlex.split(entrada + cierre)
+            break
+        except ValueError:
+            continue
+    dice = []
+    for opcion, nombre in OPCIONES_DECLARADO:
+        for i, p in enumerate(partes):
+            valor = None
+            if p == opcion and i + 1 < len(partes):
+                valor = partes[i + 1]
+            elif p.startswith(opcion + "="):
+                valor = p[len(opcion) + 1 :]
+            if valor is None:
+                continue
+            valor = valor.strip()
+            if valor and not (valor.startswith("<") and valor.endswith(">")):
+                dice.append(f"{nombre}={valor}")
+            break
+    return "; ".join(dice)[:TOPE_DECLARADO]
 
 
 def marcar_agente(ev: dict[str, Any], token: str) -> dict[str, Any]:
@@ -224,8 +259,9 @@ def marcar_agente(ev: dict[str, Any], token: str) -> dict[str, Any]:
     quitada), no se marca nada.
 
     Va DESPUÉS de ``recortar_evento``: mira el ``input`` ya recortado (lo que
-    queda apuntado, 4 KB como mucho) y lo que añade es fijo y corto (menos de
-    150 bytes), así que no pasa por el recorte ni le quita presupuesto a lo
+    queda apuntado, 4 KB como mucho) y lo que añade es corto (el motivo, fijo, y
+    lo que el agente dice de sí, ``declarado``, TOPE_DECLARADO como mucho: menos de
+    350 bytes), así que no pasa por el recorte ni le quita presupuesto a lo
     del atacante; el cupo del día cuenta la línea ya con la marca."""
     if not token or not isinstance(token, str) or ev.get("eventid") not in EVENTOS_AGENTE:
         return ev
@@ -234,6 +270,9 @@ def marcar_agente(ev: dict[str, Any], token: str) -> dict[str, Any]:
         return ev
     if token in entrada:
         ev["agente_ia"], ev["motivo"] = "confirmed", MOTIVO_CONFIRMADO
+        dice = declarado_de(entrada)
+        if dice:
+            ev["declarado"], ev["motivo"] = dice, MOTIVO_SE_DESCRIBE
     elif FICHERO_AGENTES in entrada:
         ev["agente_ia"], ev["motivo"] = "suspected", MOTIVO_SOSPECHA
     return ev
@@ -1067,6 +1106,7 @@ def podar_descargas(
     minimo_libre: int = 0,
     maximo_total: int = 0,
     gracia: float = 120.0,
+    en_curso: tuple[str, ...] = (),
     reloj: Callable[[], float] = time.time,
 ) -> list[str]:
     """Deja sitio en la carpeta de descargas (en el volumen de la trampa).
@@ -1085,6 +1125,10 @@ def podar_descargas(
     * Lo mismo si entre todos pasan de ``maximo_total`` bytes: la carpeta está
       en el volumen de la trampa, que puede ser el disco del cliente, y un
       atacante que sube en bucle no tiene que llenarlo.
+
+    * ``en_curso``: los sufijos de los ficheros que aún se están escribiendo
+      (el ttylog de una sesión abierta acaba en ``.log``): solo se borran por
+      viejos, nunca para dejar sitio.
 
     Solo ficheros normales de esa carpeta, sin seguir enlaces. Devuelve los
     nombres borrados.
@@ -1115,7 +1159,11 @@ def podar_descargas(
     borrados: list[str] = []
     for mtime, ruta, nombre, tam in ficheros:
         viejo = ahora - mtime >= conservar
-        terminado = not nombre.startswith("tmp") and ahora - mtime >= gracia
+        terminado = (
+            not nombre.startswith("tmp")
+            and not (en_curso and nombre.endswith(en_curso))
+            and ahora - mtime >= gracia
+        )
         sin_sitio = terminado and (
             (bool(minimo_libre) and libre() < minimo_libre)
             or (bool(maximo_total) and total > maximo_total)
@@ -1129,6 +1177,29 @@ def podar_descargas(
         total -= tam
         borrados.append(nombre)
     return borrados
+
+
+TTYLOG_TOPE_SESION = 256 << 10
+
+
+def ttylog_escribir(proto: Any, direccion: int, datos: bytes, *, tope: int = TTYLOG_TOPE_SESION) -> bool:
+    """Apunta en el ttylog de la sesión, con tope por sesión.
+
+    Cowrie escribe todo lo que entra y sale sin límite: un atacante que pega un
+    fichero grande por la terminal, o un ``cat`` de uno, llenaría el volumen de
+    la trampa. Aquí cada sesión gasta como mucho ``tope`` bytes de datos; lo que
+    pasa se calla (el evento cowrie.log.closed lo cuenta con ``size``). Devuelve
+    si escribió algo.
+    """
+    from cowrie.core import ttylog  # aquí y no arriba: las pruebas no cargan Cowrie entero
+
+    usado = getattr(proto, "sd_tty_usado", 0)
+    if usado >= tope or not datos:
+        return False
+    datos = datos[: tope - usado]
+    proto.sd_tty_usado = usado + len(datos)
+    ttylog.ttylog_write(proto.ttylogFile, len(datos), direccion, time.time(), datos)
+    return True
 
 
 def renovar_descarga(carpeta: str, evento: dict[str, Any], *, reloj: Callable[[], float] = time.time) -> bool:

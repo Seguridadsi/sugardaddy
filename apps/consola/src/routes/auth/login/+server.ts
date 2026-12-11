@@ -6,9 +6,9 @@ import {
 	urlDeAutorizacion,
 	volverSeguro
 } from '@sugardaddy/entra';
-import { exigir } from '$lib/server/auth/permisos';
-import { COOKIE_OIDC } from '$lib/server/auth/entra';
-import { configActiva, configPropia } from '$lib/server/auth/entra-propio';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { COOKIE_OIDC } from '#lib/server/auth/entra.ts';
+import { configActiva, configPropia } from '#lib/server/auth/entra-propio.ts';
 
 /*
  * Ida a Microsoft. Con ?probar, un administrador ya dentro prueba el Entra
@@ -55,6 +55,8 @@ export const GET = async ({ url, cookies, locals }) => {
 			estado,
 			nonce,
 			verificador
-		})
+		}),
+		/* Al proveedor de identidad: Kit 3 pide decir que la redirección sale fuera. */
+		{ external: true }
 	);
 };

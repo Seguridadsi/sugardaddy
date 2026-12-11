@@ -23,12 +23,12 @@ import { isIP } from 'node:net';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import esquema from './esquemas/evento-salida-v1.schema.json' with { type: 'json' };
-import type { Accion, Severidad, TipoTrampa } from './tipos.ts';
+import type { Accion, OrigenEvidencia, Severidad, TipoTrampa } from './tipos.ts';
 
 export const ESQUEMA_V1 = esquema;
 export const ID_ESQUEMA_V1 = esquema.$id;
 /* La menor sube con cada cambio que suma; la mayor no cambia en este fichero. */
-export const VERSION_CONTRATO_V1 = '1.1';
+export const VERSION_CONTRATO_V1 = '1.2';
 
 export const SEVERIDAD_V1 = {
 	baja: 'low',
@@ -54,6 +54,13 @@ export const CATEGORIA_TRAMPA_V1 = {
 	token: 'token',
 	identidad: 'identity'
 } as const satisfies Record<TipoTrampa, string>;
+
+/* De dónde sale la prueba (desde la 1.2). La correlación inferida se sumará con su motor. */
+export const FUENTE_EVIDENCIA_V1 = {
+	directa: 'direct',
+	'auditoria-nube': 'cloud_audit',
+	'registro-destino': 'target_log'
+} as const satisfies Record<OrigenEvidencia, string>;
 
 export const CLASIFICACIONES_V1 = [
 	'test_event',
@@ -102,6 +109,8 @@ export type EventoV1 = {
 	/* El mapeo de MITRE ATT&CK es de Sugardaddy Cloud («Qué hacer ahora»): en Community, null. */
 	attack: { technique_id: string; technique_name: string; url: string } | null;
 	ai_agent: { verdict: VeredictoAgenteV1; tool: string | null } | null;
+	/* Desde la 1.2, y solo si se sabe: de dónde sale la prueba de este evento. */
+	evidence?: { source: (typeof FUENTE_EVIDENCIA_V1)[OrigenEvidencia] };
 	untrusted: {
 		username: string | null;
 		hostname: string | null;
@@ -164,6 +173,8 @@ export type EntradaEventoV1 = {
 	pentest?: boolean;
 	escaner?: string | null;
 	conocido?: boolean;
+	/* De dónde sale la prueba (origenEvidencia de la honeycosa de la trampa); sin él, no se dice. */
+	origenEvidencia?: OrigenEvidencia;
 };
 
 export type EntradaAvisoV1 = {
@@ -285,6 +296,7 @@ export function eventoV1(e: EntradaEventoV1, version: string): EventoV1 {
 		connection_established: e.conexionEstablecida,
 		attack: null,
 		ai_agent: agente,
+		...(e.origenEvidencia ? { evidence: { source: FUENTE_EVIDENCIA_V1[e.origenEvidencia] } } : {}),
 		untrusted: {
 			username: typeof o.usuario === 'string' ? o.usuario : null,
 			hostname: typeof o.equipo === 'string' ? o.equipo : null,

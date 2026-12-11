@@ -1,29 +1,34 @@
 import { isIP } from 'node:net';
-import { esPrivada, motivoHost, motivoIp, sinCorchetes } from '$lib/server/destino-red';
-import { operador } from '$lib/server/operador';
+import { esPrivada, motivoHost, motivoIp, sinCorchetes } from '#lib/server/destino-red.ts';
+import { operador } from '#lib/server/operador.ts';
 import { fail, redirect } from '@sveltejs/kit';
-import { leerDominio, proponer, sugerirDominio } from '$lib/camuflaje';
+import { leerDominio, proponer, sugerirDominio } from '#lib/camuflaje.ts';
 import {
 	aplicarIdentidad,
 	guardarIdentidad,
 	identidad,
+	quitarIdentidad,
 	trampasDeFabrica
-} from '$lib/server/identidad';
-import { exigir } from '$lib/server/auth/permisos';
-import { imagenesInstaladas, sbomDisponible } from '$lib/server/sbom';
-import { sesionActual } from '$lib/server/auth/sesion';
-import { listar as usuariosLocales, loginLocalHabilitado } from '$lib/server/auth/local';
-import { estadoExigencia, fijarExigido, resumenPorUsuario } from '$lib/server/auth/segundo-factor';
-import { estadoOidc, guardarOidc, quitarOidc } from '$lib/server/auth/oidc-propio';
-import { ROLES } from '$lib/server/auth/permisos';
-import { configuradoEnEntorno } from '$lib/server/auth/entra';
-import { equipoB2B, estadoB2B, retirarB2B } from '$lib/server/auth/b2b';
+} from '#lib/server/identidad.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { imagenesInstaladas, sbomDisponible } from '#lib/server/sbom.ts';
+import { sesionActual } from '#lib/server/auth/sesion.ts';
+import { listar as usuariosLocales, loginLocalHabilitado } from '#lib/server/auth/local.ts';
+import {
+	estadoExigencia,
+	fijarExigido,
+	resumenPorUsuario
+} from '#lib/server/auth/segundo-factor.ts';
+import { estadoOidc, guardarOidc, quitarOidc } from '#lib/server/auth/oidc-propio.ts';
+import { ROLES } from '#lib/server/auth/permisos.ts';
+import { configuradoEnEntorno } from '#lib/server/auth/entra.ts';
+import { equipoB2B, estadoB2B, retirarB2B } from '#lib/server/auth/b2b.ts';
 import {
 	configActiva,
 	estadoEntraPropio,
 	guardarEntraPropio,
 	quitarEntraPropio
-} from '$lib/server/auth/entra-propio';
+} from '#lib/server/auth/entra-propio.ts';
 import {
 	actualizacion,
 	configuracion,
@@ -34,11 +39,11 @@ import {
 	antesCloud,
 	latir,
 	reanudar,
-	relevoEnCurso,
+	relevosEnCurso,
 	urlPanelValida,
 	guardarRecuperacionPanelActiva,
 	recuperacionPanelActiva
-} from '$lib/server/canal';
+} from '#lib/server/canal.ts';
 import { eq } from 'drizzle-orm';
 import {
 	actualizacionDisponible,
@@ -48,18 +53,20 @@ import {
 	buscarActualizaciones,
 	cabecera,
 	comparticion,
+	compartirDetalle,
 	guardarAutoActualizar,
 	guardarBuscarActualizaciones,
 	guardarComparticion,
+	guardarCompartirDetalle,
 	guardarLatidoMinimo,
 	latidoMinimo,
 	falloWebhook,
 	guardarWebhook,
 	secretoWebhook,
 	webhook
-} from '$lib/server/consultas';
-import { cifrar, estadoClave, final } from '$lib/server/secretos';
-import { comprobarVersiones, gestionado } from '$lib/server/actualizaciones';
+} from '#lib/server/consultas.ts';
+import { cifrar, estadoClave, final } from '#lib/server/secretos.ts';
+import { comprobarVersiones, gestionado } from '#lib/server/actualizaciones.ts';
 import {
 	activar,
 	canjear,
@@ -69,16 +76,16 @@ import {
 	puedeRegistrarse,
 	renovar,
 	webRegistro
-} from '$lib/server/registro';
-import { compartirAgentes, guardarCompartirAgentes } from '$lib/server/compartir-agentes';
-import { honeycosas } from '$lib/server/catalogo';
-import { estadoEstadisticas, guardarEstadisticas } from '$lib/server/estadisticas-uso';
-import { estadoClaveSello, rotarClaveSello } from '$lib/server/balizas-sello';
-import { MODULOS_REGISTRO } from '$lib/server/modulos-gratis';
+} from '#lib/server/registro.ts';
+import { compartirAgentes, guardarCompartirAgentes } from '#lib/server/compartir-agentes.ts';
+import { honeycosas } from '#lib/server/catalogo.ts';
+import { estadoEstadisticas, guardarEstadisticas } from '#lib/server/estadisticas-uso.ts';
+import { estadoClaveSello, rotarClaveSello } from '#lib/server/balizas-sello.ts';
+import { MODULOS_REGISTRO } from '#lib/server/modulos-gratis.ts';
 import { DIAS_IP_REGISTRO, MESES_REGISTRO } from '@sugardaddy/canal';
 import { finDeSoporteTexto } from '@sugardaddy/contrato/soporte';
-import { env as entorno } from '$env/dynamic/private';
-import { db, schema as s } from '$lib/server/db';
+import { env as entorno } from '#lib/server/entorno.ts';
+import { db, schema as s } from '#lib/server/db/index.ts';
 import {
 	aceptar,
 	cerrarYa,
@@ -90,15 +97,17 @@ import {
 	rechazar,
 	renovar as renovarSoporte,
 	soporte
-} from '$lib/server/soporte';
-import { aplicarPerfilBanca, estadoBanca, fijarSeparacion } from '$lib/server/banca';
+} from '#lib/server/soporte.ts';
+import { aplicarPerfilBanca, estadoBanca, fijarSeparacion } from '#lib/server/banca.ts';
 import {
 	estadoCodigoEmergencia,
 	llaves,
 	nuevoCodigoEmergencia,
 	retirarLlave
-} from '$lib/server/emergencia';
-import { MINIMO_PALABRA, guardarPalabras, palabras } from '$lib/server/credenciales';
+} from '#lib/server/emergencia.ts';
+import { MINIMO_PALABRA, guardarPalabras, palabras } from '#lib/server/credenciales.ts';
+import { MIN_AGENTE_APROBADO } from '#lib/agentes-aprobados.ts';
+import { agentesAprobados, guardarAgentesAprobados } from '#lib/server/agentes-aprobados.ts';
 import {
 	DIAS_CREDENCIALES_MINIMO,
 	DIAS_MAXIMO,
@@ -110,9 +119,9 @@ import {
 	conservacionCredenciales,
 	validarDias,
 	validarDiasCredenciales
-} from '$lib/server/conservacion';
-import { estadoEspacioReciente, estimacion } from '$lib/server/espacio';
-import { fechasLicencia } from '$lib/server/candado';
+} from '#lib/server/conservacion.ts';
+import { estadoEspacioReciente, estimacion } from '#lib/server/espacio.ts';
+import { fechasLicencia } from '#lib/server/candado.ts';
 import {
 	aprobacionActualizacion,
 	aprobarActualizacion,
@@ -121,13 +130,13 @@ import {
 	politicaActualizacion,
 	politicaEfectiva,
 	sueloActualizacion
-} from '$lib/server/politica-actualizacion';
+} from '#lib/server/politica-actualizacion.ts';
 import {
 	datosDeRelease,
 	leerPlantilla,
 	politicaDelFormulario,
 	ventanaDelFormulario
-} from '$lib/politica-actualizacion';
+} from '#lib/politica-actualizacion.ts';
 
 const DIA_MS = 86_400_000;
 
@@ -159,6 +168,7 @@ export const load = async ({ locals, url }) => {
 					plazos: { meses: MESES_REGISTRO, diasIp: DIAS_IP_REGISTRO }
 				}
 			: null,
+		dominioGuardado: empresa.dominio,
 		dominioSugerido: empresa.dominio ?? sugerirDominio(url.hostname),
 		ejemplosDominio: empresa.dominio
 			? ['equipo:fs', 'equipo:sql', 'host:bak', 'fqdn:mail'].flatMap(
@@ -227,7 +237,7 @@ export const load = async ({ locals, url }) => {
 		comprobada: await comprobacionVersion(),
 		configuracion: await configuracion(),
 		relevo: await (async () => {
-			const r = await relevoEnCurso();
+			const [r] = await relevosEnCurso();
 			if (!r) return null;
 			const [sen] = await db
 				.select({ nombre: s.sensores.nombre })
@@ -252,8 +262,11 @@ export const load = async ({ locals, url }) => {
 		equipoB2B: (await estadoB2B()) === 'activo' ? await equipoB2B() : [],
 		accesoModo: ((await configActiva())?.modo ?? 'local') as 'propio' | 'seguridadsi' | 'local',
 		comparticion: await comparticion(),
+		compartirDetalle: await compartirDetalle(),
 		latidoMinimo: await latidoMinimo(),
 		palabras: await palabras(),
+		agentesAprobados: await agentesAprobados(),
+		minimoAgenteAprobado: MIN_AGENTE_APROBADO,
 		minimoPalabra: MINIMO_PALABRA,
 		conservacion: { ...cons, minimo: DIAS_MINIMO, maximo: DIAS_MAXIMO },
 		conservacionCredenciales: {
@@ -320,6 +333,15 @@ export const actions = {
 			return fail(400, { error: `"${texto.trim()}" is not a domain. Enter it as company.com.` });
 		await guardarIdentidad(u.correo, { decidido: true, dominio });
 		return { mensaje: `Saved: ${dominio}. New honeypots will take names from that domain.` };
+	},
+	quitarIdentidad: async ({ locals }) => {
+		const u = exigir(locals, 'ajustes');
+		return (await quitarIdentidad(u.correo))
+			? {
+					mensaje:
+						'Company domain removed. The honeypots you already have keep their names; new ones use the factory defaults.'
+				}
+			: { mensaje: 'There was no company domain saved.' };
 	},
 	aplicarIdentidad: async ({ locals }) => {
 		const u = exigir(locals, 'ajustes');
@@ -576,6 +598,13 @@ export const actions = {
 			mensaje: `Words saved. Earlier events reviewed: ${r.cambiados} change.`
 		};
 	},
+	agentesAprobados: async ({ request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const texto = String((await request.formData()).get('agentes') ?? '');
+		const r = await guardarAgentesAprobados(u.correo, texto);
+		if (!r.ok) return fail(400, { error: r.error, agentes: texto });
+		return { mensaje: 'Approved AI agents saved.' };
+	},
 	conservacion: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
 		const texto = String((await request.formData()).get('dias') ?? '');
@@ -772,6 +801,9 @@ export const actions = {
 			compartir: form.get('compartir') === 'on',
 			recibir: form.get('recibir') === 'on'
 		});
+		/* El detalle de los eventos (detalle-compartido.ts): solo se audita si cambia. */
+		const detalle = form.get('detalle') === 'on';
+		if (detalle !== (await compartirDetalle())) await guardarCompartirDetalle(u.correo, detalle);
 		return { mensaje: 'Sharing settings saved.' };
 	},
 	/* Las estadísticas de uso anónimas de Community (estadisticas-uso.ts). */

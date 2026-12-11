@@ -3,8 +3,9 @@
 # consola; aislamiento-sh.spec.ts comprueba que no se separan). El auxiliar
 # «aislar-anfitrion» de cada versión pone lo mismo (aislamiento.go, con su prueba).
 sd_aislar_env() { # fichero clave valor
-	{ grep -v "^$2=" "$1" || true; echo "$2=$3"; } > "$1.tmp"
-	chmod 600 "$1.tmp" && mv "$1.tmp" "$1"
+	# El .env lleva secretos: el temporal nace con 0600 (umask), no con el de quien instala.
+	(umask 077 && { grep -v "^$2=" "$1" || true; echo "$2=$3"; } > "$1.tmp") \
+		&& chmod 600 "$1.tmp" && mv "$1.tmp" "$1" || return 1
 }
 sd_aislar_trampas() { # fichero-.env carpeta-de-datos-del-sensor imagen-del-sensor
 	local env_sd="$1" datos_sensor="$2" imagen="$3"

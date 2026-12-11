@@ -18,7 +18,7 @@
  */
 import type { JWTPayload } from 'jose';
 import { huboMfaEntra } from '@sugardaddy/entra';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { correoDe, type Config } from '@sugardaddy/entra';
 import { ROLES, type Rol } from './permisos';
 

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/consola"
 	"github.com/kinomakino/sugardaddy/sensor/internal/despliegue"
@@ -38,8 +39,9 @@ const (
 	// pequeño, pero no se deja crecer sin fin si la consola no las recoge).
 	maxArtefactosPendientes = 32
 	// El binario no se tiene nunca en memoria más de lo que dura una subida; el
-	// tope por fichero es el mismo que acepta la consola (TOPE_ARTEFACTO).
-	topeArtefacto = 64 << 20
+	// tope por fichero es el mismo que acepta la consola (TOPE_ARTEFACTO, que no
+	// pasa de su BODY_SIZE_LIMIT de 16M).
+	topeArtefacto = 16 << 20
 	// Espera entre barridos de la cola de copias pendientes.
 	cadaArtefacto = 2 * time.Second
 	// Reintento con espera creciente (el evento tarda en llegar a la consola;
@@ -78,6 +80,23 @@ func enSuSitio(outfile, sha string) bool {
 	return path.Base(outfile) == sha
 }
 
+// maxNombreArtefacto: lo que se manda del nombre con que el atacante guardó el fichero. Lo
+// escribe él (la URL que bajó, hasta 4 KiB en el evento) y va en la query de la petición a
+// la consola: sin tope, una petición de 12 KiB tras el escapado la rechazan los servidores
+// por cabeceras demasiado largas y la copia se reintenta ocho veces para nada.
+const maxNombreArtefacto = 255
+
+func recortarNombreArtefacto(n string) string {
+	if len(n) <= maxNombreArtefacto {
+		return n
+	}
+	i := maxNombreArtefacto
+	for i > 0 && !utf8.RuneStart(n[i]) {
+		i--
+	}
+	return n[:i]
+}
+
 // encolarArtefacto apunta, si procede, la copia de un fichero capturado para
 // subirla luego. Barato: solo guarda el metadato (sacar el binario del
 // contenedor es cosa de subirArtefactos). Lo llama leer() con un evento que SÍ
@@ -97,6 +116,7 @@ func (s *sensor) encolarArtefacto(e evento.Evento) {
 		return
 	}
 	nombre, _ := e.Detalle["filename"].(string)
+	nombre = recortarNombreArtefacto(nombre)
 	s.muArtefactos.Lock()
 	defer s.muArtefactos.Unlock()
 	for _, p := range s.artefactos {

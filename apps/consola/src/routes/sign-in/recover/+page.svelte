@@ -14,12 +14,13 @@
 
 	{#if paso === 'pedir'}
 		<p class="sub">
-			Enter your username and we will send a code to the email address saved in the console.
+			Enter your username or email and we will send a code to the email address saved in the
+			console.
 		</p>
 		{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 		<form method="POST" action="?/pedir" use:enhance>
 			<label class="campo">
-				<span>Username</span>
+				<span>Username or email</span>
 				<input
 					name="usuario"
 					autocomplete="username"
@@ -44,7 +45,7 @@
 		{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 		<form method="POST" action="?/cambiar" use:enhance>
 			<label class="campo">
-				<span>Username</span>
+				<span>Username or email</span>
 				<input
 					name="usuario"
 					autocomplete="username"
@@ -60,7 +61,7 @@
 					name="codigo"
 					inputmode="numeric"
 					autocomplete="one-time-code"
-					maxlength="7"
+					maxlength="32"
 					required
 				/>
 			</label>

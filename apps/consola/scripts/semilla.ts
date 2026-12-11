@@ -8,6 +8,9 @@
  *
  * Uso:  npm run db:semilla            (no toca una base de datos con datos)
  *       npm run db:semilla -- --reiniciar
+ *
+ * --reiniciar vacía los datos de ejemplo, pero NO la auditoría: solo crece (un disparador en la
+ * base impide borrarla ni truncarla), y la carga deja su propia línea al final.
  */
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -31,7 +34,7 @@ if (n > 0 && !process.argv.includes('--reiniciar')) {
 }
 
 await db.execute(
-	sql`truncate auditoria, ajustes, listas, aprobaciones, reglas, respuestas_config, eventos, trampas, destinos, sensores restart identity cascade`
+	sql`truncate ajustes, listas, aprobaciones, reglas, respuestas_config, eventos, trampas, destinos, sensores restart identity cascade`
 );
 
 const tokens: Record<string, string> = {};

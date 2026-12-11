@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { sinLlavePorIp } from '$lib/llave-por-ip';
-import { qrDataUri } from '$lib/server/qr';
+import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { qrDataUri } from '#lib/server/qr.ts';
 import {
 	cerrarPaso,
 	codigosRestantes,
@@ -12,9 +12,9 @@ import {
 	altaEnPasoTotp,
 	verificarCodigo,
 	verificarRecuperacion
-} from '$lib/server/auth/segundo-factor';
-import { pendientesAlEntrar } from '$lib/server/auth/local';
-import { secretoLegible, uriOtpauth } from '$lib/server/auth/totp';
+} from '#lib/server/auth/segundo-factor.ts';
+import { pendientesAlEntrar } from '#lib/server/auth/local.ts';
+import { secretoLegible, uriOtpauth } from '#lib/server/auth/totp.ts';
 
 /*
  * El segundo paso de la entrada con login local (segundo-factor.ts): comprobar

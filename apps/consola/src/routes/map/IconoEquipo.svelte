@@ -1,6 +1,6 @@
 <!-- El tipo de equipo de una tarjeta del mapa. -->
 <script lang="ts">
-	import type { IconoEquipo } from '$lib/mapa-despliegue';
+	import type { IconoEquipo } from '#lib/mapa-despliegue.ts';
 
 	let { icono }: { icono: IconoEquipo } = $props();
 </script>

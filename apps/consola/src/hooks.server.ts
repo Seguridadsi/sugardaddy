@@ -1,42 +1,44 @@
-import { error, redirect, type Handle, type ServerInit } from '@sveltejs/kit';
-import { dev } from '$app/environment';
-import { env } from '$env/dynamic/private';
-import { rutaNueva } from '$lib/rutas-antiguas';
-import { esPublica } from '$lib/rutas-publicas';
-import { RUTA_SESION } from '$lib/sesion-caducada';
-import { configuradoEnEntorno } from '$lib/server/auth/entra';
-import { leer, traeSesion } from '$lib/server/auth/sesion';
-import { altaAutomatica, latir } from '$lib/server/canal';
-import { partnerAlDia } from '$lib/server/catalogo-partner';
-import { listasPorRegistro, renovar } from '$lib/server/registro';
-import { CADA_COMPARTIR_MS, compartirAgentesIa } from '$lib/server/compartir-agentes';
-import { cargarGuardadas, porRegistro } from '$lib/server/agentes-ataque/sincronizar';
-import { confianza } from '$lib/server/claves';
-import { purgar } from '$lib/server/conservacion';
-import { sellar } from '$lib/server/auditoria-cadena';
-import { rellenarSiHaceFalta } from '$lib/server/credenciales';
-import { precalentarPantallas } from '$lib/server/precalentar';
-import { reclasificarRepetidosRotos } from '$lib/server/repetidos-rotos';
-import { comprobarVersiones } from '$lib/server/actualizaciones';
-import { enviarWebhookPendientes } from '$lib/server/webhook';
+import { error, redirect } from '@sveltejs/kit';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { dev } from '$app/env';
+import { env } from '#lib/server/entorno.ts';
+import { rutaNueva } from '#lib/rutas-antiguas.ts';
+import { esPublica } from '#lib/rutas-publicas.ts';
+import { RUTA_SESION } from '#lib/sesion-caducada.ts';
+import { configuradoEnEntorno } from '#lib/server/auth/entra.ts';
+import { leer, traeSesion } from '#lib/server/auth/sesion.ts';
+import { altaAutomatica, latir } from '#lib/server/canal.ts';
+import { partnerAlDia } from '#lib/server/catalogo-partner.ts';
+import { listasPorRegistro, renovar } from '#lib/server/registro.ts';
+import { CADA_COMPARTIR_MS, compartirAgentesIa } from '#lib/server/compartir-agentes.ts';
+import { cargarGuardadas, porRegistro } from '#lib/server/agentes-ataque/sincronizar.ts';
+import { confianza } from '#lib/server/claves.ts';
+import { purgar } from '#lib/server/conservacion.ts';
+import { sellar } from '#lib/server/auditoria-cadena.ts';
+import { rellenarSiHaceFalta } from '#lib/server/credenciales.ts';
+import { precalentarPantallas } from '#lib/server/precalentar.ts';
+import { reclasificarRepetidosRotos } from '#lib/server/repetidos-rotos.ts';
+import { comprobarVersiones } from '#lib/server/actualizaciones.ts';
+import { enviarWebhookPendientes } from '#lib/server/webhook.ts';
 import {
 	cortafuegosConfirma,
 	cortafuegosReciente,
 	accesoParaFiltrar,
 	puedeEntrar
-} from '$lib/server/acceso';
-import { normalizarIp } from '$lib/server/pruebas';
-import { ponerCabeceras } from '$lib/server/cabeceras';
-import { apuntarConexion, extremo, vieneDeCaddy } from '$lib/server/proxy-caddy';
-import { vigilarSoporte } from '$lib/server/soporte';
-import { vigilarMantenimiento } from '$lib/server/mantenimiento';
-import { vigilarColocaciones } from '$lib/server/colocaciones-vigia';
-import { grabar } from '$lib/server/soporte-registro';
-import { desactivarInactivas } from '$lib/server/revision-accesos';
-import { separacionCredenciales } from '$lib/server/banca';
-import { separarCredenciales } from '$lib/permisos';
-import { tarea } from '$lib/server/tareas';
-import { CADA_MIRAR_MS, PRIMERA_MS, enviarEstadisticas } from '$lib/server/estadisticas-uso';
+} from '#lib/server/acceso.ts';
+import { normalizarIp } from '#lib/server/pruebas.ts';
+import { ponerCabeceras } from '#lib/server/cabeceras.ts';
+import { apuntarConexion, extremo, vieneDeCaddy } from '#lib/server/proxy-caddy.ts';
+import { vigilarSoporte } from '#lib/server/soporte.ts';
+import { vigilarMantenimiento } from '#lib/server/mantenimiento.ts';
+import { vigilarColocaciones } from '#lib/server/colocaciones-vigia.ts';
+import { grabar } from '#lib/server/soporte-registro.ts';
+import { desactivarInactivas } from '#lib/server/revision-accesos.ts';
+import { separacionCredenciales } from '#lib/server/banca.ts';
+import { separarCredenciales } from '#lib/permisos.ts';
+import { tarea } from '#lib/server/tareas.ts';
+import { CADA_RECLASIFICAR_MS, reclasificarQuien } from '#lib/server/reclasificar-quien.ts';
+import { CADA_MIRAR_MS, PRIMERA_MS, enviarEstadisticas } from '#lib/server/estadisticas-uso.ts';
 
 /*
  * El latido hacia el panel central sale del servidor de la consola, no del
@@ -114,6 +116,13 @@ export const init: ServerInit = () => {
 	ca.__compartir = setInterval(compartir, CADA_COMPARTIR_MS);
 	ca.__compartir.unref?.();
 	setTimeout(compartir, 10 * 60_000).unref?.();
+	/* Con reglas nuevas de quienEs, lo ya guardado se vuelve a mirar (reclasificar-quien.ts). */
+	const reclasificar = tarea('reclasificar-quien', CADA_RECLASIFICAR_MS, () => reclasificarQuien());
+	const rq = globalThis as { __reclasificar?: ReturnType<typeof setInterval> };
+	if (rq.__reclasificar) clearInterval(rq.__reclasificar);
+	rq.__reclasificar = setInterval(reclasificar, CADA_RECLASIFICAR_MS);
+	rq.__reclasificar.unref?.();
+	setTimeout(reclasificar, 15 * 60_000).unref?.();
 	/* Webhook de eventos: cada medio minuto, dispara los nuevos a la URL del
 	 * cliente si está activo (best-effort; la fiabilidad la pone él). */
 	const enviarWebhook = tarea('webhook', 30_000, enviarWebhookPendientes);

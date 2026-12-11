@@ -3,14 +3,15 @@ import {
 	ESTADOS_TRIAJE,
 	SEVERIDADES,
 	auditar,
-	eventosPlanos,
+	eventosPlanosPorLotes,
 	nombresTrampas,
 	type FiltroEscaner,
 	type FiltroTriaje
-} from '$lib/server/consultas';
-import { geo, type Geo } from '$lib/server/geo';
-import { ipsTor } from '$lib/server/tor';
-import { construirCsvEventos } from '$lib/server/csv-eventos';
+} from '#lib/server/consultas.ts';
+import { filtroQuien } from '#lib/filtro-quien.ts';
+import { geo } from '#lib/server/geo.ts';
+import { ipsTor } from '#lib/server/tor.ts';
+import { flujoCsvEventos } from '#lib/server/csv-eventos.ts';
 
 /*
  * Descarga de los eventos en CSV, con los mismos filtros que la página de
@@ -32,6 +33,7 @@ export const GET = async ({ url, locals }) => {
 	/* Usuario EXACTO (sin trim: se guarda verbatim), como en la página de Eventos. */
 	const usuario = url.searchParams.get('usuario') || undefined;
 	const atacante = url.searchParams.get('atacante')?.slice(0, 120) || undefined;
+	const quien = filtroQuien(url.searchParams.get('quien'));
 	const q = url.searchParams.get('q')?.trim() || undefined;
 	const pedidoT = url.searchParams.get('triaje');
 	const triaje: FiltroTriaje | undefined =
@@ -42,41 +44,41 @@ export const GET = async ({ url, locals }) => {
 	const nombres = await nombresTrampas();
 	const pedidoE = url.searchParams.get('escaner');
 	const escaner = pedidoE === 'solo' || pedidoE === 'sin' ? (pedidoE as FiltroEscaner) : undefined;
-	const filas = await eventosPlanos({
-		desde,
-		trampa,
-		origen,
-		usuario,
-		atacante,
-		q,
-		triaje,
-		escaner
-	});
-
-	/* La misma geo que ya se ve en pantalla, de las bases locales: la IP no sale
-	 * del nodo. Una por IP (se reúsa entre eventos del mismo origen). */
+	const filtro = { desde, trampa, origen, usuario, atacante, quien, q, triaje, escaner };
 	const tor = await ipsTor();
-	const geos: Record<string, Geo> = {};
-	for (const f of filas) {
-		if (f.ip && !(f.ip in geos)) {
-			const g = geo(f.ip);
-			if (g) geos[f.ip] = g;
-		}
-	}
-	const csv = construirCsvEventos(filas, nombres, geos, tor);
 	const fecha = new Date().toISOString().slice(0, 10);
 
-	await auditar(u.correo, 'events exported to CSV', {
-		eventos: filas.length,
-		filtro: {
-			desde,
-			trampa: trampa ?? null,
-			origen: origen ?? null,
-			usuario: usuario ?? null,
-			q: q ?? null,
-			triaje: triaje ?? null,
-			escaner: escaner ?? null
-		}
+	/*
+	 * A un flujo: los eventos se leen de mil en mil y se escriben según llegan (la memoria no
+	 * crece con el número de eventos); el tope es por bytes y, si se alcanza, la última línea lo
+	 * dice. La geo es la que ya se ve en pantalla, de las bases locales (la IP no sale del nodo).
+	 * La auditoría se escribe al acabar, con lo que de verdad se entregó.
+	 */
+	const csv = flujoCsvEventos({
+		lotes: eventosPlanosPorLotes(filtro),
+		nombres,
+		geoDe: (ip) => geo(ip),
+		tor,
+		alTerminar: (r) =>
+			auditar(u.correo, 'events exported to CSV', {
+				eventos: r.eventos,
+				bytes: r.bytes,
+				cortado: r.cortado,
+				/* Un lote pasó de 60 s y la base lo cortó: el fichero está incompleto y lo dice. */
+				cortadoPorTiempo: r.lento,
+				interrumpido: r.interrumpido,
+				filtro: {
+					desde,
+					trampa: trampa ?? null,
+					origen: origen ?? null,
+					usuario: usuario ?? null,
+					atacante: atacante ?? null,
+					quien: quien ?? null,
+					q: q ?? null,
+					triaje: triaje ?? null,
+					escaner: escaner ?? null
+				}
+			}).catch((e) => console.error('[events/csv] audit:', e instanceof Error ? e.message : e))
 	});
 
 	return new Response(csv, {

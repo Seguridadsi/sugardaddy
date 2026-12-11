@@ -1,6 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	chmodSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
+import { AUXILIARES_PS, AUXILIARES_SH } from './manual.ts';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,6 +20,7 @@ import {
 	bloqueDeVariables,
 	exportar,
 	formatosDe,
+	leerHoneycosa,
 	literalPowershell,
 	literalSh,
 	probar,
@@ -1002,6 +1015,55 @@ describe.each([
 		expect(readFileSync(config, 'utf8')).toBe(antes);
 	});
 
+	/* Lo que hay en la carpeta, sin los scripts que ejecutar() deja ahí. */
+	const propios = (d: string) =>
+		readdirSync(d)
+			.filter((n) => !n.endsWith('.sh'))
+			.sort();
+
+	/* El módulo real (no el ejemplo): lo que da la consola, con los ayudantes de limpieza. */
+	/* Community no lleva este módulo (regla de la casa: allí se saltan las dos pruebas). */
+	const yamlSsh = new URL('../../../modulos/trampas/credencial-ssh/trampa.yaml', import.meta.url);
+	const haySsh = existsSync(yamlSsh);
+	const moduloSsh = (() => {
+		if (!haySsh) return undefined as never;
+		const r = leerHoneycosa(readFileSync(yamlSsh, 'utf8'));
+		if (!r.ok) throw new Error(r.errores.join('\n'));
+		return r.valor;
+	})();
+	it.skipIf(!haySsh)(
+		'el módulo credencial-ssh en Linux, sin nada previo: retirar quita lo que creó (config, ~/.ssh y el registro) y no deja rastro',
+		() => {
+			const p = generar(moduloSsh, 'linux', deCredencial());
+			const dir = carpeta();
+			for (let vez = 0; vez < 2; vez++) {
+				const r = ejecutar([...orden], exportar(p, 'sh'), dir);
+				expect([r.codigo, r.error]).toEqual([0, '']);
+			}
+			expect(existsSync(join(dir, '.ssh', 'config'))).toBe(true);
+			for (let vez = 0; vez < 2; vez++) {
+				const r = ejecutar([...orden], exportar(p, 'sh', { parte: 'retirar' }), dir);
+				expect([r.codigo, r.error]).toEqual([0, '']);
+			}
+			expect(propios(dir)).toEqual([]);
+		}
+	);
+
+	it.skipIf(!haySsh)(
+		'el módulo credencial-ssh en Linux, con ~/.ssh y config del usuario: retirar los deja intactos',
+		() => {
+			const p = generar(moduloSsh, 'linux', deCredencial());
+			const dir = carpeta();
+			mkdirSync(join(dir, '.ssh'), { mode: 0o700 });
+			writeFileSync(join(dir, '.ssh', 'config'), 'Host otro\n', { mode: 0o600 });
+			ejecutar([...orden], exportar(p, 'sh'), dir);
+			ejecutar([...orden], exportar(p, 'sh', { parte: 'retirar' }), dir);
+			expect(readFileSync(join(dir, '.ssh', 'config'), 'utf8')).toBe('Host otro\n');
+			expect(propios(dir)).toEqual(['.ssh']);
+			expect(readdirSync(join(dir, '.ssh'))).toEqual(['config']);
+		}
+	);
+
 	it('acepta la sintaxis de todos los scripts de credencial-ssh', () => {
 		const p = generar(credencial, 'linux', deCredencial());
 		for (const f of [
@@ -1330,5 +1392,146 @@ describe('el paso inicial de integridad para si cambian los valores tras la desc
 		const bien = ejecutar(orden, f);
 		expect([bien.codigo, bien.error]).toEqual([0, '']);
 		expect(bien.salida).toContain('original');
+	});
+});
+
+/*
+ * Retirada limpia (sdx_*): el registro de lo creado lo lee «retirar», que puede correr como root,
+ * y borra lo que dice. Aquí se prueba con un registro hostil: enlace simbólico, escribible por
+ * otros, líneas con rutas y comodines, y nombres raros. Debe fallar cerrado (no borrar, no
+ * escribir fuera) y lo que sí creó el script se retira sin tocar a los vecinos.
+ */
+describe.each([['sh', ['sh']] as const, ['dash', ['dash']] as const])(
+	'ayudantes sdx_* de la retirada limpia ante un registro hostil, con %s',
+	(nombre, orden) => {
+		if (!hay(orden[0])) {
+			it.skip(`${nombre} no está en el PATH: se salta`, () => {});
+			return;
+		}
+		/* Corre el cuerpo tras los ayudantes, con HOME = la carpeta y $d apuntándola. */
+		const correr = (dir: string, cuerpo: string) =>
+			ejecutar(
+				[...orden],
+				{
+					nombre: 'sdx.sh',
+					contenido: Buffer.from(
+						`set -eu\nd=${literalSh(dir)}\n${AUXILIARES_SH.join('\n')}\n${cuerpo}\n`
+					)
+				},
+				dir
+			);
+		const reg = (dir: string) => join(dir, '.config-sync-index');
+
+		it('crea y retira solo lo suyo, con el registro 0600 y sin dejarlo atrás', () => {
+			const dir = carpeta();
+			writeFileSync(join(dir, 'vecino'), 'mío');
+			const r = correr(
+				dir,
+				'sdx_mkdir "$d/a/b"; sdx_nuevo "$d/a/b/f"; : > "$d/a/b/f"; stat -c %a "$sdx_reg" 2>/dev/null || stat -f %Lp "$sdx_reg"; sdx_borrar "$d/a/b/f"'
+			);
+			expect([r.codigo, r.error]).toEqual([0, '']);
+			expect(r.salida.trim()).toBe('600');
+			expect(readdirSync(dir).filter((n) => n !== 'sdx.sh')).toEqual(['vecino']);
+		});
+
+		it('un registro que es un enlace simbólico no se sigue: no escribe en el destino ni borra nada', () => {
+			const dir = carpeta();
+			const victima = join(dir, 'victima');
+			writeFileSync(victima, 'intacta\n');
+			symlinkSync(victima, reg(dir));
+			writeFileSync(join(dir, 'previo'), 'del usuario');
+			const r = correr(
+				dir,
+				'sdx_nuevo "$d/nuevo"; : > "$d/nuevo"; sdx_borrar "$d/nuevo"; sdx_borrar "$d/previo"; sdx_olvidar "$d/nuevo"'
+			);
+			expect(r.codigo).toBe(0);
+			expect(readFileSync(victima, 'utf8')).toBe('intacta\n');
+			expect(readFileSync(join(dir, 'previo'), 'utf8')).toBe('del usuario');
+			expect(existsSync(join(dir, 'nuevo'))).toBe(true);
+			expect(r.salida).toContain('was not created by this deploy');
+		});
+
+		it('un registro escribible por otros no se cree: la huella falsa de un fichero del usuario no lo borra', () => {
+			const dir = carpeta();
+			const previo = join(dir, 'previo');
+			writeFileSync(previo, 'del usuario');
+			const calcular = correr(dir, `printf '%s\\n' "$(sdx_k "$d/previo")"`);
+			const huella = calcular.salida.trim();
+			expect(huella).toMatch(/^\d+-\d+$/);
+			writeFileSync(reg(dir), `${huella}\n`);
+			chmodSync(reg(dir), 0o666);
+			const r = correr(dir, 'sdx_borrar "$d/previo"');
+			expect(r.codigo).toBe(0);
+			expect(readFileSync(previo, 'utf8')).toBe('del usuario');
+			expect(r.salida).toContain('was not created by this deploy');
+			expect(statSync(reg(dir)).mode & 0o777).toBe(0o666);
+		});
+
+		it('un registro con rutas, comodines y saltos de línea no hace borrar nada: solo cuentan las huellas', () => {
+			const dir = carpeta();
+			writeFileSync(join(dir, 'previo'), 'del usuario');
+			writeFileSync(join(dir, 'otro'), 'otro');
+			writeFileSync(reg(dir), `${dir}/previo\n../../etc/passwd\n*\n-rf\n${dir}/*\n\n  \n.*\n`, {
+				mode: 0o600
+			});
+			const r = correr(
+				dir,
+				'sdx_borrar "$d/previo"; sdx_borrar "$d/otro"; sdx_borrar "/etc/passwd"; sdx_borrar "*"'
+			);
+			expect(r.codigo).toBe(0);
+			expect(readFileSync(join(dir, 'previo'), 'utf8')).toBe('del usuario');
+			expect(readFileSync(join(dir, 'otro'), 'utf8')).toBe('otro');
+		});
+
+		it('nombres con espacios, comodines, salto de línea o que empiezan por «-»: solo se retira el fichero creado', () => {
+			const dir = carpeta();
+			for (const v of ['vecino-1', 'vecino 2', '-vecino']) writeFileSync(join(dir, v), 'mío');
+			const r = correr(
+				dir,
+				`cd "$d"
+for n in "-rf" "a b*" "x
+y" "-- -r" "[a-z]*"; do sdx_nuevo "./$n"; : > "./$n"; done
+for n in "-rf" "a b*" "x
+y" "-- -r" "[a-z]*"; do sdx_borrar "./$n"; done
+ls -A | sort`
+			);
+			expect(r.codigo).toBe(0);
+			const quedan = r.salida
+				.split('\n')
+				.filter((l) => l && !l.endsWith('.sh') && l !== '.config-sync-index');
+			expect(quedan).toEqual(['-vecino', 'vecino 2', 'vecino-1']);
+		});
+
+		it('un enlace puesto donde iba lo creado se quita sin tocar su destino, y un directorio enlazado no se vacía', () => {
+			const dir = carpeta();
+			const victima = join(dir, 'victima');
+			mkdirSync(victima);
+			writeFileSync(join(victima, 'dentro'), 'intacto');
+			const r = correr(
+				dir,
+				`sdx_nuevo "$d/f"; : > "$d/f"; rm -f "$d/f"; ln -s "$d/victima/dentro" "$d/f"
+sdx_borrar "$d/f"
+sdx_mkdir "$d/sub"; rmdir "$d/sub"; ln -s "$d/victima" "$d/sub"
+sdx_limpiar "$d/sub"; sdx_borrar "$d/sub"; ls "$d/victima"`
+			);
+			expect(r.codigo).toBe(0);
+			expect(readFileSync(join(victima, 'dentro'), 'utf8')).toBe('intacto');
+			expect(existsSync(victima)).toBe(true);
+		});
+	}
+);
+
+describe('ayudantes Sdx-* de PowerShell: el registro no se sigue si es un enlace', () => {
+	it('comprueba que el registro no es un enlace ni una unión y se crea solo para quien ejecuta', () => {
+		const t = AUXILIARES_PS.join('\n');
+		expect(t).toContain('function Sdx-Ok');
+		expect(t).toContain('ReparsePoint');
+		expect(t).toContain('icacls $sdxReg /inheritance:r /grant:r');
+		/* Mio, Olvidar y Nuevo pasan todos por Sdx-Ok antes de leer o escribir. */
+		expect(t).toMatch(/function Sdx-Mio\(\[string\]\$p\) \{ \(Sdx-Ok\)/);
+		expect(t).toMatch(/Sdx-Olvidar[^]*?if \(Sdx-Ok\)/);
+		expect(t).toMatch(/if \(Sdx-Ok\) \{ Add-Content/);
+		/* Una carpeta que sea enlace o unión no se vacía ni se quita. */
+		expect(t).toMatch(/Sdx-Limpiar[^]*ReparsePoint/);
 	});
 });

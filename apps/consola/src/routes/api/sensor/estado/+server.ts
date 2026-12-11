@@ -1,7 +1,8 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
 import { leerCapacidades } from '@sugardaddy/contrato';
-import { informarEstado, revisarCapacidades, sensorDe } from '$lib/server/sensor';
-import { apuntarDireccionSensor } from '$lib/server/acceso';
+import { informarEstado, revisarCapacidades, sensorDe } from '#lib/server/sensor.ts';
+import { apuntarDireccionSensor } from '#lib/server/acceso.ts';
 
 export const POST = async ({ request, getClientAddress }) => {
 	const sensor = await sensorDe(request);
@@ -11,7 +12,7 @@ export const POST = async ({ request, getClientAddress }) => {
 	 */
 	if (sensor.remoto && request.headers.has('x-forwarded-for'))
 		await apuntarDireccionSensor(sensor.id, getClientAddress);
-	const cuerpo = await request.json().catch(() => null);
+	const cuerpo = await leerJson(request);
 	/* senuelos: el nombre que usan los sensores anteriores a la 0.8.0. */
 	const trampas = cuerpo?.trampas ?? cuerpo?.senuelos;
 	if (!Array.isArray(trampas)) error(400, 'Expected { trampas: [...] }');

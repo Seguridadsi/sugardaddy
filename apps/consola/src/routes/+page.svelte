@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { nombreSeveridad } from '$lib/formato';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
+	import { nombreSeveridad } from '#lib/formato.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { puede } from '$lib/permisos';
-	import BotonPlegar from '$lib/components/BotonPlegar.svelte';
-	import EstadoTrampa from '$lib/components/EstadoTrampa.svelte';
-	import ListaEventos from '$lib/components/ListaEventos.svelte';
-	import MapaOrigenes from '$lib/components/MapaOrigenes.svelte';
-	import { textoGeo } from '$lib/formato';
-	import { dondeVisible, estaPuesta, haceCuanto, nombreTipo } from '$lib/formato';
-	import { AVISO_IP_MOTOR } from '$lib/capacidades';
-	import { diaCorto } from '$lib/fechas-pantalla';
+	import { puede } from '#lib/permisos.ts';
+	import BotonPlegar from '#lib/components/BotonPlegar.svelte';
+	import EstadoTrampa from '#lib/components/EstadoTrampa.svelte';
+	import ListaEventos from '#lib/components/ListaEventos.svelte';
+	import MapaOrigenes from '#lib/components/MapaOrigenes.svelte';
+	import { textoGeo } from '#lib/formato.ts';
+	import { dondeVisible, estaPuesta, haceCuanto, nombreTipo } from '#lib/formato.ts';
+	import { AVISO_IP_MOTOR } from '#lib/capacidades.ts';
+	import { diaCorto } from '#lib/fechas-pantalla.ts';
 
 	let { data } = $props();
 
@@ -61,6 +62,19 @@
 			tono: '',
 			ayuda: 'View activity by source'
 		},
+		/* Lo que les costó a los atacantes: solo si hubo algo, y no en Community. */
+		...(data.coste && !data.community
+			? [
+					{
+						titulo: 'Cost caused',
+						valor: data.coste,
+						nota: 'Attacker time and decoy data, 24 h',
+						href: '/incidents',
+						tono: '',
+						ayuda: 'View incidents and the cost caused to each attacker'
+					}
+				]
+			: []),
 		{
 			titulo: 'Active honeypots',
 			valor: `${data.cifras.activos}/${data.cifras.total}`,
@@ -216,6 +230,7 @@
 
 <div class="seccion">
 	<h2>AI attack agents <small>Last {data.diasAgentes} days</small></h2>
+	<a class="ver-todos" href="/events?quien=ia">View all events</a>
 	<BotonPlegar id="resumen-agentes" titulo="AI attack agents" bind:plegado={plegado.agentes} />
 </div>
 {#if !plegado.agentes}
@@ -230,7 +245,7 @@
 				{#each data.agentes as a (a.nombre)}
 					<li>
 						<div class="agente-nombre">
-							<b>{a.nombre}</b>
+							<b>{ver(a.nombre)}</b>
 							<a href="/events?atacante={encodeURIComponent(a.nombre)}">View events</a>
 						</div>
 						<p>
@@ -598,6 +613,12 @@
 		font-size: 13px;
 		font-weight: 500;
 		color: var(--ink-2);
+	}
+
+	.ver-todos {
+		margin-left: auto;
+		font-size: 13px;
+		white-space: nowrap;
 	}
 
 	.vacio-agentes {

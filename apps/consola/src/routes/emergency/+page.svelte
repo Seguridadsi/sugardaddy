@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { startAuthentication } from '@simplewebauthn/browser';
-	import { sinLlavePorIp } from '$lib/llave-por-ip';
+	import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
 
 	let { form } = $props();
 

@@ -76,7 +76,7 @@ The same machine is available, free of charge, in the cloud marketplaces. You pa
 
 ### AWS Marketplace
 
-[Sugardaddy Community on AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) (under review by AWS for public listing; until it is approved the page may not open for you).
+[Sugardaddy Community on AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy).
 
 1. **Continue to Subscribe**, then **Continue to Configuration** and **Launch**. Choose an instance type with NitroTPM, so the data disk key is sealed in the TPM: 2 vCPU and 4 GiB or more (`t3.medium`, `m7i.large`).
 2. In **Advanced details → User data**, write one line: `empresa=Your Company`. The machine installs Sugardaddy Community by itself when it starts. Without it, connect by SSH as `ubuntu` and run `sudo sugardaddy-instalar`.

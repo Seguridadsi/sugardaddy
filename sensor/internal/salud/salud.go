@@ -70,6 +70,11 @@ type Trampa struct {
 	// El sistema mató alguno de sus contenedores por falta de memoria la
 	// última vez que paró (OOMKilled del motor).
 	SinMemoria bool `json:"sinMemoria,omitempty"`
+	// Cuándo fue la última vez que el motor avisó (evento «oom») de que mató algo de la trampa
+	// por falta de memoria (RFC 3339), mientras cae en la ventana de la muestra. Es un hecho con
+	// hora, no la bandera de inspect: la consola dice «sin memoria» mientras sea reciente aunque
+	// el contenedor no haya parado (murió un proceso hijo) o ya haya vuelto a arrancar.
+	SinMemoriaDesde string `json:"sinMemoriaDesde,omitempty"`
 }
 
 // TiemposCPU: los contadores de la línea «cpu» de /proc/stat.

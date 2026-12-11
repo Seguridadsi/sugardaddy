@@ -18,7 +18,7 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import { isIP } from 'node:net';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import {
 	contenidaEn,
 	rango,
@@ -33,7 +33,7 @@ import {
 	type SensorDeIndicador
 } from '@sugardaddy/canal';
 import { db, schema as s } from './db';
-import { agenteCompartido } from '$lib/agente-compartido';
+import { agenteCompartido } from '#lib/agente-compartido.ts';
 import { listaTor, usoTor } from './tor';
 import { auditar } from './consultas';
 import { operador } from './operador';
@@ -62,7 +62,7 @@ async function marca(clave: string): Promise<string> {
  * negras. Una entrada blanca con caduca vencida ya no protege (si no, seguiría
  * sacando IPs del EDL y silenciando la compartición para siempre).
  */
-async function blancas(ahora = new Date()) {
+export async function blancas(ahora = new Date()) {
 	const filas = await db
 		.select({ id: s.listas.id, valor: s.listas.valor })
 		.from(s.listas)
@@ -440,14 +440,22 @@ export async function fijarTopeListaComun(quien: string, valor: unknown) {
 	return 'guardado' as const;
 }
 
-/* Lo que espera a entrar en el EDL por el tope diario, para Lists. */
-export async function listaComunEnEspera() {
-	const filas = await db
-		.select()
-		.from(s.listaComunEspera)
-		.orderBy(asc(s.listaComunEspera.recibida), asc(s.listaComunEspera.valor));
+/*
+ * Lo que espera a entrar en el EDL por el tope diario, para Lists: las `limite` más
+ * antiguas (las siguientes en entrar) y cuántas hay en total.
+ */
+export async function listaComunEnEspera(limite = 200) {
+	const [filas, [{ n }]] = await Promise.all([
+		db
+			.select()
+			.from(s.listaComunEspera)
+			.orderBy(asc(s.listaComunEspera.recibida), asc(s.listaComunEspera.valor))
+			.limit(limite),
+		db.select({ n: sql<number>`count(*)::int` }).from(s.listaComunEspera)
+	]);
 	return {
 		...(await topeListaComun()),
+		total: n,
 		entradas: filas.map((x) => ({
 			valor: x.valor,
 			motivo: x.motivo,
@@ -472,7 +480,13 @@ export async function edl() {
 	const negras = await db
 		.select({ valor: s.listas.valor, caduca: s.listas.caduca })
 		.from(s.listas)
-		.where(and(eq(s.listas.lista, 'negra'), inArray(s.listas.clase, ['ip', 'red'])));
+		.where(
+			and(
+				eq(s.listas.lista, 'negra'),
+				inArray(s.listas.clase, ['ip', 'red']),
+				or(isNull(s.listas.caduca), gt(s.listas.caduca, ahora))
+			)
+		);
 	const blanca = await blancas(ahora);
 	/* Tor, solo si el cliente lo ha activado. */
 	const tor = (await usoTor()).edl ? ((await listaTor())?.ips ?? []) : [];
@@ -502,7 +516,13 @@ export async function edlDominios(ahora = new Date()) {
 	const negras = await db
 		.select({ valor: s.listas.valor, caduca: s.listas.caduca })
 		.from(s.listas)
-		.where(and(eq(s.listas.lista, 'negra'), eq(s.listas.clase, 'dominio')));
+		.where(
+			and(
+				eq(s.listas.lista, 'negra'),
+				eq(s.listas.clase, 'dominio'),
+				or(isNull(s.listas.caduca), gt(s.listas.caduca, ahora))
+			)
+		);
 	const blanca = (
 		await db
 			.select({ valor: s.listas.valor })
@@ -519,7 +539,8 @@ export async function edlDominios(ahora = new Date()) {
 		.filter((n) => !n.caduca || n.caduca > ahora)
 		.map((n) => n.valor)
 		.filter((d) => !cubreDominio(blanca, d))
-		/* Una línea por entrada, como en edl(). */
-		.filter((d) => !/\s/.test(d));
+		/* Una línea por entrada, y solo nombres que un cortafuegos entienda (LDH, punto y
+		 * comodín): un «;» o una coma romperían la lista de algunos. */
+		.filter((d) => /^[a-z0-9._*-]+$/i.test(d));
 	return [...new Set(vigentes)].sort();
 }

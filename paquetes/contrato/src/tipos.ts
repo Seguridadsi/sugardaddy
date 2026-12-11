@@ -87,6 +87,8 @@ export interface ManifiestoTrampa {
 		ficheros?: { destino: string; contenido: string }[];
 		escribibles?: string[];
 		registros: string;
+		/* Cómo lo toca el sensor en «Prueba mi detección» y el canario; sin él, TCP y cuelga. */
+		toque?: { protocolo: 'http' | 'https' | 'tls' | 'dns'; ruta?: string };
 	};
 	/*
 	 * El modo de red «IP propia» (docs/diseno/red.md): la trampa no va en el
@@ -153,6 +155,13 @@ export type TipoDestino =
 	| 'otro';
 export type ClaseSiembra = 'servicio' | 'fichero' | 'token' | 'identidad';
 export type ClaseSenal = 'directa' | 'registros' | 'baliza';
+/*
+ * De dónde sale la prueba de un evento: la vio una trampa nuestra (directa), la apuntó la
+ * auditoría de la nube del cliente (auditoria-nube) o el registro del sistema donde está el
+ * cebo (registro-destino). La correlación inferida no es una señal de ninguna vía: no se
+ * emite hasta que exista un motor que la produzca.
+ */
+export type OrigenEvidencia = 'directa' | 'auditoria-nube' | 'registro-destino';
 
 /* Todo «eventos» de v1 menos «fuente»: cómo pasar del registro nativo al evento. */
 export type Traductor = Omit<ManifiestoTrampa['eventos'], 'fuente'>;
@@ -266,7 +275,7 @@ export interface ManifiestoTrampaV2 {
 	versionModulo: string;
 	procedencia?: ManifiestoTrampa['procedencia'];
 	siembra: { clase: ClaseSiembra };
-	senal: { clase: ClaseSenal; eventos?: Traductor };
+	senal: { clase: ClaseSenal; evidencia?: OrigenEvidencia; eventos?: Traductor };
 	parametros: EsquemaParametros;
 	vias: Via[];
 }

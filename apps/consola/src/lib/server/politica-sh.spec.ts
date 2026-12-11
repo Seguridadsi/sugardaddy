@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { POLITICA_SH } from './politica-sh';
-import { leerVentanas, politicaDelEntorno } from '$lib/politica-actualizacion';
+import { leerVentanas, politicaDelEntorno } from '#lib/politica-actualizacion.ts';
 
 const correr = (entorno: Record<string, string>, env = 'OTRA=1\n') => {
 	const dir = mkdtempSync(join(tmpdir(), 'sd-politica-'));

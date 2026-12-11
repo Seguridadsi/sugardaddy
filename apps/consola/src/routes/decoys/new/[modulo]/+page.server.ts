@@ -1,11 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { tipoEvento } from '@sugardaddy/contrato';
-import { darDeAlta, dondePoner, formaEn } from '$lib/server/alta';
-import { comprobarPedido, moduloParaAlta } from '$lib/server/alta-consola';
-import { exigir } from '$lib/server/auth/permisos';
-import { esDePartner } from '$lib/server/catalogo-partner';
-import { propuestasDeAlta } from '$lib/server/identidad';
-import { piezaParaAlta, plantillaPorId } from '$lib/server/plantillas';
+import { darDeAlta, dondePoner, formaEn } from '#lib/server/alta.ts';
+import { comprobarPedido, moduloParaAlta } from '#lib/server/alta-consola.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
+import { esDePartner } from '#lib/server/catalogo-partner.ts';
+import { propuestasDeAlta } from '#lib/server/identidad.ts';
+import { piezaParaAlta, plantillaPorId } from '#lib/server/plantillas.ts';
 
 /*
  * Poner una trampa (docs/diseno/modulo-despliegue.md §7.3, pasos 9 y 11). Sin

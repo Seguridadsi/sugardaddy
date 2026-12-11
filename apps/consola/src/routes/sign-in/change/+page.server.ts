@@ -10,9 +10,9 @@ import {
 	MIN_CLAVE,
 	pendientesAlEntrar,
 	retoCambioVigente
-} from '$lib/server/auth/local';
-import { entrar, type Factor } from '$lib/server/auth/segundo-factor';
-import { auditar } from '$lib/server/consultas';
+} from '#lib/server/auth/local.ts';
+import { entrar, type Factor } from '#lib/server/auth/segundo-factor.ts';
+import { auditar } from '#lib/server/consultas.ts';
 
 /*
  * El paso previo a entrar: cambiar la contraseña de un solo uso, poner el correo

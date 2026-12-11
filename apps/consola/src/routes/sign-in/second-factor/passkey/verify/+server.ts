@@ -1,3 +1,4 @@
+import { leerJson, LIMITES_PEQUENOS } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
 import {
 	altaEnPasoPasskey,
@@ -5,7 +6,7 @@ import {
 	despuesDelFactor,
 	leerPaso,
 	verificarPasskey
-} from '$lib/server/auth/segundo-factor';
+} from '#lib/server/auth/segundo-factor.ts';
 
 /*
  * La respuesta del navegador. Al entrar, si vale, sigue la entrada y dice adónde
@@ -14,7 +15,7 @@ import {
 export const POST = async ({ url, cookies, request }) => {
 	const p = await leerPaso(cookies);
 	if (!p) error(401, 'Sign-in has expired. Sign in again.');
-	const cuerpo = (await request.json().catch(() => null)) as {
+	const cuerpo = (await leerJson(request, LIMITES_PEQUENOS)) as {
 		respuesta?: unknown;
 		nombre?: unknown;
 	} | null;

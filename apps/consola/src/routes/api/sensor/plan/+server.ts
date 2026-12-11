@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { db, schema as s } from '$lib/server/db';
-import { trampasQueRegistranSiempre } from '$lib/server/pruebas';
-import { plan, sensorDe, versionAgente } from '$lib/server/sensor';
-import { toquesPendientes } from '$lib/server/toques';
-import { PREGUNTAR_IP_EN } from '$lib/server/ip-publica-sensor';
+import { db, schema as s } from '#lib/server/db/index.ts';
+import { trampasQueRegistranSiempre } from '#lib/server/pruebas.ts';
+import { plan, sensorDe, versionAgente } from '#lib/server/sensor.ts';
+import { toquesPendientes } from '#lib/server/toques.ts';
+import { PROTOCOLO_SENSOR, VERSION_MINIMA_AGENTE } from '#lib/compatibilidad.ts';
+import { PREGUNTAR_IP_EN } from '#lib/server/ip-publica-sensor.ts';
 
 /*
  * El sensor lo pide cada pocos segundos: además del plan, cuenta como latido.
@@ -47,8 +48,13 @@ export const GET = async ({ request }) => {
 			? {}
 			: { ignorarPropio: true, registrarSiempre: await trampasQueRegistranSiempre(sensor.id) })
 	});
+	/* Aditivo: un agente que no las lee las ignora. */
+	const compat = {
+		'sugardaddy-protocol': String(PROTOCOLO_SENSOR),
+		'sugardaddy-min-version': VERSION_MINIMA_AGENTE
+	};
 	const etag = `"${createHash('sha256').update(cuerpo).digest('base64url')}"`;
 	if (request.headers.get('if-none-match') === etag)
-		return new Response(null, { status: 304, headers: { etag } });
-	return new Response(cuerpo, { headers: { 'content-type': 'application/json', etag } });
+		return new Response(null, { status: 304, headers: { etag, ...compat } });
+	return new Response(cuerpo, { headers: { 'content-type': 'application/json', etag, ...compat } });
 };

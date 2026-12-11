@@ -2,9 +2,9 @@
  * Lee de la base lo que hace falta para el mapa del despliegue (mapa-despliegue-armar.ts).
  */
 import { eq, isNull, sql } from 'drizzle-orm';
-import { avisosSensor, resumenMotor } from '$lib/capacidades';
-import { plataformaDe } from '$lib/destinos';
-import type { Mapa } from '$lib/mapa-despliegue';
+import { avisosSensor, resumenMotor } from '#lib/capacidades.ts';
+import { plataformaDe } from '#lib/destinos.ts';
+import type { Mapa } from '#lib/mapa-despliegue.ts';
 import { honeycosas } from './catalogo';
 import { estadosVisibles } from './colocacion';
 import { eventosPorTrampaDesde } from './consultas';

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { pestanaDe } from '$lib/pestanas';
-	import { fechaCorta, fechaHora } from '$lib/fechas-pantalla';
-	import { nombreRol } from '$lib/permisos';
-	import MenuAjustes from '$lib/components/MenuAjustes.svelte';
-	import Pestanas from '$lib/components/Pestanas.svelte';
+	import { pestanaDe } from '#lib/pestanas.ts';
+	import { fechaCorta, fechaHora } from '#lib/fechas-pantalla.ts';
+	import { nombreRol } from '#lib/permisos.ts';
+	import MenuAjustes from '#lib/components/MenuAjustes.svelte';
+	import Pestanas from '#lib/components/Pestanas.svelte';
 
 	let { data, form } = $props();
 

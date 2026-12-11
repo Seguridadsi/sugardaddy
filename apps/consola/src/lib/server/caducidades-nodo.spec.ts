@@ -1,8 +1,8 @@
 /* Lo que caduca en el nodo (caducidades.ts): lo puro. */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
-vi.mock('$app/environment', () => ({ building: true, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
+vi.mock('$app/env', () => ({ building: true, dev: true }));
 
 const c = await import('./caducidades');
 const DIA = 86_400_000;

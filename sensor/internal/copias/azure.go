@@ -217,7 +217,7 @@ func (a *Azure) Listar(ctx context.Context) ([]Remota, error) {
 			} `xml:"Blobs>Blob"`
 			NextMarker string `xml:"NextMarker"`
 		}
-		err = xml.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&r)
+		err = xml.NewDecoder(io.LimitReader(resp.Body, TopeListado)).Decode(&r)
 		resp.Body.Close()
 		if err != nil {
 			return nil, fmt.Errorf("azure: list: %w", err)

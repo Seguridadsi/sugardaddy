@@ -22,8 +22,8 @@ try {
 } catch {
 	hayBase = false;
 }
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 /* Lo que autoriza el panel: aquí, solo cowrie. */
 vi.mock('./catalogo', async (original) => {
 	const catalogo = await original<typeof import('./catalogo')>();

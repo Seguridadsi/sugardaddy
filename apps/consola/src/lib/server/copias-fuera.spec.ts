@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
 vi.mock('./db', () => ({ db: {}, schema: {} }));
 
 const c = await import('./copias-fuera');

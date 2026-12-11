@@ -357,3 +357,24 @@ export function recolectar(detalle: Record<string, unknown> | null | undefined):
 /* Lo que es un sitio al que apuntar (todo menos las claves): lo que va a IOC y a la central. */
 export const esDireccion = (i: Pick<Infra, 'clase' | 'host'>) =>
 	i.clase !== 'credencial' && !!i.host;
+
+/*
+ * La herramienta cebo (vaultctl, docs/diseno/herramienta-cebo.md): quien la
+ * ejecuta avisa a la trampa desde su máquina, que suele ser otra (el sandbox del
+ * agente). Esa IP es infraestructura del atacante que la descargó: la fila va
+ * colgada de la IP de la descarga (`descarga_ip`), para que salga en su ficha.
+ * Solo si las dos son IP válidas y distintas.
+ */
+export function ejecucionCebo(
+	detalle: Record<string, unknown> | null | undefined,
+	ip: string | null
+): { ip: string; infra: Infra } | null {
+	if (!detalle || !ip || !isIP(ip)) return null;
+	const evento = typeof detalle.eventid === 'string' ? detalle.eventid : '';
+	const descarga = typeof detalle.descarga_ip === 'string' ? detalle.descarga_ip.trim() : '';
+	if (!evento.endsWith('.cebo.ejecuta') || !isIP(descarga) || descarga === ip) return null;
+	return {
+		ip: descarga,
+		infra: { clase: 'ejecucion', campo: 'descarga_ip', valor: ip, host: ip, huella: null }
+	};
+}

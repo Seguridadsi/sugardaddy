@@ -10,23 +10,29 @@
  * qué no debe tomar por instrucción. Las contraseñas que probó no salen nunca
  * por aquí: un token filtrado no debe enseñar una contraseña real tecleada mal.
  */
+import { CAMPOS_TOKEN, textoSinTokensCebo, tokenRecortado } from '../cebo-enmascarado';
 import { isIP } from 'node:net';
 import { and, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
-import { entornoDe, type Entorno } from '$lib/entorno';
+import { entornoDe, type Entorno } from '#lib/entorno.ts';
+import { QUIEN_API, type QuienApi } from '#lib/filtro-quien.ts';
 import { db, schema as s } from '../db';
+import { compararVersiones } from '@sugardaddy/canal';
+import { cumpleMinimo } from '#lib/compatibilidad.ts';
+import { cabecera, condicionQuien } from '../consultas';
 import { sensores as sensoresConsola } from '../gestion';
 import { estadosVisibles, type Visible } from '../colocacion';
 import { ABIERTAS, inventario, type FilaInventario } from '../colocaciones';
 import { MAX_HISTORIA_COLOCACIONES, colocacionApi } from '../exportar-colocaciones';
 import { honeycosas, traductorDeTrampa } from '../catalogo';
 import type { Accion, Honeycosa, Severidad, TipoTrampa } from '@sugardaddy/contrato';
+import { origenEvidencia } from '@sugardaddy/contrato';
 import {
 	ID_ESQUEMA_V1,
 	VERSION_CONTRATO_V1,
 	eventoV1,
 	type EventoV1
 } from '@sugardaddy/contrato/evento-v1';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 
 /* El nodo que firma cada evento: lo mismo que nodo() de salidas/trabajador.ts, que es de Cloud. */
 async function nodo() {
@@ -156,6 +162,11 @@ function sensorApi(x: SensorConsola) {
 		vlan: x.vlan,
 		environment: entornoApi(x.entorno),
 		decoys: x.trampas,
+		/* Versión del agente (la de la cabecera de su último plan) y la del actualizador (solo remotos). */
+		agent_version: x.versionAgente ?? null,
+		updater_version: x.version ?? null,
+		/* Si el agente no es anterior a la versión mínima de esta consola; null si no se sabe. */
+		meets_minimum: cumpleMinimo(x.versionAgente),
 		retired_at: x.retirado
 	};
 }
@@ -164,14 +175,31 @@ export async function listaSensores() {
 	return (await sensoresConsola()).map(sensorApi);
 }
 
+/*
+ * Cómo va la versión del agente frente a la de esta consola: «current» si es la misma,
+ * «behind» si es anterior (sigue hablando con la consola, pero sin lo nuevo), «ahead» si es
+ * posterior y «unknown» si no se sabe o no es una versión numerada (dev…).
+ */
+export function compatibilidadAgente(agente: string | null, consola: string) {
+	if (!agente) return 'unknown' as const;
+	try {
+		const c = compararVersiones(agente, consola);
+		return c === 0 ? ('current' as const) : c < 0 ? ('behind' as const) : ('ahead' as const);
+	} catch {
+		return 'unknown' as const;
+	}
+}
+
 export async function saludSensor(id: string) {
 	const x = (await sensoresConsola()).find((f) => f.id === id);
 	if (!x) return null;
 	const e = estadoSensor(x);
+	const consola = (await cabecera()).cliente.version;
 	return {
 		...sensorApi(x),
+		console_version: consola,
+		version_status: compatibilidadAgente(x.versionAgente ?? null, consola),
 		degraded_reasons: e.reasons,
-		agent_version: x.version,
 		container_engine: x.motor,
 		addresses: x.ips,
 		configuration: x.configuracion
@@ -311,6 +339,8 @@ export type FiltroEventos = {
 	until?: Date;
 	minSeverity?: SeveridadApi;
 	decoy?: string;
+	/* Quién ataca (filtro-quien.ts). */
+	attacker?: QuienApi;
 	limit?: number;
 	/* Con true, también los de «Probar», escáneres y orígenes conocidos (test_event, benign_infra). */
 	includeBenign?: boolean;
@@ -414,7 +444,11 @@ export function eventoApi(
 			escaner: e.escaner,
 			/* Lo apartó la consola al recibirlo (origenes.ts, sinConocidos). */
 			pentest: e.apartado === 'pentest',
-			conocido: e.apartado === 'conocido'
+			conocido: e.apartado === 'conocido',
+			/* De dónde sale la prueba: lo dice la vía de la trampa; módulo que no se conoce, no se dice. */
+			...(catalogo.get(e.modulo)
+				? { origenEvidencia: origenEvidencia(catalogo.get(e.modulo)!, e.via) }
+				: {})
 		},
 		env.SUGARDADDY_VERSION ?? 'dev'
 	);
@@ -438,6 +472,7 @@ export async function listaEventos(f: FiltroEventos = {}): Promise<EventoV1[]> {
 				f.until ? lte(s.eventos.cuando, f.until) : undefined,
 				minimo > 0 ? inArray(s.eventos.severidad, severidades) : undefined,
 				f.decoy ? eq(s.eventos.trampa, f.decoy) : undefined,
+				condicionQuien(f.attacker && QUIEN_API[f.attacker]),
 				f.includeBenign ? undefined : eq(s.eventos.prueba, false),
 				f.includeBenign ? undefined : isNull(s.eventos.escaner),
 				/* Un origen conocido es benign_infra, como un escáner; lo de un pentest (expected_test) sí sale. */
@@ -518,7 +553,9 @@ export function detallesPermitidos(
 	const r: Record<string, string | number | boolean> = {};
 	for (const c of camposPermitidos(modulo, via, catalogo)) {
 		const v = d[c];
-		if (typeof v === 'string') r[c] = textoNoConfiable(v) ?? '';
+		/* Ni el token de una baliza ni su ruta /b/<token> salen enteros hacia un agente (cebo-enmascarado.ts). */
+		if (typeof v === 'string' && CAMPOS_TOKEN.has(c)) r[c] = tokenRecortado(v);
+		else if (typeof v === 'string') r[c] = textoSinTokensCebo(textoNoConfiable(v) ?? '');
 		else if (typeof v === 'number' || typeof v === 'boolean') r[c] = v;
 	}
 	return r;

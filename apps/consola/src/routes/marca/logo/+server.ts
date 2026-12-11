@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { logo } from '$lib/server/canal';
+import { logo } from '#lib/server/canal.ts';
 
 /*
  * El logotipo del cliente. Solo con sesión: la pantalla de entrada no dice

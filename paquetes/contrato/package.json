@@ -9,7 +9,8 @@
 		"./evento-v1": "./src/evento-v1.ts",
 		"./cumplimiento": "./src/cumplimiento.ts",
 		"./regex-lineal": "./src/regex-lineal.ts",
-		"./soporte": "./src/soporte.ts"
+		"./soporte": "./src/soporte.ts",
+		"./texto-atacante": "./src/texto-atacante.ts"
 	},
 	"scripts": {
 		"test": "vitest --run"

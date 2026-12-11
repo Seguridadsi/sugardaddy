@@ -30,7 +30,7 @@ import {
 	type LicenciaFirmada,
 	type RevocacionFirmada
 } from '@sugardaddy/canal';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { esDePartner } from './catalogo-partner';
 import { confianza } from './claves';
 import { db, schema as s } from './db';

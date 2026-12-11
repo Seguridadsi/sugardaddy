@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { notaVisible } from '$lib/formato';
-	import { nombreSeveridad } from '$lib/formato';
+	import { notaVisible } from '#lib/formato.ts';
+	import { nombreSeveridad } from '#lib/formato.ts';
 	import type { Evento as EventoFirmado } from '@sugardaddy/contrato';
+	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	/*
 	 * El evento firmado, más lo que le añade la consola al recibirlo: la alerta,
 	 * o que lo provocó «Probar» (no es un ataque).
@@ -17,12 +18,12 @@
 		credencial?: boolean;
 	};
 	import { enhance } from '$app/forms';
-	import { horaCorta, horaLarga } from '$lib/fechas-pantalla';
-	import { haceCuanto, nombreAccion, textoGeo, type Geo } from '$lib/formato';
-	import { AVISO_IP_MOTOR } from '$lib/capacidades';
-	import RevelarCredencial from '$lib/components/RevelarCredencial.svelte';
-	import { agenteIaDe, etiquetaAgente, herramientaIaDe, queEsAgente } from '$lib/agente-ia';
-	import { NOMBRE_CLASE, quienEs } from '$lib/quien-es';
+	import { horaCorta, horaLarga } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto, nombreAccion, textoGeo, type Geo } from '#lib/formato.ts';
+	import { AVISO_IP_MOTOR } from '#lib/capacidades.ts';
+	import RevelarCredencial from '#lib/components/RevelarCredencial.svelte';
+	import { agenteIaDe, etiquetaAgente, herramientaIaDe, queEsAgente } from '#lib/agente-ia.ts';
+	import { NOMBRE_CLASE, quienEs } from '#lib/quien-es.ts';
 
 	/* El nombre legible de cada estado de triaje. */
 	const ETIQUETA_TRIAJE: Record<string, string> = {
@@ -67,7 +68,7 @@
 	 * Origen y detalle los escribe el atacante. Se pintan como texto, recortados,
 	 * y nunca con {@html}: un usuario llamado <script> se ve, no se ejecuta.
 	 */
-	const texto = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+	const texto = (v: unknown) => ver(typeof v === 'string' ? v : (JSON.stringify(v) ?? ''));
 
 	/* Lo que pasó, con el nombre que le da el módulo ("Password rejected") o, si no, la acción. */
 	function que(e: Evento, etiquetas: Record<string, string>, campo: string | null) {
@@ -79,7 +80,7 @@
 	function datos(e: Evento, etiquetas: Record<string, string>, fuera: (string | null)[]) {
 		return Object.entries(e.detalle ?? {})
 			.filter(([k]) => !fuera.includes(k))
-			.map(([k, v]) => ({ k, nombre: etiquetas[k] ?? k, v: texto(v) }));
+			.map(([k, v]) => ({ k, nombre: ver(etiquetas[k] ?? k), v: texto(v) }));
 	}
 
 	function resumen(e: Evento) {
@@ -113,19 +114,19 @@
 			hechos: [
 				{
 					nombre: 'Source',
-					v: [primero.origen.ip, primero.origen.puerto].filter(Boolean).join(':') || '—'
+					v: ver([primero.origen.ip, primero.origen.puerto].filter(Boolean).join(':')) || '—'
 				},
 				...(v.geo ? [{ nombre: 'From', v: textoGeo(v.geo) }] : []),
 				...(v.geo?.tor ? [{ nombre: 'Tor', v: 'exit node' }] : []),
-				...(usuarios.size === 1 ? [{ nombre: 'User', v: [...usuarios][0] }] : []),
-				...fijos.map((k) => ({ nombre: v.etiquetas[k] ?? k, v: [...valores.get(k)!][0] }))
+				...(usuarios.size === 1 ? [{ nombre: 'User', v: ver([...usuarios][0]) }] : []),
+				...fijos.map((k) => ({ nombre: ver(v.etiquetas[k] ?? k), v: [...valores.get(k)!][0] }))
 			],
 			pasos: v.visita.map((e) => ({
 				e,
 				que: que(e, v.etiquetas, v.campoAccion),
 				datos: [
 					...(usuarios.size > 1 && e.origen.usuario
-						? [{ k: 'usuario', nombre: 'User', v: e.origen.usuario }]
+						? [{ k: 'usuario', nombre: 'User', v: ver(e.origen.usuario) }]
 						: []),
 					...datos(e, v.etiquetas, [...fuera, ...fijos])
 				]
@@ -180,7 +181,7 @@
 				</span>
 				<span class="sevs">
 					<span class="sev sev-{e.severidad}">{nombreSeveridad(e.severidad)}</span>
-					{#if e.alerta}<span class="alerta" title={e.alerta}>alert</span>{/if}
+					{#if e.alerta}<span class="alerta" title={ver(e.alerta)}>alert</span>{/if}
 					{#if e.prueba}<span class="prueba" title="Triggered by Test: not an attack">test</span
 						>{/if}
 					{#if agenteIaDe(e.detalle)}<span
@@ -188,11 +189,11 @@
 							title={herramientaIaDe(e.detalle)
 								? 'The honeypot recognised this AI agent by how it behaves'
 								: 'The honeypot carries a note only an AI agent follows, and this request followed it'}
-							>{etiquetaAgente(e.detalle)}</span
+							>{ver(etiquetaAgente(e.detalle))}</span
 						>{:else if quienEs(e.detalle) && quienEs(e.detalle)!.clase !== 'navegador'}
 						{@const q = quienEs(e.detalle)!}
-						<span class="prueba quien" class:agente-ia={q.clase === 'ia'} title={q.motivo}
-							>{q.nombre}</span
+						<span class="prueba quien" class:agente-ia={q.clase === 'ia'} title={ver(q.motivo)}
+							>{ver(q.nombre)}</span
 						>{/if}
 					{#if e.triaje && !(e.repeticiones && e.repeticiones > 1)}<span
 							class="triaje triaje-{e.triaje.estado}"
@@ -211,7 +212,7 @@
 				</span>
 				<span class="quien">
 					<span class="mono"
-						>{e.origen.ip ?? '—'}{#if e.origen.ip && geos[e.origen.ip]?.tor}<span
+						>{ver(e.origen.ip ?? '—')}{#if e.origen.ip && geos[e.origen.ip]?.tor}<span
 								class="tor"
 								title="Tor exit node">Tor</span
 							>{/if}{#if e.origen.ip && geos[e.origen.ip]?.panel}{@const p =
@@ -240,7 +241,7 @@
 					{/if}
 					{#if e.origen.usuario || e.origen.equipo}
 						<small class="mono"
-							>{[e.origen.usuario, e.origen.equipo].filter(Boolean).join(' · ')}</small
+							>{ver([e.origen.usuario, e.origen.equipo].filter(Boolean).join(' · '))}</small
 						>
 					{/if}
 					{#if !e.conexionEstablecida}
@@ -257,20 +258,20 @@
 			{#if abierto === e.id}
 				<div class="visita">
 					{#if agenteIaDe(e.detalle)}
-						<p class="nota">{queEsAgente(e.detalle)}</p>
+						<p class="nota">{ver(queEsAgente(e.detalle))}</p>
 					{:else if quienEs(e.detalle)}
 						{@const q = quienEs(e.detalle)!}
-						<p class="nota">{NOMBRE_CLASE[q.clase]}: {q.nombre}. {q.motivo}</p>
+						<p class="nota">{NOMBRE_CLASE[q.clase]}: {ver(q.nombre)}. {ver(q.motivo)}</p>
 					{/if}
 					<div class="perfiles">
 						{#if e.origen.ip && !e.origen.oculta}
 							<a class="perfil-ip mono" href="/events/ip/{encodeURIComponent(e.origen.ip)}"
-								>View everything from {e.origen.ip} →</a
+								>View everything from {ver(e.origen.ip)} →</a
 							>
 						{/if}
 						{#if e.origen.usuario}
 							<a class="perfil-ip mono" href="/events/user?u={encodeURIComponent(e.origen.usuario)}"
-								>View everything for user {e.origen.usuario} →</a
+								>View everything for user {ver(e.origen.usuario)} →</a
 							>
 						{/if}
 					</div>
@@ -334,7 +335,7 @@
 									></span>
 									<span class="paso">
 										<b>{p.que}</b>
-										{#if p.e.alerta}<span class="alerta">{p.e.alerta}</span>{/if}
+										{#if p.e.alerta}<span class="alerta">{ver(p.e.alerta)}</span>{/if}
 										{#if p.e.prueba}<span class="prueba">test</span>{/if}
 										{#each p.datos as d (d.k)}
 											<span class="dato"
@@ -346,7 +347,9 @@
 										     está: «Qué hacer ahora» manda a mirarlo. -->
 										<details class="crudo">
 											<summary>view original</summary>
-											<pre class="mono">{p.e.crudo ?? JSON.stringify(p.e, null, 2)}</pre>
+											<pre class="mono">{ver(p.e.crudo ?? JSON.stringify(p.e, null, 2), {
+													multilinea: true
+												})}</pre>
 										</details>
 									</span>
 								</li>

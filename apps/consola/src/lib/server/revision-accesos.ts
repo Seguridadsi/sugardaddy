@@ -22,7 +22,7 @@ import {
 	proximaRevision,
 	revisionVencida,
 	type CuentaAcceso
-} from '$lib/revision-accesos';
+} from '#lib/revision-accesos.ts';
 import type { Identidad } from './auth/entra';
 
 const CLAVE = 'revision-accesos';

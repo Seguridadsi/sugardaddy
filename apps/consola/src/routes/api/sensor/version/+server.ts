@@ -1,10 +1,11 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { compararVersiones } from '@sugardaddy/canal';
-import { auditar } from '$lib/server/consultas';
-import { db, schema as s } from '$lib/server/db';
-import { releaseDelNodo, resultadoConfiguracionRemota, retenido } from '$lib/server/canal';
-import { sensorDe } from '$lib/server/sensor';
+import { auditar } from '#lib/server/consultas.ts';
+import { db, schema as s } from '#lib/server/db/index.ts';
+import { releaseDelNodo, resultadoConfiguracionRemota, retenido } from '#lib/server/canal.ts';
+import { sensorDe } from '#lib/server/sensor.ts';
 
 /*
  * El actualizador de un sensor remoto pregunta aquí, con el token del sensor,
@@ -28,7 +29,7 @@ export const GET = async ({ request, url }) => {
 export const POST = async ({ request }) => {
 	const sensor = await sensorDe(request);
 	if (!sensor.remoto) error(403, 'The local sensor is updated with the node');
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (typeof b?.version !== 'string' || !['aplicando', 'aplicada', 'fallida'].includes(b?.estado))
 		error(400, 'Expected { version, estado, detalle }');
 	/* Solo una versión con su forma: la ficha del sensor no muestra lo que se le ocurra (auditoría 2026-11-24). */

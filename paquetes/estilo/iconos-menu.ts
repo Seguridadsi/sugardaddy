@@ -27,6 +27,23 @@ export const ICONOS_MENU = {
 		'M7 19h10'
 	],
 	eventos: ['M3 12h4l3 8 4-16 3 8h4'],
+	/* Una antena que emite: lo que entra ahora. */
+	directo: [
+		circulo(12, 12, 2),
+		'M8 8a5.7 5.7 0 0 0 0 8',
+		'M16 8a5.7 5.7 0 0 1 0 8',
+		'M5 5a10 10 0 0 0 0 14',
+		'M19 5a10 10 0 0 1 0 14'
+	],
+	/* Una rejilla con casillas llenas: la matriz de tácticas. */
+	tacticas: [
+		'M3.5 3.5h7v7h-7z',
+		'M13.5 3.5h7v7h-7z',
+		'M3.5 13.5h7v7h-7z',
+		'M13.5 13.5h7v7h-7z',
+		'M6 6h2v2H6z',
+		'M16 16h2v2h-2z'
+	],
 	incidentes: ['M12 3.5 2.5 20h19L12 3.5Z', 'M12 10v4', 'M12 17h.01'],
 	contrasenas: [circulo(8, 16, 4), 'M11 13l9-9', 'M16 8l3 3', 'M13.5 10.5l2 2'],
 	trampas: [

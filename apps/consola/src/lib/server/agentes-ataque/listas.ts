@@ -61,6 +61,7 @@ type Vigente = {
 	listas: ListasAgentes;
 	origen: Origen;
 	consolas: Map<string, ConsolaAgente>;
+	probables: Set<string>;
 	informes: Map<string, InformeAgente>;
 	/* Las redes de los informes: son pocas y se miran una a una. */
 	redes: { r: Rango; fila: InformeAgente }[];
@@ -71,6 +72,7 @@ function preparar(listas: ListasAgentes, origen: Origen): Vigente {
 		listas,
 		origen,
 		consolas: new Map(Object.entries(listas.consolas)),
+		probables: new Set(listas.consolasProbables ?? []),
 		informes: new Map(Object.entries(listas.informes)),
 		redes: Object.entries(listas.redes).flatMap(([cidr, fila]) => {
 			const r = rango(cidr);
@@ -108,11 +110,27 @@ export function adoptarListas(listas: ListasAgentes, origen: Origen): 'adoptada'
 	return 'adoptada';
 }
 
-export type ConsolaVista = { agente: string; version: null; visto: string | null };
+export type ConsolaVista = {
+	agente: string;
+	version: null;
+	visto: string | null;
+	/* 'medium' si la fuente da la detección por probable; 'high' si no. */
+	confianza: 'high' | 'medium';
+	/* Desde cuándo conviene volver a mirarla; null si la lista es de antes de que lo llevara. */
+	revisar: string | null;
+};
 
 export function consolaEn(ip: string): ConsolaVista | null {
 	const c = vigente?.consolas.get(ip);
-	return c ? { agente: c[0], version: null, visto: c[2] } : null;
+	return c
+		? {
+				agente: c[0],
+				version: null,
+				visto: c[2],
+				confianza: vigente!.probables.has(ip) ? 'medium' : 'high',
+				revisar: vigente!.listas.revisarConsolas ?? null
+			}
+		: null;
 }
 
 export type Informe = {

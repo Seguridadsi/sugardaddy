@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { versionFirmadaDe } from '$lib/server/canal';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { versionFirmadaDe } from '#lib/server/canal.ts';
 
 /*
  * El actualizador del nodo pide la versión firmada de la que tiene instalada cuando la

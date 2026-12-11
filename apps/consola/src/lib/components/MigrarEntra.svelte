@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { nombreRol } from '$lib/permisos';
+	import { nombreRol } from '#lib/permisos.ts';
 
 	let {
 		propio,

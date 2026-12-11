@@ -7,7 +7,7 @@
  * esto no corre. El aviso no instala nada; lo que se instala solo es la versión firmada
  * de considerarCommunity, con la actualización automática (encendida de serie, D4).
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { compararVersiones } from '@sugardaddy/canal';
 import {
 	buscarActualizaciones,

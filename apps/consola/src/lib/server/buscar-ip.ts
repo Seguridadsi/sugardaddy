@@ -8,22 +8,41 @@
 import { isIP } from 'node:net';
 
 /*
- * Una IP escrita como la guarda la consola: en minúsculas, sin corchetes, una
- * IPv4 dentro de IPv6 (::ffff:10.0.0.5, como la da un servidor de doble pila)
- * como IPv4 y una IPv6 abreviada. null si no es una IP. Sin base: solo texto, para
- * que lo usen el buscador, la recepción de eventos y las pruebas.
+ * Una IP escrita como la guarda la consola, y la misma forma que usa el panel (`ipNormalizada`,
+ * apps/central/src/lib/server/ip-canonica.ts): en minúsculas, sin corchetes, IPv6 abreviada, una
+ * IPv4 dentro de IPv6 (::ffff:10.0.0.5 o ::ffff:0a00:0005, como la da un servidor de doble pila)
+ * como IPv4 y sin identificador de zona (`fe80::1%eth0` es la dirección fe80::1: la zona es de la
+ * máquina que la ve). Nunca lanza: null si no es una IP (también si la zona no es un nombre de
+ * interfaz). Sin base: solo texto, para que lo usen el buscador, la recepción de eventos y las
+ * pruebas.
  */
 export function normalizarIp(ip: string | null | undefined): string | null {
-	if (!ip) return null;
+	if (!ip || typeof ip !== 'string' || ip.length > 80) return null;
 	let t = ip
 		.trim()
 		.toLowerCase()
 		.replace(/^\[(.*)\]$/, '$1');
-	t = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(t)?.[1] ?? t;
+	const z = t.indexOf('%');
+	if (z >= 0) {
+		if (!/^[\w.-]*$/.test(t.slice(z + 1))) return null;
+		t = t.slice(0, z);
+	}
 	const v = isIP(t);
+	if (!v) return null;
 	if (v === 4) return t;
-	if (v === 6) return new URL(`http://[${t}]`).hostname.slice(1, -1);
-	return null;
+	let c: string;
+	try {
+		c = new URL(`http://[${t}]`).hostname.slice(1, -1);
+	} catch {
+		return null;
+	}
+	const m = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(c);
+	if (m) {
+		const a = parseInt(m[1], 16);
+		const b = parseInt(m[2], 16);
+		return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+	}
+	return c;
 }
 
 export type IpBuscada =
@@ -41,7 +60,7 @@ export function ipBuscada(q: string | null | undefined): IpBuscada | null {
 	}
 	const base = t.slice(0, barra).replace(/^\[(.*)\]$/, '$1');
 	const bits = t.slice(barra + 1);
-	const familia = isIP(base);
+	const familia = base.includes('%') ? 0 : isIP(base);
 	if (!familia || !/^\d{1,3}$/.test(bits)) return null;
 	const n = Number(bits);
 	if (n > (familia === 4 ? 32 : 128)) return null;

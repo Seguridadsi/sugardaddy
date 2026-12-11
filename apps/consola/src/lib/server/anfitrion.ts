@@ -24,7 +24,7 @@
  */
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import { db, schema as s } from './db';
 import { entradaValida, leerAcceso, paraElCortafuegos } from './acceso';
 import { destinos as destinosSalida } from './salida';

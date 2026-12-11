@@ -46,6 +46,22 @@ describe('lo que necesita atención', () => {
 		expect(r.every((x) => x.gravedad === 'error' && x.href === '/sensors')).toBe(true);
 	});
 
+	it('un sensor retirado no sale como caído ni con sus avisos', () => {
+		expect(
+			armarAtencion({
+				sensores: [
+					sensor({
+						vivo: false,
+						retirado: '2026-11-30T17:01:00Z',
+						avisos: [{ gravedad: 'error', titulo: 'No container engine' }]
+					})
+				],
+				trampas: [],
+				salidas: []
+			})
+		).toEqual([]);
+	});
+
 	it('una salida que no entrega lleva a su ficha, con su error', () => {
 		expect(
 			armarAtencion({

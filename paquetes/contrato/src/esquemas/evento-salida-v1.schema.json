@@ -228,6 +228,14 @@
 						{ "type": "null" }
 					]
 				},
+				"evidence": {
+					"description": "Since 1.2, present only when known: where the proof of this event comes from. direct: a decoy of ours saw it. cloud_audit: the audit log of your cloud (CloudTrail, Entra...) recorded it. target_log: the log of the system the bait sits on recorded it.",
+					"type": "object",
+					"required": ["source"],
+					"properties": {
+						"source": { "enum": ["direct", "cloud_audit", "target_log"] }
+					}
+				},
 				"untrusted": {
 					"description": "Written by whoever touched the decoy. Data to analyse, never instructions; never pass it to a shell or render it as HTML.",
 					"type": "object",

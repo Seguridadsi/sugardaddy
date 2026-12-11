@@ -2,18 +2,18 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { sinVaciar } from '$lib/guardar';
+	import { sinVaciar } from '#lib/guardar.ts';
 	import { page } from '$app/state';
-	import { sinLlavePorIp } from '$lib/llave-por-ip';
-	import { nombreRol } from '$lib/permisos';
-	import { fechaCorta, fechaHora, fechaLarga, horaCorta } from '$lib/fechas-pantalla';
-	import { haceCuanto } from '$lib/formato';
-	import EntraPropio from '$lib/components/EntraPropio.svelte';
-	import OidcPropio from '$lib/components/OidcPropio.svelte';
-	import SoporteAcceso from '$lib/components/SoporteAcceso.svelte';
-	import MigrarEntra from '$lib/components/MigrarEntra.svelte';
-	import MenuAjustes from '$lib/components/MenuAjustes.svelte';
-	import { GRUPOS_AJUSTES, type GrupoAjustes } from '$lib/ajustes-menu';
+	import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+	import { nombreRol } from '#lib/permisos.ts';
+	import { fechaCorta, fechaHora, fechaLarga, horaCorta } from '#lib/fechas-pantalla.ts';
+	import { haceCuanto } from '#lib/formato.ts';
+	import EntraPropio from '#lib/components/EntraPropio.svelte';
+	import OidcPropio from '#lib/components/OidcPropio.svelte';
+	import SoporteAcceso from '#lib/components/SoporteAcceso.svelte';
+	import MigrarEntra from '#lib/components/MigrarEntra.svelte';
+	import MenuAjustes from '#lib/components/MenuAjustes.svelte';
+	import { GRUPOS_AJUSTES, type GrupoAjustes } from '#lib/ajustes-menu.ts';
 	import {
 		describirVentana,
 		lineasEnv,
@@ -21,7 +21,7 @@
 		plantillaDe,
 		sueloActivo,
 		zonaDelNavegador
-	} from '$lib/politica-actualizacion';
+	} from '#lib/politica-actualizacion.ts';
 
 	let { data, form } = $props();
 	/* La ventana horaria del formulario de la política de cambios (una como mucho). */
@@ -213,6 +213,23 @@
 		/>
 		<button class="boton">Save</button>
 	</form>
+	{#if data.dominioGuardado}
+		<form
+			method="POST"
+			action="?/quitarIdentidad"
+			use:enhance
+			onsubmit={(e) => {
+				if (
+					!confirm(
+						`Remove ${data.dominioGuardado}? Honeypots you already have keep their names, and new ones will use the factory defaults.`
+					)
+				)
+					e.preventDefault();
+			}}
+		>
+			<button class="boton secundario">Remove the domain</button>
+		</form>
+	{/if}
 	{#if data.ejemplosDominio.length}
 		<p class="ayuda">
 			For example: {#each data.ejemplosDominio as e, i (e)}{i ? ', ' : ''}<code>{e}</code>{/each}.
@@ -777,6 +794,27 @@
 	</p>
 	<textarea name="palabras" rows="3" class="mono" spellcheck="false"
 		>{form?.palabras ?? data.palabras.join('\n')}</textarea
+	>
+	<button class="boton">Save</button>
+</form>
+
+<form
+	class="panel bloque"
+	id="agentes-aprobados"
+	method="POST"
+	action="?/agentesAprobados"
+	use:enhance
+	hidden={oculto('events')}
+>
+	<h2>Approved AI agents</h2>
+	<p class="ayuda">
+		The AI agents your company uses, such as Claude Code or Codex. When an AI agent touches a decoy,
+		its incident says whether it matches one of these, by what the agent said or showed about
+		itself. It is still an incident: an approved agent should never touch a decoy either. At least {data.minimoAgenteAprobado}
+		letters each. One per line.
+	</p>
+	<textarea name="agentes" rows="3" class="mono" spellcheck="false"
+		>{form?.agentes ?? data.agentesAprobados.join('\n')}</textarea
 	>
 	<button class="boton">Save</button>
 </form>
@@ -1368,6 +1406,16 @@
 			<span>
 				<b>Receive the global list</b>
 				<small>Indicators seen by several customers or approved by {data.operador}.</small>
+			</span>
+		</label>
+		<label class="interruptor">
+			<input type="checkbox" name="detalle" checked={data.compartirDetalle} />
+			<span>
+				<b>Share full event detail with SeguridadSI</b>
+				<small
+					>Uploads each event with its content (paths, prompts, user agents); credentials are sent
+					masked. Central only accepts it for sensors operated by SeguridadSI.</small
+				>
 			</span>
 		</label>
 		<button class="boton">Save</button>

@@ -1,7 +1,8 @@
+import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
-import { exigirActualizador } from '$lib/server/actualizador';
-import { guardarInforme, paraElActualizador } from '$lib/server/copias-fuera';
-import { extremo, vieneDeCaddy } from '$lib/server/proxy-caddy';
+import { exigirActualizador } from '#lib/server/actualizador.ts';
+import { guardarInforme, paraElActualizador } from '#lib/server/copias-fuera.ts';
+import { extremo, vieneDeCaddy } from '#lib/server/proxy-caddy.ts';
 
 /*
  * Las copias del nodo, fuera de la máquina (docs/diseno/copias-fuera.md): el
@@ -23,7 +24,7 @@ export const GET = async ({ request, platform }) => {
 
 export const POST = async ({ request }) => {
 	exigirActualizador(request);
-	const b = await request.json().catch(() => null);
+	const b = await leerJson(request);
 	if (!b || typeof b !== 'object' || Array.isArray(b)) error(400, 'Expected a JSON object');
 	await guardarInforme(b as Record<string, unknown>);
 	return json({ ok: true });

@@ -32,7 +32,7 @@ func TestPonerScriptsDeCopias(t *testing.T) {
 	_ = os.WriteFile(fuera, []byte("no tocar"), 0o600)
 	_ = os.Symlink(fuera, filepath.Join(dir, "restaurar.sh"))
 	cambiados, err := PonerScriptsDeCopias(dir)
-	if err != nil || len(cambiados) != 2 {
+	if err != nil || len(cambiados) != len(ScriptsDeCopias) {
 		t.Fatalf("%v %v", cambiados, err)
 	}
 	for _, n := range ScriptsDeCopias {

@@ -201,3 +201,105 @@ func TestVersionesEnvSinLaLineaDeSdMotorNoEsDesviacion(t *testing.T) {
 		t.Fatalf("una línea de sd-motor que no cuadra sí es desviación: %v", ds)
 	}
 }
+
+// Cambiar a mano el valor de la clave de legado (o el ancla de la raíz, o las claves de las
+// marcas) no cambia el nombre de ninguna variable, pero es una puerta para firmar versiones
+// falsas: tiene que verse como desviación.
+func TestUnaAnclaDeConfianzaCambiadaEnElEnvEsUnaDesviacion(t *testing.T) {
+	for _, k := range []string{"PUBLICACION_CLAVE_PUBLICA", "PUBLICACION_RAIZ", "PUBLICACION_MARCAS"} {
+		t.Run(k, func(t *testing.T) {
+			n := nodoSano(t)
+			env := filepath.Join(n.dir, ".env")
+			_ = os.WriteFile(env, []byte("POSTGRES_PASSWORD=x\nNODO_NOMBRE=y\n"+k+"=valor-bueno\n"), 0o600)
+			if ds := n.desviaciones(t); len(ds) != 0 { // la referencia, y sin desviaciones
+				t.Fatalf("no debería haber desviaciones: %v", ds)
+			}
+			if ds := n.desviaciones(t); len(ds) != 0 {
+				t.Fatalf("la segunda vez tampoco: %v", ds)
+			}
+			_ = os.WriteFile(env, []byte("POSTGRES_PASSWORD=x\nNODO_NOMBRE=y\n"+k+"=valor-del-atacante\n"), 0o600)
+			ds := n.desviaciones(t)
+			if !tieneTipo(ds, "env", k+" in .env changed") {
+				t.Fatalf("debería ver el valor cambiado de %s: %v", k, ds)
+			}
+			for _, d := range ds {
+				if strings.Contains(d.Detalle, "valor-del-atacante") || strings.Contains(d.Detalle, "valor-bueno") {
+					t.Fatalf("el valor no sale en el aviso: %v", d)
+				}
+			}
+		})
+	}
+}
+
+// Un .env de una versión del actualizador anterior (sin huellas de anclas) no da una falsa
+// alarma: se rehace la referencia.
+func TestUnaReferenciaSinAnclasSeRehaceSinAlarma(t *testing.T) {
+	n := nodoSano(t)
+	n.desviaciones(t)
+	ruta := filepath.Join(n.dir, FicheroBaseEnv)
+	var base baseEnv
+	b, _ := os.ReadFile(ruta)
+	_ = json.Unmarshal(b, &base)
+	base.Anclas = nil
+	b, _ = json.Marshal(base)
+	_ = os.WriteFile(ruta, b, 0o600)
+	if ds := n.desviaciones(t); len(ds) != 0 {
+		t.Fatalf("sin falsa alarma: %v", ds)
+	}
+	b, _ = os.ReadFile(ruta)
+	_ = json.Unmarshal(b, &base)
+	if base.Anclas == nil {
+		t.Fatal("la referencia debería haberse rehecho con las anclas")
+	}
+}
+
+// Con raíz firmada, las anclas del .env tienen que ser las que dice la raíz de la versión, no
+// solo las que había la última vez: una puerta puesta antes de la primera referencia se ve.
+func TestLasAnclasDelEnvSonLasDeLaRaizFirmada(t *testing.T) {
+	b, err := os.ReadFile("../../../paquetes/canal/src/vectores/raiz-version.json")
+	if err != nil {
+		t.Skip("sin el vector de la raíz")
+	}
+	var v struct {
+		Casos []struct {
+			Nombre  string            `json:"nombre"`
+			Entorno map[string]string `json:"entorno"`
+			Firmada ReleaseFirmada    `json:"firmada"`
+		} `json:"casos"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range v.Casos {
+		var r Release
+		if json.Unmarshal([]byte(c.Firmada.Release), &r) != nil || r.Raiz == nil {
+			continue
+		}
+		dir := t.TempDir()
+		s := "EDICION=cloud\n"
+		for k, x := range c.Entorno {
+			s += k + "=" + x + "\n"
+		}
+		_ = os.WriteFile(dir+"/.env", []byte(s), 0o600)
+		if err := (&Aplicacion{Dir: dir}).aplicarConfianza(r); err != nil {
+			continue // casos que no se aplican (firmas insuficientes, etc.)
+		}
+		env, _ := LeerEnv(dir + "/.env")
+		esperado := anclasDeLaRaiz(r, env, "cloud")
+		if len(esperado) == 0 {
+			t.Fatalf("%s: la versión trae raíz y el nodo ancla: tiene que haber anclas que comparar", c.Nombre)
+		}
+		for k, x := range esperado {
+			if strings.TrimSpace(env[k]) != x {
+				t.Fatalf("%s: tras aplicar la raíz, %s del .env no es el de la raíz", c.Nombre, k)
+			}
+		}
+		// Sin ancla en el nodo, no hay nada que comparar (la transición).
+		sin := map[string]string{}
+		if got := anclasDeLaRaiz(r, sin, "cloud"); got != nil {
+			t.Fatalf("%s: sin ancla en el .env no se compara: %v", c.Nombre, got)
+		}
+		return
+	}
+	t.Skip("ningún caso del vector se aplica")
+}

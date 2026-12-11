@@ -7,8 +7,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { borrarAuditoriaDePrueba } from '../db/pruebas-auditoria';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 describe.skipIf(!process.env.DATABASE_URL)('API y MCP en Community', async () => {
 	process.env.LOGIN_LOCAL = '1';

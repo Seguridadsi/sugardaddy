@@ -12,7 +12,7 @@ import {
 	hechosDeSensor
 } from '@sugardaddy/contrato';
 import type { Hechos } from '@sugardaddy/contrato';
-import { ipPrincipal } from '$lib/mapa-despliegue';
+import { ipPrincipal } from '#lib/mapa-despliegue.ts';
 import type { schema as s } from './db';
 
 /* De la fila de un sensor, lo que cuenta para los hechos de su destino. */

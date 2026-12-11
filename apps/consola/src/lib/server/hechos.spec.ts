@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { camposDelSensor } from '$lib/destinos';
+import { camposDelSensor } from '#lib/destinos.ts';
 import { hechosDe, ipDeLaMaquina, type SensorDeHechos } from './hechos';
 
 const sensor = (direcciones: unknown, red: string | null = null, extra = {}): SensorDeHechos => ({

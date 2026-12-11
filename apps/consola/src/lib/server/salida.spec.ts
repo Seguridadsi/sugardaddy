@@ -1,7 +1,7 @@
 /* La prueba de salida del nodo (salida.ts): qué destinos, cómo cuenta y qué dice al fallar. */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({ env: {} }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: {} }));
 const { destinos, motivo, probar, proxyPresente } = await import('./salida');
 
 describe('salida a internet del nodo', () => {

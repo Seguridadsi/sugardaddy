@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { puede, type Permiso } from '$lib/permisos';
+import { puede, type Permiso } from '#lib/permisos.ts';
 
-export { ROLES, type Rol } from '$lib/permisos';
+export { ROLES, type Rol } from '#lib/permisos.ts';
 
 /* Para las acciones: un formulario no pasa por el `load`, así que cada acción se protege sola. */
 export function exigir(locals: App.Locals, permiso: Permiso) {

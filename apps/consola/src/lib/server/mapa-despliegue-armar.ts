@@ -13,8 +13,8 @@ import type {
 	Puerto,
 	DescripcionDestino
 } from '@sugardaddy/contrato';
-import { camposDe, nombreTipoDestino } from '$lib/destinos';
-import { ENTORNO_ETIQUETA, esEntorno } from '$lib/entorno';
+import { camposDe, nombreTipoDestino } from '#lib/destinos.ts';
+import { ENTORNO_ETIQUETA, esEntorno } from '#lib/entorno.ts';
 import {
 	enumerar,
 	esIp,
@@ -29,7 +29,7 @@ import {
 	type SistemaMapa,
 	type TrampaMapa,
 	type ZonaMapa
-} from '$lib/mapa-despliegue';
+} from '#lib/mapa-despliegue.ts';
 import { tipoDeServicio } from '@sugardaddy/estilo/pictogramas';
 import type { EstadoVisible, Visible } from './colocacion';
 

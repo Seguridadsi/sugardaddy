@@ -1,13 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { exigir } from '$lib/server/auth/permisos';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	cambiarPolitica,
 	estadoSensoresMtls,
 	huellaCertificado,
 	leerPolitica,
 	raizSensores
-} from '$lib/server/ca-sensores';
-import { estadoClave } from '$lib/server/secretos';
+} from '#lib/server/ca-sensores.ts';
+import { estadoClave } from '#lib/server/secretos.ts';
 
 /* Los certificados de cliente de los sensores remotos (docs/diseno/mtls-sensores.md). */
 export const load = async ({ locals }) => {

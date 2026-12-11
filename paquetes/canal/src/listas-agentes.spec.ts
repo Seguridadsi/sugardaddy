@@ -1,6 +1,7 @@
 import { createPrivateKey, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+	AGENTES_IA,
 	construirListasAgentes,
 	firmarDelegacion,
 	generarClaves,
@@ -34,6 +35,9 @@ function fuente() {
 	consolas.push('5.9.9.1,9119,hermes,title,"Hermes, login",AS1,DE,2026-11-21,yes');
 	consolas.push('5.9.9.2,80,artex,title,x,AS398823,US,2026-11-21,');
 	consolas.push('5.9.9.3,50080,agent-zero,title,Agent Zero,AS1,GB,2026-11-10,');
+	/* Hermes Agent es un agente general expuesto, no un panel de ataque (como Agent Zero). */
+	consolas.push('5.9.9.4,9119,hermes,title,Hermes,AS1,DE,2026-11-21,');
+	consolas.push('5.9.9.5,9119,hermes-agent,title,Hermes,AS1,DE,2026-11-21,');
 	consolas.push('10.0.0.1,80,artex,title,x,AS1,US,2026-11-21,');
 	/* La misma IP con dos paneles: el visto más reciente manda. */
 	consolas.push('5.9.0.1,9119,hermes,title,x,AS1,DE,2026-11-22,');
@@ -75,10 +79,103 @@ describe('listas de ThreatDefence: construir', () => {
 		]);
 	});
 
-	it('quita cebos, la red de cebos, Agent Zero y lo privado, y los cebos tampoco van en informes', () => {
+	it('pone nombre a los frameworks que trae la fuente desde 6bb1bad, y valen al leerlas', () => {
+		const f = fuente();
+		const nuevos: [string, string][] = [
+			['autocve', 'AutoCVE'],
+			['vulnerator-ai', 'Vulnerator AI'],
+			['cyberstrike', 'CyberStrike'],
+			['decepticon', 'Decepticon'],
+			['aida', 'AIDA'],
+			['bugtraceai', 'BugTraceAI'],
+			['chufeng', 'Chufeng Agent Core'],
+			['z3r0', 'Z3r0'],
+			['airecon', 'AIRecon'],
+			['cyber-harness', 'cyber-harness'],
+			['luan1aoagent', 'LuaN1aoAgent'],
+			['open-kritt', 'open-kritt'],
+			['pentest-copilot', 'pentest-copilot'],
+			['pentest-harness', 'pentest-harness'],
+			['redcell', 'REDCELL'],
+			['t3mp3st', 'T3MP3ST'],
+			['vigilo', 'Vigilo'],
+			['wormxgpt', 'WormXGPT']
+		];
+		nuevos.forEach(([fw], i) => {
+			f.consolas += `5.10.0.${i + 1},8080,${fw},title,x,AS1,DE,2026-11-20,\n`;
+		});
+		const l = construirListasAgentes(f);
+		nuevos.forEach(([, nombre], i) => {
+			expect(l.consolas[`5.10.0.${i + 1}`]).toEqual([nombre, 8080, '2026-11-20']);
+			expect(AGENTES_IA).toContain(nombre);
+		});
+		const leidas = validarListasAgentes(JSON.parse(conEmitida(l)));
+		expect(leidas.ok).toBe(true);
+		if (leidas.ok) expect(Object.keys(leidas.listas.consolas)).toHaveLength(120 + nuevos.length);
+	});
+
+	it('pone nombre a los agentes y slugs alternativos, y valen al leerlas', () => {
+		const f = fuente();
+		const nuevos: [string, string][] = [
+			['viper', 'Viper'],
+			['deepaudit', 'DeepAudit'],
+			['vulnclaw', 'VulnClaw'],
+			['strikeagent-atkbrain', 'StrikeAgent AtkBrain-Flash'],
+			['muteki', 'Muteki'],
+			['sapper-v2', 'sapper-v2'],
+			['agenticpentest', 'AgenticPentest'],
+			['chufeng-agent-core', 'Chufeng Agent Core']
+		];
+		nuevos.forEach(([fw], i) => {
+			f.consolas += `5.11.0.${i + 1},8787,${fw},title,x,AS1,DE,2026-12-08,\n`;
+		});
+		const l = construirListasAgentes(f);
+		nuevos.forEach(([, nombre], i) => {
+			expect(l.consolas[`5.11.0.${i + 1}`]).toEqual([nombre, 8787, '2026-12-08']);
+			expect(AGENTES_IA).toContain(nombre);
+		});
+		const leidas = validarListasAgentes(JSON.parse(conEmitida(l)));
+		expect(leidas.ok).toBe(true);
+		if (leidas.ok) expect(Object.keys(leidas.listas.consolas)).toHaveLength(120 + nuevos.length);
+	});
+
+	it('lleva la confianza y la fecha de revisión de las consolas, sin tocar sus filas', () => {
+		const f = fuente();
+		f.consolas += '5.8.0.1,9119,artex,basic auth realm (probable),x,AS1,DE,2026-11-21,\n';
+		const l = construirListasAgentes(f);
+		expect(l.consolasProbables).toEqual(['5.8.0.1']);
+		/* 90 días después de la fecha del commit. */
+		expect(l.revisarConsolas).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		/* Las filas siguen de tres campos y las de informes de seis: un nodo viejo las descartaría. */
+		expect(l.consolas['5.8.0.1']).toHaveLength(3);
+		expect(Object.values(l.informes).every((i) => i.length === 6)).toBe(true);
+		const leidas = validarListasAgentes(JSON.parse(conEmitida(l)));
+		expect(leidas.ok).toBe(true);
+		if (leidas.ok) {
+			expect(leidas.listas.consolasProbables).toEqual(['5.8.0.1']);
+			expect(leidas.listas.revisarConsolas).toBe(l.revisarConsolas);
+		}
+		/* Lo que no es una IP de las consolas o una fecha, no pasa. */
+		const mala = {
+			...JSON.parse(conEmitida(l)),
+			consolasProbables: ['1.1.1.1', 7],
+			revisarConsolas: 'mañana'
+		};
+		const m = validarListasAgentes(mala);
+		expect(m.ok).toBe(true);
+		if (m.ok) {
+			expect(m.listas.consolasProbables).toEqual([]);
+			expect(m.listas.revisarConsolas).toBeUndefined();
+		}
+	});
+
+	it('quita cebos, la red de cebos, Agent Zero, Hermes y lo privado, y los cebos tampoco van en informes', () => {
 		const l = construirListasAgentes(fuente());
 		expect(Object.keys(l.consolas)).toHaveLength(120);
-		expect(l.consolas['5.9.0.1']).toEqual(['Hermes Agent', 9119, '2026-11-22']);
+		/* Hermes ya no es consola: la IP se queda con el panel de ARTEX. */
+		expect(l.consolas['5.9.0.1']).toEqual(['ARTEX', 8787, '2026-11-20']);
+		expect(l.consolas['5.9.9.4']).toBeUndefined();
+		expect(l.consolas['5.9.9.5']).toBeUndefined();
 		expect(l.consolas['5.9.9.1']).toBeUndefined();
 		expect(l.consolas['5.9.9.2']).toBeUndefined();
 		expect(l.consolas['5.9.9.3']).toBeUndefined();

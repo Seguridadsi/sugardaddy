@@ -43,3 +43,4 @@ apps/movil/android/app/google-services.json
 
 # Las diapositivas del informe ejecutivo las escribe contenido.py: formatearlas a mano no sirve.
 docs/negocio/informe-ejecutivo/diapositivas/project/
+apps/consola/src/lib/quien-es-firmas-td.json

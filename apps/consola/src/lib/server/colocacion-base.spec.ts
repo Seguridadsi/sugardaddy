@@ -25,8 +25,8 @@ try {
 } catch {
 	hayBase = false;
 }
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 /* Lo que autoriza el panel: lo cambia cada prueba. */
 const autorizadosAhora = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock('./catalogo', async (original) => ({

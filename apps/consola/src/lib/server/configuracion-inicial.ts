@@ -3,7 +3,7 @@
  * sola clave de `ajustes`, y los hechos del nodo leídos de donde ya viven.
  */
 import { eq, sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/entorno.ts';
 import {
 	MANUALES,
 	OMITIBLES,
@@ -13,7 +13,7 @@ import {
 	type Guardado,
 	type Hechos,
 	type IdPaso
-} from '$lib/configuracion-inicial';
+} from '#lib/configuracion-inicial.ts';
 import { leerAcceso } from './acceso';
 import { autoActualizar } from './consultas';
 import { db, schema as s } from './db';

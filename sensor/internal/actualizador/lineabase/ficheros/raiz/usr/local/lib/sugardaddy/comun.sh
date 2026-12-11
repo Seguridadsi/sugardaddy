@@ -82,9 +82,43 @@ dns_lan() {
 	resolvectl dns "$i" 2>/dev/null | sed 's/^[^:]*: *//' | tr -s ' '
 }
 
+# Una línea sin caracteres de control (escapes ANSI, retornos de carro…): lo que viene de la red
+# (el panel, un proxy) y acaba en la pantalla de la consola o en un fichero de estado no puede
+# redibujarla ni falsear lo que dice.
+sin_control() { tr -d '\000-\037\177'; }
+
 alta_hecha() { [[ -s $SD_ESTADO/alta ]]; }
 preparada() { [[ -f $SD_ESTADO/preparado ]]; }
 valor_alta() { sed -n "s/^$1=//p" "$SD_ESTADO/alta" 2>/dev/null | head -1; }
+
+# La versión firmada que se va a instalar no puede ser anterior a la mínima de la primera
+# etapa que lleva esta imagen (SD_VERSION_MINIMA de etapa1.sh, la misma que exige en Cloud):
+# una versión antigua con firma buena (la sirve quien esté en medio, p. ej. un proxy que
+# inspecciona TLS) dejaría la máquina con fallos ya corregidos. Número a número, como texto
+# de cifras sin ceros a la izquierda: sin aritmética, sin desbordes ni octales. Sin mínima
+# legible o con una versión que no es X.Y.Z, no se acepta nada.
+version_aceptable() {
+	local v="${1:-}" a b x y i
+	[[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || return 1
+	a="${v%%-*}"
+	b="$(sed -n "s/^SD_VERSION_MINIMA='\([0-9][0-9.]*\)'\$/\1/p" "${SD_ETAPA1:-/usr/local/lib/sugardaddy/etapa1.sh}" 2>/dev/null | head -1)"
+	[[ $b =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+	for i in 1 2 3; do
+		x="${a%%.*}" y="${b%%.*}"
+		a="${a#*.}" b="${b#*.}"
+		x="${x#"${x%%[!0]*}"}" y="${y#"${y%%[!0]*}"}"
+		x="${x:-0}" y="${y:-0}"
+		if [[ ${#x} -ne ${#y} ]]; then
+			[[ ${#x} -gt ${#y} ]]
+			return
+		fi
+		if [[ $x != "$y" ]]; then
+			[[ $x > $y ]]
+			return
+		fi
+	done
+	return 0
+}
 
 # Proxy de salida (docs/diseno/proxy-salida.md): lo pone la opción 8 de la pantalla
 # (o el alta desatendida) con el script «proxy». Se lee, no se ejecuta.

@@ -82,6 +82,21 @@ CLAVES=""
 if [[ -f "$AQUI/PUBLICACION_CLAVES" ]]; then
 	CLAVES="$(tr -d '[:space:]' < "$AQUI/PUBLICACION_CLAVES")"
 fi
+# Y el ancla de la raíz de firma (docs/diseno/firmas-raiz.md §2), si construir-community.sh la dejó:
+# un Community nuevo la lleva desde la instalación, no solo con su primera actualización.
+RAIZ=""
+if [[ -f "$AQUI/PUBLICACION_RAIZ" ]]; then
+	RAIZ="$(tr -d '[:space:]' < "$AQUI/PUBLICACION_RAIZ")"
+	[[ -z "$RAIZ" || "$RAIZ" =~ ^[0-9]+:[A-Za-z0-9+/=,]+$ ]] || { echo "PUBLICACION_RAIZ is malformed"; exit 1; }
+fi
+# Y las de la marca de tiempo, si hay un fichero PUBLICACION_MARCAS al lado (solo públicas): así
+# una instalación desde la fuente ya sabe comprobar la marca y no depende de la firma de legado.
+# Sin fichero no se escribe nada: el nodo se queda como siempre.
+MARCAS=""
+if [[ -f "$AQUI/PUBLICACION_MARCAS" ]]; then
+	MARCAS="$(tr -d '[:space:]' < "$AQUI/PUBLICACION_MARCAS")"
+	[[ "$MARCAS" =~ ^[A-Za-z0-9+/=]+(,[A-Za-z0-9+/=]+)*$ ]] || { echo "PUBLICACION_MARCAS is malformed"; exit 1; }
+fi
 cat > "$AQUI/imagenes.env" <<ENV
 SUGARDADDY_VERSION=$V
 CONSOLA_IMAGEN=sugardaddy-consola:$V
@@ -89,6 +104,8 @@ SENSOR_IMAGEN=sugardaddy-sensor:$V
 ACTUALIZADOR_IMAGEN=sugardaddy-actualizador:$V
 PUBLICACION_CLAVE_PUBLICA=$CLAVE_PUB
 PUBLICACION_CLAVES=$CLAVES
+PUBLICACION_RAIZ=$RAIZ
+$([[ -z "$MARCAS" ]] || echo "PUBLICACION_MARCAS=$MARCAS")
 ENV
 
 echo

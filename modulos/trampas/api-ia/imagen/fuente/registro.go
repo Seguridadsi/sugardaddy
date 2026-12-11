@@ -444,6 +444,9 @@ func (r *registrador) escribir(e evento) {
 	r.omitir(e, b, motivo, ahora)
 }
 
+// maxAgenteCompacta: tope del User-Agent en la versión compacta, ya codificado.
+const maxAgenteCompacta = 200
+
 // versionCompacta: lo esencial de un evento grave (quién, desde dónde, qué
 // pide, qué modelo y hacia dónde, y por qué es grave), en unos 600 bytes.
 func versionCompacta(e evento) evento {
@@ -458,7 +461,9 @@ func versionCompacta(e evento) evento {
 		Modelo:  recortarCodificado(e.Modelo, maxTextoCompacta),
 		Destino: recortarCodificado(e.Destino, maxTextoCompacta),
 		Grave:   e.Grave,
-		Aviso:   avisoCompacta,
+		// El User-Agent delata a la herramienta o al agente de IA: que no se pierda en el resumen.
+		UserAgent: recortarCodificado(e.UserAgent, maxAgenteCompacta),
+		Aviso:     avisoCompacta,
 	}
 }
 
@@ -565,6 +570,13 @@ func (r *registrador) emitir(e *evento, b bolsa, ahora time.Time) bool {
 	r.buf.Reset()
 	if err := r.enc.Encode(e); err != nil {
 		return false
+	}
+	if r.buf.Len() > maxLineaRegistro {
+		acotarEvento(e)
+		r.buf.Reset()
+		if err := r.enc.Encode(e); err != nil {
+			return false
+		}
 	}
 	n := int64(r.buf.Len())
 	if r.topeDia > 0 && r.bytesDia+n > r.topeDia-r.margen/2 {

@@ -7,8 +7,8 @@
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { nombreRol } from '$lib/permisos';
-	import { fechaHora } from '$lib/fechas-pantalla';
+	import { nombreRol } from '#lib/permisos.ts';
+	import { fechaHora } from '#lib/fechas-pantalla.ts';
 
 	type Soporte = {
 		estado: 'cerrado' | 'solicitado' | 'abierto' | 'rechazado';

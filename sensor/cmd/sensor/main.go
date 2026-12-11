@@ -330,6 +330,9 @@ func main() {
 	// Las sesiones que dicen las trampas, contra lo que ve la máquina (ZS-7, sesiones.go).
 	s.sesiones = nuevasSesiones(s.fotoConexiones)
 	go s.sesiones.correr(ctx)
+	// La falta de memoria de las trampas, por los eventos «oom» del motor (por sd-motor, con el
+	// filtro que él fuerza): la bandera de inspect se borra al reiniciarse la trampa.
+	go despliegue.VigilarMemoria(ctx, s.docker)
 	s.correr(ctx)
 }
 
@@ -697,6 +700,13 @@ func (s *sensor) hechos() map[string]any {
 	// Si sale a internet por un proxy (docs/diseno/proxy-salida.md): se lo pone su
 	// instalador en el entorno. Solo si o no: la dirección puede llevar contraseña.
 	h["proxy.presente"] = map[string]any{"valor": proxyPresente(os.Getenv)}
+	// Si la consola dijo una versión mínima o un protocolo que este sensor no
+	// cumple (cabeceras del plan). Campo aditivo: sigue funcionando igual.
+	if s.consola == nil {
+		// Pruebas que arman un sensor sin consola.
+	} else if m := s.consola.ProblemaDeCompatibilidad(); m != "" {
+		h["sensor.compatibilidad"] = &motor.Hecho{Valor: false, Motivo: m}
+	}
 	// Lo que la máquina dice de sí misma (el disco cifrado del appliance; anfitrion.go).
 	for k, v := range hechosDelAnfitrion(s.opc.Datos) {
 		h[k] = v
@@ -1167,12 +1177,14 @@ func escuchar(dir string, durante time.Duration) int {
 	return 0
 }
 
-// sondear sale con 0 si llega a dir y con 1 si no. Una conexión rechazada
-// también cuenta como que llega (el paquete llegó al otro lado; puede que
-// aún no escuche): con el aislamiento de Docker los paquetes se descartan y
-// lo que se ve es un tiempo de espera agotado.
+// sondear sale con 0 si llega a dir y con 1 si no. Solo cuenta que llega una conexión
+// aceptada. Una rechazada no: el cortafuegos del nodo contesta con un RST a lo que sale de
+// una trampa (SD-TRAMPAS-SALIDA, que en DOCKER-USER se ve antes que el descarte del
+// aislamiento entre trampas), y ese RST era indistinguible del de un puerto cerrado. Así la
+// consola avisaba «the decoys can see each other» en un puente que sí las aísla (KEBAPS,
+// 2026-12-05, comprobado con enable_icc=false y la regla de descarte contando paquetes).
+// Los rechazos del principio se reintentan: la otra mitad puede no haber abierto aún.
 func sondear(dir string) int {
-	rechazada := false
 	for i := 0; i < 5; i++ {
 		c, err := net.DialTimeout("tcp", dir, 2*time.Second)
 		if err == nil {
@@ -1180,14 +1192,10 @@ func sondear(dir string) int {
 			return 0
 		}
 		if errors.Is(err, syscall.ECONNREFUSED) {
-			rechazada = true
 			time.Sleep(300 * time.Millisecond)
 			continue
 		}
 		break
-	}
-	if rechazada {
-		return 0
 	}
 	return 1
 }

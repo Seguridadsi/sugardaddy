@@ -73,6 +73,17 @@ export type ListasAgentes = {
 	 * (AS398823, su issue #21). No entran en las otras dos, y el nodo las vuelve a quitar.
 	 */
 	honeypots: string[];
+	/*
+	 * Punto 8 (2026-12-10). Opcionales, y en lista aparte a propósito: las filas de `consolas`
+	 * siguen con sus tres campos (un nodo viejo descarta toda fila de otro largo) y un nodo viejo,
+	 * que reconstruye la lista solo con los campos que conoce, ignora lo que no conoce.
+	 * - `consolasProbables`: IP de `consolas` cuya detección la fuente da por probable
+	 *   («basic auth realm (probable)»); el resto se da por segura.
+	 * - `revisarConsolas`: desde cuándo conviene volver a mirar las consolas (90 días tras el
+	 *   commit): un panel expuesto cambia de manos en semanas.
+	 */
+	consolasProbables?: string[];
+	revisarConsolas?: string;
 };
 
 /*
@@ -91,8 +102,12 @@ export const huellaListasAgentes = (texto: string) =>
 
 /* ---------- construir desde la fuente ---------- */
 
-/* Sus nombres de framework -> los nuestros (AGENTES_IA). Agent Zero no: es un agente general. */
-const NOMBRES: Record<string, string> = {
+/*
+ * Sus nombres de framework (la columna `framework` de sus CSV) -> los nuestros (AGENTES_IA).
+ * Un nombre por cada slug que usan sus indicadores o sus consolas: sin él, el agente no se
+ * nombra. Agent Zero no está a propósito: es un agente general.
+ */
+export const NOMBRES_FRAMEWORK: Record<string, string> = {
 	artex: 'ARTEX',
 	antifox: 'AntiFox',
 	hexstrike: 'HexStrike',
@@ -103,8 +118,105 @@ const NOMBRES: Record<string, string> = {
 	pentagi: 'PentAGI',
 	cairn: 'Cairn',
 	strix: 'Strix',
-	hermes: 'Hermes Agent'
+	hermes: 'Hermes Agent',
+	/* Los que trae la fuente desde 6bb1bad; los nombres, los de su exposure/README.md. */
+	autocve: 'AutoCVE',
+	'vulnerator-ai': 'Vulnerator AI',
+	cyberstrike: 'CyberStrike',
+	decepticon: 'Decepticon',
+	aida: 'AIDA',
+	bugtraceai: 'BugTraceAI',
+	chufeng: 'Chufeng Agent Core',
+	z3r0: 'Z3r0',
+	airecon: 'AIRecon',
+	'cyber-harness': 'cyber-harness',
+	luan1aoagent: 'LuaN1aoAgent',
+	'open-kritt': 'open-kritt',
+	'pentest-copilot': 'pentest-copilot',
+	'pentest-harness': 'pentest-harness',
+	redcell: 'REDCELL',
+	t3mp3st: 'T3MP3ST',
+	vigilo: 'Vigilo',
+	wormxgpt: 'WormXGPT',
+	/*
+	 * Agentes que aún no tenían nombre (2026-12-08), y slugs alternativos que difieren de los
+	 * de ThreatDefence para el mismo agente.
+	 */
+	viper: 'Viper',
+	deepaudit: 'DeepAudit',
+	vulnclaw: 'VulnClaw',
+	'strikeagent-atkbrain': 'StrikeAgent AtkBrain-Flash',
+	muteki: 'Muteki',
+	'sapper-v2': 'sapper-v2',
+	agenticpentest: 'AgenticPentest',
+	'hermes-agent': 'Hermes Agent',
+	'chufeng-agent-core': 'Chufeng Agent Core',
+	/*
+	 * El resto de los slugs de iocs/indicators.csv de b82d006 (2026-12-10), con el nombre del
+	 * título de su carpeta en frameworks/. Los que ya tenían nombre en quien-es-agentes.ts
+	 * (Pensar Apex, Blitz Strike…) lo conservan.
+	 */
+	'agentic-bug-hunter': 'Agentic Bug Hunter',
+	apex: 'Pensar Apex',
+	ares: 'Ares',
+	'aria-x': 'ARIA-X',
+	artemis: 'ARTEMIS',
+	autopentester: 'AutoPentester',
+	autopt: 'AutoPT',
+	blitzstrike: 'Blitz Strike',
+	breachweave: 'BreachWeave',
+	'burp-ai-agent': 'Burp AI Agent',
+	cai: 'CAI',
+	cain: 'Cain',
+	'chying-agent': 'CHYing-agent',
+	clearwing: 'Clearwing',
+	clpz: 'CLPZ',
+	cochise: 'Cochise',
+	'ctf-agent': 'CTF Agent',
+	'cyber-autoagent': 'Cyber-AutoAgent',
+	cybermes: 'Cybermes',
+	darkmoon: 'DarkMoon',
+	'deadend-cli': 'Deadend CLI',
+	'exploit-agent': 'exploit_agent',
+	'ghostcrew-pentestagent': 'PentestAgent (GH05TCREW)',
+	guardian: 'Guardian',
+	'h-pentest': 'H-Pentest',
+	hackingbuddygpt: 'hackingBuddyGPT',
+	hacksynth: 'HackSynth',
+	/* Una copia de HexStrike con su propio nombre: casi siempre comparte indicadores con ella. */
+	'hexstrike-redteam': 'Hexstrike-redteam',
+	incalmo: 'Incalmo',
+	kaligpt: 'KaliGPT',
+	lazyown: 'LazyOwn',
+	'mcp-kali-server': 'MCP Kali Server',
+	mitsu: 'Mitsu',
+	nebula: 'Nebula',
+	neurosploit: 'NeuroSploit',
+	numasec: 'numasec',
+	nyxstrike: 'NyxStrike',
+	openhack: 'OpenHack',
+	'pentest-agent-suite': 'Pentest Agent Suite',
+	'pentest-ai': 'pentest-ai',
+	pentestagent: 'PentestAgent',
+	pentestcode: 'PentestCode',
+	pentesterflow: 'PentesterFlow',
+	pentestgpt: 'PentestGPT',
+	'prompt-packs': 'Offensive prompt packs',
+	raptor: 'RAPTOR',
+	redai: 'RedAI',
+	'sage-mythic': 'Sage (Mythic)',
+	shannon: 'Shannon',
+	virga: 'virga',
+	vulnbot: 'VulnBot',
+	zerosecurity: '0security'
 };
+const NOMBRES = NOMBRES_FRAMEWORK;
+/*
+ * Agentes generales que alguien deja abiertos: una consola expuesta no es un panel de ataque
+ * (su exposure/README.md lo dice de Hermes Agent y de Agent Zero). No entran en `consolas`;
+ * sus User-Agent y sus informes de operador sí se reconocen.
+ */
+export const AGENTES_GENERALES = new Set(['hermes', 'hermes-agent', 'agent-zero']);
 const REDES_CEBO = new Set(['AS398823']);
 const AGENTES = new Set<string>(AGENTES_IA);
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -202,6 +314,7 @@ export function construirListasAgentes(e: {
 	if (!FECHA_HORA.test(e.fecha)) throw new Error('the commit date is not an ISO date');
 	const honeypots = new Set<string>();
 	const consolas = new Map<string, ConsolaAgente>();
+	const probables = new Set<string>();
 	for (const f of leerCsv(e.consolas)) {
 		const ip = ipPublica(f.address);
 		if (!ip) continue;
@@ -209,14 +322,18 @@ export function construirListasAgentes(e: {
 			honeypots.add(ip);
 			continue;
 		}
-		const agente = NOMBRES[(f.framework ?? '').trim().toLowerCase()];
+		const slug = (f.framework ?? '').trim().toLowerCase();
+		const agente = AGENTES_GENERALES.has(slug) ? undefined : NOMBRES[slug];
 		if (!agente) continue;
 		const visto = fechaDe(f.last_seen);
 		const previa = consolas.get(ip);
+		const probable = /probable/i.test(f.matched_on ?? '');
 		/* Una IP con varios paneles: el visto más reciente manda. */
 		if (!previa || (visto ?? '') > (previa[2] ?? '')) {
 			const p = Number((f.port ?? '').trim());
 			consolas.set(ip, [agente, Number.isInteger(p) && p > 0 && p < 65536 ? p : null, visto]);
+			if (probable) probables.add(ip);
+			else probables.delete(ip);
 		}
 	}
 	const informes = new Map<string, InformeAgente>();
@@ -266,7 +383,11 @@ export function construirListasAgentes(e: {
 		consolas: orden(consolas),
 		informes: orden(informes),
 		redes: orden(redes),
-		honeypots: [...honeypots].sort()
+		honeypots: [...honeypots].sort(),
+		...(probables.size
+			? { consolasProbables: [...probables].filter((ip) => consolas.has(ip)).sort() }
+			: {}),
+		revisarConsolas: new Date(Date.parse(e.fecha) + 90 * 86_400_000).toISOString().slice(0, 10)
 	};
 }
 
@@ -382,7 +503,17 @@ export function validarListasAgentes(x: unknown): Leidas | Rechazo {
 			consolas,
 			informes,
 			redes,
-			honeypots: [...cebos].sort()
+			honeypots: [...cebos].sort(),
+			...(Array.isArray(x.consolasProbables)
+				? {
+						consolasProbables: x.consolasProbables
+							.filter((ip): ip is string => typeof ip === 'string' && ip in consolas)
+							.sort()
+					}
+				: {}),
+			...(typeof x.revisarConsolas === 'string' && FECHA.test(x.revisarConsolas)
+				? { revisarConsolas: x.revisarConsolas }
+				: {})
 		}
 	};
 }

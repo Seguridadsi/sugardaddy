@@ -4,6 +4,7 @@ package docker
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -344,6 +345,11 @@ func (c *Cliente) llamarCon(ctx context.Context, metodo, ruta string, cuerpo, sa
 	}
 }
 
+// TopeRespuestaJSON: lo máximo que se decodifica de una respuesta del motor. El socket es
+// local y de confianza, pero un motor roto o sustituido no debe poder llenar la memoria del
+// actualizador (un nodo con cientos de contenedores no pasa de unos pocos MiB).
+const TopeRespuestaJSON = 16 << 20
+
 // pedir hace una petición tal cual, con la ruta completa.
 func (c *Cliente) pedir(ctx context.Context, metodo, ruta string, cuerpo, salida any, cabeceras map[string]string) error {
 	var r io.Reader
@@ -373,11 +379,11 @@ func (c *Cliente) pedir(ctx context.Context, metodo, ruta string, cuerpo, salida
 		var m struct {
 			Message string `json:"message"`
 		}
-		_ = json.NewDecoder(resp.Body).Decode(&m)
+		_ = json.NewDecoder(io.LimitReader(resp.Body, TopeRespuestaJSON)).Decode(&m)
 		return &ErrAPI{Codigo: resp.StatusCode, Mensaje: m.Message}
 	}
 	if salida != nil {
-		return json.NewDecoder(resp.Body).Decode(salida)
+		return json.NewDecoder(io.LimitReader(resp.Body, TopeRespuestaJSON)).Decode(salida)
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return nil
@@ -777,6 +783,104 @@ func (c *Cliente) ListarConEtiqueta(ctx context.Context, etiqueta string) ([]Con
 	var lista []Contenedor
 	err := c.llamar(ctx, http.MethodGet, "/containers/json?all=1&filters="+url.QueryEscape(string(filtro)), nil, &lista)
 	return lista, err
+}
+
+// EventoOOM: el motor mató un contenedor por falta de memoria (evento «oom»).
+type EventoOOM struct {
+	// Trampa: el valor de la etiqueta sugardaddy.trampa del contenedor.
+	Trampa string
+	// Contenedor: su id.
+	Contenedor string
+	Hora       time.Time
+}
+
+// topeLineaEvento: lo más que puede ocupar una línea de eventos.
+const topeLineaEvento = 256 << 10
+
+// EtiquetaTrampaEventos: la etiqueta por la que se filtran los eventos (la de despliegue).
+const etiquetaTrampaEventos = "sugardaddy.trampa"
+
+// EventosOOM abre el flujo de eventos de falta de memoria de las trampas desde desde (cero:
+// solo lo que pase a partir de ahora) y llama a f con cada uno hasta que el flujo se corta
+// (el motor, sd-motor al llegar a su tope de duración, o el contexto). Devuelve el error de
+// lectura, o nil si el flujo acabó limpio. sd-motor pone su propio filtro (el mismo que se
+// pide aquí): no se puede pedir otra cosa por su socket.
+func (c *Cliente) EventosOOM(ctx context.Context, desde time.Time, f func(EventoOOM)) error {
+	n, err := c.Negociar(ctx)
+	if err != nil {
+		return err
+	}
+	filtro, _ := json.Marshal(map[string][]string{
+		"type": {"container"}, "event": {"oom"}, "label": {etiquetaTrampaEventos},
+	})
+	q := url.Values{"filters": {string(filtro)}}
+	if !desde.IsZero() {
+		q.Set("since", strconv.FormatInt(desde.Unix(), 10))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/v"+n.API+"/events?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		var m struct {
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&m)
+		return &ErrAPI{Codigo: resp.StatusCode, Mensaje: m.Message}
+	}
+	// Un evento ocupa unos cientos de bytes y el motor manda uno por línea: se lee por líneas con tope
+	// (un motor roto o un flujo sin saltos de línea no puede llenar la memoria con un solo «evento»), y
+	// el flujo entero también tiene tope (se reabre desde la última hora).
+	return leerEventosOOM(io.LimitReader(resp.Body, 64<<20), func() bool { return ctx.Err() != nil }, f)
+}
+
+// leerEventosOOM lee por líneas, con tope, el flujo de eventos del motor y llama a f con los de falta
+// de memoria de una trampa. cancelado dice si el contexto ya está cancelado (un corte entonces no es un error).
+func leerEventosOOM(r io.Reader, cancelado func() bool, f func(EventoOOM)) error {
+	lineas := bufio.NewScanner(r)
+	lineas.Buffer(make([]byte, 0, 4<<10), topeLineaEvento)
+	for lineas.Scan() {
+		linea := bytes.TrimSpace(lineas.Bytes())
+		if len(linea) == 0 {
+			continue
+		}
+		var e struct {
+			Type     string `json:"Type"`
+			Action   string `json:"Action"`
+			Status   string `json:"status"`
+			Time     int64  `json:"time"`
+			TimeNano int64  `json:"timeNano"`
+			Actor    struct {
+				ID         string            `json:"ID"`
+				Attributes map[string]string `json:"Attributes"`
+			} `json:"Actor"`
+		}
+		if err := json.Unmarshal(linea, &e); err != nil {
+			return err
+		}
+		accion := e.Action
+		if accion == "" {
+			accion = e.Status
+		}
+		trampa := e.Actor.Attributes[etiquetaTrampaEventos]
+		if (e.Type != "" && e.Type != "container") || accion != "oom" || trampa == "" {
+			continue
+		}
+		hora := time.Unix(e.Time, 0)
+		if e.TimeNano > 0 {
+			hora = time.Unix(0, e.TimeNano)
+		}
+		f(EventoOOM{Trampa: trampa, Contenedor: e.Actor.ID, Hora: hora})
+	}
+	if err := lineas.Err(); err != nil && !cancelado() {
+		return err
+	}
+	return nil
 }
 
 func (c *Cliente) Crear(ctx context.Context, nombre string, config map[string]any) (string, error) {

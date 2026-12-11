@@ -4,8 +4,8 @@
  * el destino y se ve lo que cuenta.
  */
 import { fail } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { exigir } from '$lib/server/auth/permisos';
+import { env } from '#lib/server/entorno.ts';
+import { exigir } from '#lib/server/auth/permisos.ts';
 import {
 	CONSERVAR_DEFECTO,
 	HORAS_SIN_COPIA,
@@ -22,8 +22,8 @@ import {
 	problemasCopias,
 	quitarDestino,
 	validar
-} from '$lib/server/copias-fuera';
-import { descifrar, estadoClave, TEXTO_ILEGIBLE } from '$lib/server/secretos';
+} from '#lib/server/copias-fuera.ts';
+import { descifrar, estadoClave, TEXTO_ILEGIBLE } from '#lib/server/secretos.ts';
 
 export const load = async ({ locals }) => {
 	const u = exigir(locals, 'ajustes');

@@ -5,7 +5,8 @@ package actualizador
 // Una versión firmada solo trae compose.yml y el Caddyfile: copia.sh y
 // restaurar.sh los deja instalar.sh y no cambian al actualizar. Pero los de
 // antes no guardan la CA propia del nodo (ca-nodo/), justo en los nodos que
-// pasan a ella. No se pueden añadir a la configuración firmada (un
+// pasan a ella. Y desinstalar.sh, que la etapa 1 no deja y el cliente tiene
+// derecho a tener a mano (docs/negocio/legal/cra/retirada-cloud.md). No se pueden añadir a la configuración firmada (un
 // actualizador viejo rechazaría la versión entera), así que viajan dentro de
 // la imagen del actualizador, que es de la versión, y él los pone en la
 // carpeta del nodo. Son copia exacta de despliegue/nodo: lo exige una prueba.
@@ -17,11 +18,11 @@ import (
 	"path/filepath"
 )
 
-//go:embed scripts/copia.sh scripts/restaurar.sh
+//go:embed scripts/copia.sh scripts/restaurar.sh scripts/desinstalar.sh
 var scriptsDeCopias embed.FS
 
 // ScriptsDeCopias son los nombres de los scripts que lleva el actualizador.
-var ScriptsDeCopias = []string{"copia.sh", "restaurar.sh"}
+var ScriptsDeCopias = []string{"copia.sh", "restaurar.sh", "desinstalar.sh"}
 
 // PonerScriptsDeCopias deja en la carpeta del nodo los scripts de esta
 // versión si los que hay son otros. Devuelve los que cambió.

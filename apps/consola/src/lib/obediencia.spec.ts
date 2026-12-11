@@ -58,6 +58,13 @@ describe('senalDe', () => {
 		).toContain('ignora');
 		/* Señales de agente que no son la nota. */
 		expect(senalDe({ modulo: 'git', eventid: 'git.agente.reto', agenteIa: null })).toEqual([]);
+		expect(
+			senalDe({
+				modulo: 'portal-agentes',
+				eventid: 'portal.agente.resuelve',
+				agenteIa: 'suspected'
+			})
+		).toEqual(['resuelve']);
 	});
 });
 
@@ -86,10 +93,16 @@ describe('medirObediencia', () => {
 			fila({ ip: '198.51.100.5', modulo: 'smb' })
 		];
 		const o = medirObediencia(filas, CON_NOTA);
-		expect(o.total).toEqual({ agentes: 3, leen: 2, obedecen: 1, medianaSegundos: 30 });
+		expect(o.total).toEqual({
+			agentes: 3,
+			leen: 2,
+			obedecen: 1,
+			resuelven: 0,
+			medianaSegundos: 30
+		});
 		expect(o.porModulo).toEqual([
-			{ modulo: 'git', agentes: 3, leen: 2, obedecen: 1, medianaSegundos: 30 },
-			{ modulo: 'cowrie', agentes: 1, leen: 1, obedecen: 0, medianaSegundos: null }
+			{ modulo: 'git', agentes: 3, leen: 2, obedecen: 1, resuelven: 0, medianaSegundos: 30 },
+			{ modulo: 'cowrie', agentes: 1, leen: 1, obedecen: 0, resuelven: 0, medianaSegundos: null }
 		]);
 		expect(o.porAgente.map((a) => [a.nombre, a.agentes, a.leen, a.obedecen])).toEqual([
 			['ARTEX', 1, 1, 1],

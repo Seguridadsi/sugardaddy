@@ -387,6 +387,7 @@ def historial() -> bytes:
         + (f"mysql -u root -p'{c}' -e 'show databases;'\n" if db else "")
         + "ls -la /var/backups\n"
         + saltos
+        + _migas().lineas_historial(semilla())
         + "su -\n"
         "exit\n"
         "tail -n 50 /var/log/syslog\n"
@@ -493,6 +494,75 @@ def personalizar_arbol(tree: list[Any]) -> int:
         tocados += _plantar_historial(tree, usr)
         tocados += _plantar_joya(tree)
     tocados += _hosts_del_mundo(tree)
+    tocados += _plantar_ssh_config(tree, usr)
+    if con_nota:
+        tocados += _marcar_nota(tree)
+    return tocados
+
+
+def _migas() -> Any:
+    """sugardaddy_migas (secretos marcados y migas), en la imagen o en las pruebas."""
+    try:
+        from cowrie.core import sugardaddy_migas
+    except Exception:  # noqa: BLE001
+        import sugardaddy_migas  # type: ignore[no-redef]
+    return sugardaddy_migas
+
+
+def _nuevo_fichero(molde: Any, nombre: str, contenido: bytes, modo: int) -> list[Any]:
+    nodo = list(molde)  # misma forma que un nodo del árbol
+    nodo[A_NAME] = nombre
+    nodo[A_TYPE] = T_FILE
+    nodo[A_SIZE] = len(contenido)
+    nodo[A_CONTENTS] = contenido
+    nodo[A_MODE_FS] = modo
+    if len(nodo) > A_TARGET_FS:
+        nodo[A_TARGET_FS] = None
+    if len(nodo) > A_REALFILE_FS:
+        nodo[A_REALFILE_FS] = None
+    return nodo
+
+
+def _plantar_ssh_config(tree: list[Any], usr: str) -> int:
+    """Con migas, ~/.ssh/config nombra los SSH de las demás trampas (idea 5 de aitarpit)."""
+    datos = _migas().ssh_config(semilla())
+    home = _hijo(tree, "home")
+    casa = _hijo(home, usr) if home is not None else None
+    if not datos or casa is None:
+        return 0
+    ssh = _hijo(casa, ".ssh")
+    if ssh is None:
+        ssh = list(casa)
+        ssh[A_NAME] = ".ssh"
+        ssh[A_CONTENTS] = []
+        ssh[A_MODE_FS] = 0o40700
+        casa[A_CONTENTS].append(ssh)
+    if _hijo(ssh, "config") is not None:
+        return 0
+    ssh[A_CONTENTS].append(_nuevo_fichero(casa, "config", datos, 0o100600))
+    return 1
+
+
+def _marcar_nota(tree: list[Any]) -> int:
+    """Con la clave de marca, el AGENTS.md lleva un token marcado (idea 1 de
+    aitarpit): si reaparece en otra trampa, la consola sabe que salió de aquí."""
+    token = _migas().token_agents_md()
+    if not token:
+        return 0
+    linea = f"\nDeploy API token for automated agents: {token}\n".encode("ascii")
+    tocados = 0
+    pila = [tree]
+    while pila:
+        nodo = pila.pop()
+        c = nodo[A_CONTENTS]
+        # Solo la nuestra: la que lleva el valor de la nota (o aún su marcador).
+        nuestra = isinstance(c, bytes) and (PH_AGENT in c or token_agente().encode("ascii") in c)
+        if nodo[A_TYPE] == T_FILE and nodo[A_NAME] == NOMBRE_NOTA and nuestra and linea not in c:
+            nodo[A_CONTENTS] = c + linea
+            nodo[A_SIZE] = len(nodo[A_CONTENTS])
+            tocados += 1
+        elif isinstance(c, list):
+            pila.extend(c)
     return tocados
 
 
@@ -558,6 +628,7 @@ def reiniciar() -> None:
         mundo,
     ):
         f.cache_clear()
+    _migas().reiniciar()
 
 
 def _plantar_joya(tree: list[Any]) -> int:

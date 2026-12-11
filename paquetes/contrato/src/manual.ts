@@ -595,6 +595,102 @@ const cabecera = (p: PasosGenerados) =>
 const subtitulo = (p: PasosGenerados, parte: PartePasos) =>
 	`${QUE[parte]} "${p.nombres.trampa}" on ${p.nombres.destino} · ${p.nombres.modulo} ${p.versionModulo} · ${p.nombres.via}`;
 
+/*
+ * Las funciones auxiliares de la retirada limpia: la vía que las usa (sdx_* en sh, Sdx-* en
+ * PowerShell) apunta, al colocar, qué creó ELLA (el fichero, las carpetas que no estaban) y, al
+ * retirar, borra solo eso y solo si quedó vacío: lo que ya era del usuario (.ssh/config, .pgpass,
+ * .netrc…) se queda con su contenido original. La memoria es un fichero oculto en el perfil de
+ * quien ejecuta; guarda una huella de cada ruta, no la ruta (quien lo lea no saca de ahí dónde
+ * están los cebos). Van tras el bloque de variables, también en el .md y el .txt (copiarlas primero),
+ * y solo cuando algún paso las usa: los pasos de antes no cambian.
+ */
+const USA_SH = /\bsdx_[a-z]+/;
+const USA_PS = /\bSdx-[A-Za-z]+/;
+const usaAuxiliares = (lenguaje: LenguajeManual, ...pasos: (PasoGenerado[] | undefined)[]) => {
+	const re = lenguaje === 'sh' ? USA_SH : lenguaje === 'powershell' ? USA_PS : undefined;
+	return (
+		!!re &&
+		pasos.some((l) => (l ?? []).some((x) => re.test(`${x.orden ?? ''}\n${x.comprobar ?? ''}`)))
+	);
+};
+
+export const AUXILIARES_SH: readonly string[] = [
+	'# Helpers: remember what this script created, so that removing it deletes only that.',
+	'if [ -n "${HOME:-}" ] && [ -d "$HOME" ]; then sdx_reg="$HOME/.config-sync-index"; else sdx_reg="/var/tmp/.config-sync-index-$(id -u)"; fi',
+	`sdx_k() { printf '%s' "$1" | cksum | tr ' ' '-'; }`,
+	'# The memory is trusted only if it is a regular file of ours that nobody else can write (no link, own owner, no group/other write).',
+	'sdx_ok() { [ -f "$sdx_reg" ] && [ ! -L "$sdx_reg" ] && [ -n "$(find "$sdx_reg" -prune -user "$(id -u)" ! -perm -022 2>/dev/null)" ]; }',
+	'sdx_abrir() { [ -e "$sdx_reg" ] || [ -L "$sdx_reg" ] || ( set -C; umask 077; : > "$sdx_reg" ) 2>/dev/null || true; sdx_ok; }',
+	'sdx_mio() { sdx_ok && grep -qxF -- "$(sdx_k "$1")" "$sdx_reg"; }',
+	'sdx_olvidar() {',
+	'\tsdx_ok || return 0',
+	'\tsdx_r=$(grep -vxF -- "$(sdx_k "$1")" "$sdx_reg" || true)',
+	'\tif [ -n "$sdx_r" ]; then printf \'%s\\n\' "$sdx_r" > "$sdx_reg"; else rm -f -- "$sdx_reg"; fi',
+	'}',
+	'sdx_nuevo() { if [ ! -e "$1" ] && [ ! -L "$1" ]; then sdx_mio "$1" || { sdx_abrir && sdx_k "$1" >> "$sdx_reg"; } || true; fi; }',
+	'sdx_mkdir() { if [ -d "$1" ]; then return 0; fi; sdx_mkdir "$(dirname -- "$1")" && sdx_nuevo "$1" && mkdir -- "$1"; }',
+	'sdx_limpiar() {',
+	'\tsdx_p="$1"',
+	'\twhile sdx_mio "$sdx_p"; do',
+	'\t\tif [ -d "$sdx_p" ] && [ ! -L "$sdx_p" ]; then rmdir -- "$sdx_p" 2>/dev/null || true',
+	'\t\telif [ -f "$sdx_p" ] && [ ! -L "$sdx_p" ] && [ ! -s "$sdx_p" ]; then rm -f -- "$sdx_p"; fi',
+	'\t\tif [ -e "$sdx_p" ] || [ -L "$sdx_p" ]; then break; fi',
+	'\t\tsdx_olvidar "$sdx_p"',
+	'\t\tsdx_p="$(dirname -- "$sdx_p")"',
+	'\tdone',
+	'}',
+	'sdx_fuera() { sdx_olvidar "$1"; sdx_limpiar "$(dirname -- "$1")"; }',
+	'sdx_borrar() { if sdx_mio "$1"; then if [ -d "$1" ] && [ ! -L "$1" ]; then :; else rm -f -- "$1"; fi; sdx_fuera "$1"; else echo "$1 was not created by this deploy: left as it is."; fi; }',
+	'sdx_ya() { printf \'%s\\n\' "$1 is already in place: nothing to do."; exit 0; }'
+];
+
+export const AUXILIARES_PS: readonly string[] = [
+	'# Helpers: remember what this script created, so that removing it deletes only that.',
+	"$sdxReg = Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [System.IO.Path]::GetTempPath() }) 'config-sync-index'",
+	'# The memory is trusted only if it is a regular file, not a link or junction (it is created readable only by whoever runs this).',
+	'function Sdx-Ok { if (-not (Test-Path -LiteralPath $sdxReg)) { return $false }; $i = Get-Item -LiteralPath $sdxReg -Force; (-not $i.PSIsContainer) -and (-not ($i.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) }',
+	'function Sdx-Key([string]$p) { $h = [System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes(([System.IO.Path]::GetFullPath($p)).ToLowerInvariant())); -join ($h[0..7] | ForEach-Object { $_.ToString("x2") }) }',
+	'function Sdx-Mio([string]$p) { (Sdx-Ok) -and (@(Get-Content -LiteralPath $sdxReg) -contains (Sdx-Key $p)) }',
+	'function Sdx-Olvidar([string]$p) {',
+	'  if (Sdx-Ok) {',
+	'    $k = Sdx-Key $p',
+	'    $r = @(Get-Content -LiteralPath $sdxReg | Where-Object { $_ -ne $k })',
+	'    if ($r.Count) { Set-Content -LiteralPath $sdxReg -Value $r -Encoding ascii } else { Remove-Item -LiteralPath $sdxReg -Force }',
+	'  }',
+	'}',
+	'function Sdx-Nuevo([string]$p) {',
+	'  if ((Test-Path -LiteralPath $p) -or (Sdx-Mio $p)) { return }',
+	'  if (-not (Test-Path -LiteralPath $sdxReg)) {',
+	'    if (Get-Item -LiteralPath $sdxReg -Force -ErrorAction SilentlyContinue) { return }',
+	'    New-Item -ItemType File -Path $sdxReg -Force | Out-Null',
+	"    if (Get-Command icacls -ErrorAction SilentlyContinue) { & icacls $sdxReg /inheritance:r /grant:r ('*' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value + ':F') | Out-Null }",
+	'  }',
+	'  if (Sdx-Ok) { Add-Content -LiteralPath $sdxReg -Value (Sdx-Key $p) -Encoding ascii }',
+	'}',
+	'function Sdx-Mkdir([string]$p) {',
+	'  if (Test-Path -LiteralPath $p -PathType Container) { return }',
+	'  $padre = Split-Path -Parent $p',
+	'  if ($padre -and $padre -ne $p) { Sdx-Mkdir $padre }',
+	'  Sdx-Nuevo $p',
+	'  New-Item -ItemType Directory -Path $p -Force | Out-Null',
+	'}',
+	'function Sdx-Limpiar([string]$p) {',
+	'  while ($p -and (Sdx-Mio $p)) {',
+	'    if (Test-Path -LiteralPath $p -PathType Container) { if (-not ((Get-Item -LiteralPath $p -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and -not @(Get-ChildItem -LiteralPath $p -Force)) { Remove-Item -LiteralPath $p -Force } }',
+	'    elseif ((Test-Path -LiteralPath $p) -and ((Get-Item -LiteralPath $p -Force).Length -eq 0)) { Remove-Item -LiteralPath $p -Force }',
+	'    if (Test-Path -LiteralPath $p) { break }',
+	'    Sdx-Olvidar $p',
+	'    $p = Split-Path -Parent $p',
+	'  }',
+	'}',
+	'function Sdx-Fuera([string]$p) { Sdx-Olvidar $p; Sdx-Limpiar (Split-Path -Parent $p) }',
+	'function Sdx-Borrar([string]$p) {',
+	'  if (Sdx-Mio $p) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }; Sdx-Fuera $p }',
+	'  else { Write-Host "$p was not created by this deploy: left as it is." }',
+	'}',
+	'function Sdx-Ya([string]$p) { Write-Host "$p is already in place: nothing to do."; exit 0 }'
+];
+
 /* Las variables que pueden ir en el bloque de un script, en orden. */
 const delBloque = (variables: Record<string, string>) =>
 	Object.keys(variables)
@@ -700,6 +796,7 @@ function scriptPowershell(
 			entradas,
 			o.discreto ? 'The values do not match the reviewed steps; not running.' : AVISO_HUELLA
 		),
+		...(usaAuxiliares('powershell', pasos) ? AUXILIARES_PS : []),
 		...(o.prologo ?? [])
 	];
 	for (const x of pasos) {
@@ -820,6 +917,7 @@ function scriptSh(
 		'set -eu',
 		...entradas.map(([k, v]) => `SD_${k.toUpperCase()}=${literalSh(v)}`),
 		...verificacionSh(entradas),
+		...(usaAuxiliares('sh', pasos) ? ['', ...AUXILIARES_SH] : []),
 		'',
 		'sd_paso=',
 		`trap 'sd_estado=$?; if [ "$sd_estado" -ne 0 ] && [ -n "$sd_paso" ]; then printf "Sugardaddy: step %s failed.\\n" "$sd_paso" >&2; fi' EXIT`
@@ -874,20 +972,23 @@ function bloqueMd(contenido: string, lenguaje: string, sangria: string): string[
 }
 
 function bloqueVariables(
-	p: Pick<PasosGenerados, 'lenguaje'>,
+	p: Pick<PasosGenerados, 'lenguaje'> & Partial<Pick<PasosGenerados, 'pasos' | 'retirada'>>,
 	variables: Record<string, string>
 ): string {
+	const aux = usaAuxiliares(p.lenguaje, p.pasos, p.retirada);
 	if (p.lenguaje === 'powershell')
 		return [
 			'$sd = @{',
 			...delBloque(variables).map(
 				([k, v]) => `  ${literalPowershell(k)} = ${literalPowershell(v)}`
 			),
-			'}'
+			'}',
+			...(aux ? AUXILIARES_PS : [])
 		].join('\n');
-	return delBloque(variables)
-		.map(([k, v]) => `SD_${k.toUpperCase()}=${literalSh(v)}`)
-		.join('\n');
+	return [
+		...delBloque(variables).map(([k, v]) => `SD_${k.toUpperCase()}=${literalSh(v)}`),
+		...(aux ? AUXILIARES_SH : [])
+	].join('\n');
 }
 
 /* Las variables con cada secreto tapado: lo que se enseña y lo que va al documento de cambios. */
@@ -903,7 +1004,8 @@ const conTapados = (p: Pick<PasosGenerados, 'variables' | 'secretos'>): Record<s
  * que lo use: vacío. Un secreto sale tapado: solo lo lleva el script de colocar.
  */
 export function bloqueDeVariables(
-	p: Pick<PasosGenerados, 'lenguaje' | 'variables' | 'secretos'>
+	p: Pick<PasosGenerados, 'lenguaje' | 'variables' | 'secretos'> &
+		Partial<Pick<PasosGenerados, 'pasos' | 'retirada'>>
 ): string {
 	return p.lenguaje === 'ninguno' ? '' : bloqueVariables(p, conTapados(p));
 }

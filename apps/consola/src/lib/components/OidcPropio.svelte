@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { fechaCorta } from '$lib/fechas-pantalla';
+	import { fechaCorta } from '#lib/fechas-pantalla.ts';
 
 	type Estado = {
 		emisor: string;

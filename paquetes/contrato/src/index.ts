@@ -14,3 +14,4 @@ export * from './senal.ts';
 export * from './plantilla.ts';
 export * from './cumplimiento.ts';
 export { regexLineal } from './regex-lineal.ts';
+export { verTextoAtacante, verTexto, llevaCaracteresOcultos, marcaDe } from './texto-atacante.ts';

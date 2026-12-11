@@ -1,0 +1,12 @@
+{
+	"descripcion": "Nodo instalado de la 0.30.1 a la 0.33.17: su .env lleva CONSOLA_NACE_CERRADA=1, que entonces no llegaba a la consola, y nació abierto. Al actualizarse sigue «pendiente» y sin regla (en la VM del 2026-12-06 se cerraba).",
+	"entorno": {
+		"CONSOLA_NACE_CERRADA": "1",
+		"SENSOR_LOCAL_RED": "10.70.0.0/24",
+		"CONSOLA_ACCESO_PROPUESTA": "192.168.5.9"
+	},
+	"respuesta": { "estado": "pendiente", "redes": [], "huella": "HUELLA" },
+	"pedido": { "abierta": true, "redes": [] },
+	"entran": ["10.70.0.44", "203.0.113.9"],
+	"noEntran": []
+}

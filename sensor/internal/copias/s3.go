@@ -310,7 +310,7 @@ func (s *S3) Listar(ctx context.Context) ([]Remota, error) {
 			IsTruncated           bool   `xml:"IsTruncated"`
 			NextContinuationToken string `xml:"NextContinuationToken"`
 		}
-		err = xml.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&r)
+		err = xml.NewDecoder(io.LimitReader(resp.Body, TopeListado)).Decode(&r)
 		resp.Body.Close()
 		if err != nil {
 			return nil, fmt.Errorf("s3: list: %w", err)

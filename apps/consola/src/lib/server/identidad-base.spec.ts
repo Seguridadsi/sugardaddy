@@ -7,8 +7,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Honeycosa } from '@sugardaddy/contrato';
 import { borrarAuditoriaDePrueba } from './db/pruebas-auditoria';
 
-vi.mock('$env/dynamic/private', () => ({ env: process.env }));
-vi.mock('$app/environment', () => ({ building: false, dev: true }));
+vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
+vi.mock('$app/env', () => ({ building: false, dev: true }));
 
 const modificar = vi.hoisted(() => vi.fn());
 vi.mock('./alta', () => ({ modificarConElector: modificar }));
@@ -34,8 +34,14 @@ vi.mock('./catalogo', () => ({ honeycosas: () => [SMB] }));
 describe.skipIf(!process.env.DATABASE_URL)('identidad', async () => {
 	const { db, schema: s } = await import('./db');
 	const { eq, like } = await import('drizzle-orm');
-	const { aplicarIdentidad, guardarIdentidad, identidad, propuestasDeAlta, trampasDeFabrica } =
-		await import('./identidad');
+	const {
+		aplicarIdentidad,
+		guardarIdentidad,
+		identidad,
+		propuestasDeAlta,
+		quitarIdentidad,
+		trampasDeFabrica
+	} = await import('./identidad');
 	const CLAVE = 'identidad';
 	const PREFIJO = 'zz-identidad-';
 	const SENSOR = `${PREFIJO}sensor`;
@@ -91,6 +97,36 @@ describe.skipIf(!process.env.DATABASE_URL)('identidad', async () => {
 			.where(eq(s.auditoria.quien, 'zz-identidad@prueba'));
 		expect(a.accion).toBe('company domain saved');
 		await borrarAuditoriaDePrueba(db, eq(s.auditoria.quien, 'zz-identidad@prueba'));
+	});
+
+	it('se puede quitar el dominio: no se vuelve a proponer, la semilla se queda y deja rastro', async () => {
+		const quien = 'zz-identidad-quitar@prueba';
+		expect(await quitarIdentidad(quien)).toBe(false);
+		await guardarIdentidad(quien, { decidido: true, dominio: 'acme.es' });
+		const { semilla } = await identidad();
+		await trampa('a', { nombreEquipo: 'FS01' });
+		expect(Object.keys(await propuestasDeAlta(SMB, DESTINO)).length).toBeGreaterThan(0);
+		expect(await quitarIdentidad(quien)).toBe(true);
+		expect(await identidad()).toMatchObject({ decidido: true, dominio: null, semilla });
+		expect(await propuestasDeAlta(SMB, DESTINO)).toEqual({});
+		expect(await trampasDeFabrica()).toEqual([]);
+		/* La trampa que ya había no se toca. */
+		const [t] = await db
+			.select()
+			.from(s.trampas)
+			.where(eq(s.trampas.id, `${PREFIJO}a`));
+		expect(t.parametros).toEqual({ nombreEquipo: 'FS01' });
+		const filas = await db.select().from(s.auditoria).where(eq(s.auditoria.quien, quien));
+		expect(filas.map((f) => f.accion)).toContain('company domain removed');
+		expect(filas.find((f) => f.accion === 'company domain removed')?.detalle).toEqual({
+			dominio: 'acme.es'
+		});
+		/* Quitarlo dos veces no escribe otra línea. */
+		expect(await quitarIdentidad(quien)).toBe(false);
+		expect((await db.select().from(s.auditoria).where(eq(s.auditoria.quien, quien))).length).toBe(
+			filas.length
+		);
+		await borrarAuditoriaDePrueba(db, eq(s.auditoria.quien, quien));
 	});
 
 	it('la semilla se crea una vez y no cambia al corregir el dominio', async () => {

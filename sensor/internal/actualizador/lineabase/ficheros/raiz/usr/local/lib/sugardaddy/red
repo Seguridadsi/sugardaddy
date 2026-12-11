@@ -16,7 +16,12 @@ FICHERO=/etc/netplan/60-sugardaddy.yaml
 # configuración de systemd-networkd, que la toma al arrancar.
 aplicar() {
 	local tmp="$FICHERO.tmp"
-	printf '%s\n' "$1" > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$FICHERO"
+	# Si no se puede escribir, no se dice que se ha hecho (ni se anota como la red de la máquina).
+	if ! { printf '%s\n' "$1" > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$FICHERO"; }; then
+		rm -f "$tmp"
+		echo "Could not write $FICHERO: the network was not changed."
+		exit 1
+	fi
 	if [[ ${SD_SIN_APLICAR:-} == 1 ]]; then
 		netplan generate
 	else
@@ -62,6 +67,10 @@ if p not in i.network or p == i.ip:
 servidores = []
 for d in filter(None, (x.strip() for x in dns.replace(" ", ",").split(","))):
     try:
+        # Un IPv6 puede llevar «%zona» y Python acepta cualquier texto en ella (comillas,
+        # saltos de línea…): acabaría dentro del YAML. Sin zonas.
+        if "%" in d:
+            raise ValueError
         servidores.append(str(ipaddress.ip_address(d)))
     except ValueError:
         sys.exit(f"The DNS \"{d}\" is not a valid IP.")

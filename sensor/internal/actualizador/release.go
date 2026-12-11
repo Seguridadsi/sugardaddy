@@ -49,6 +49,10 @@ type Release struct {
 	// Las claves del panel de SeguridadSI (solo Cloud, paquetes/canal/src/panel.ts): aquí solo
 	// rotan las que fijó este actualizador para el aviso de baja (baja.go, D3-A).
 	ClavesPanel *ClavesPanel `json:"clavesPanel,omitempty"`
+	// La raíz de firma vigente (raiz.go, docs/diseno/firmas-raiz.md §2): firmada por las
+	// llaves raíz, dice qué claves de trabajo valen y hasta cuándo. Un nodo con ancla
+	// (PUBLICACION_RAIZ) la exige; los de antes la ignoran.
+	Raiz *RaizFirmada `json:"raiz,omitempty"`
 }
 
 // ConfianzaNueva es la lista de claves que una versión deja en el .env, y si retira la de legado.
@@ -62,6 +66,11 @@ type ConfianzaNueva struct {
 	// y el nodo pase a Community (D3-A, baja.go): PUBLICACION_CLAVES_COMMUNITY, sin usar hasta
 	// entonces. Los nodos de antes ignoran este campo.
 	Community string `json:"community,omitempty"`
+	// El ancla de la raíz de firma ("<umbral>:<pública>,…"), para los nodos que aún no la
+	// tienen: se escribe una vez en PUBLICACION_RAIZ y desde entonces solo la cambia una raíz
+	// nueva firmada por la vieja. Exige que la versión traiga esa raíz y que sus listas sean
+	// las de la raíz. Los nodos de antes ignoran este campo.
+	Raiz string `json:"raiz,omitempty"`
 }
 
 // Configuracion son los ficheros del compose (y el Caddyfile del nodo) y las
@@ -171,6 +180,16 @@ func Verificar(c Confianza, f ReleaseFirmada) (Release, error) {
 			return Release{}, errors.New("malformed signature list")
 		}
 	}
+	// Con ancla, las claves salen de la raíz que trae la versión (raiz.go).
+	c, raiz, err := c.conRaiz(f)
+	if err != nil {
+		return Release{}, err
+	}
+	if raiz != nil && r.Confianza != nil {
+		if !subLista(r.Confianza.Claves, raiz.Claves) || !subLista(r.Confianza.Marcas, raiz.Marcas) {
+			return Release{}, errors.New("the version's trusted keys are not the ones of its signing root")
+		}
+	}
 	uso := EdicionDeRelease(r)
 	if !c.HayClave(uso) {
 		return Release{}, errSinClave
@@ -208,9 +227,15 @@ func Verificar(c Confianza, f ReleaseFirmada) (Release, error) {
 
 // validarNovedades comprueba la forma de la confianza, el catálogo y el commit.
 func validarNovedades(r Release, uso string) error {
+	if r.Raiz != nil && (r.Raiz.Raiz == "" || len(r.Raiz.Firmas) == 0 || len(r.Raiz.Firmas) > 16) {
+		return errors.New("malformed signing root")
+	}
 	if r.Confianza != nil {
 		if m := MotivoClaves(r.Confianza.Claves); m != "" {
 			return errors.New(m)
+		}
+		if err := validarAncla(r); err != nil {
+			return err
 		}
 		if m := MotivoClavesMarca(r.Confianza.Marcas); m != "" {
 			return errors.New("timestamp keys: " + m)
@@ -279,7 +304,7 @@ func clavesExactas(texto string) error {
 	if err := json.Unmarshal([]byte(texto), &m); err != nil {
 		return errors.New("the version is not signed by SeguridadSI")
 	}
-	conocidas := []string{"version", "publicada", "notas", "servicios", "actualizador", "nodo", "sensorRemoto", "confianza", "catalogo", "commit", "urgente", "motor", "seccomp", "clavesPanel"}
+	conocidas := []string{"version", "publicada", "notas", "servicios", "actualizador", "nodo", "sensorRemoto", "confianza", "catalogo", "commit", "urgente", "motor", "seccomp", "clavesPanel", "raiz"}
 	for k := range m {
 		for _, c := range conocidas {
 			if k != c && strings.EqualFold(k, c) {
@@ -317,4 +342,47 @@ func validarSeccomp(s map[string]map[string][]string) error {
 		}
 	}
 	return nil
+}
+
+// validarAncla: una versión que da el ancla de la raíz (confianza.raiz) tiene que traer una raíz
+// que valga contra esa ancla, y sus listas tienen que ser las de la raíz: el nodo que la aplica
+// pasa a fiarse solo de la raíz. Las listas de una versión son las de su edición (A3): todas
+// sus entradas tienen que estar en la raíz.
+func validarAncla(r Release) error {
+	ancla := strings.TrimSpace(r.Confianza.Raiz)
+	if ancla == "" {
+		return nil
+	}
+	c, err := LeerRaizDeConfianza(ancla, 0)
+	if err != nil {
+		return errors.New("malformed signing root anchor")
+	}
+	if r.Raiz == nil {
+		return errors.New("a version that sets the signing root anchor must carry the root")
+	}
+	raiz, _, err := verificarRaizFirmas(c, *r.Raiz)
+	if err != nil {
+		return fmt.Errorf("signing root: %w", err)
+	}
+	if !subLista(r.Confianza.Claves, raiz.Claves) || !subLista(r.Confianza.Marcas, raiz.Marcas) {
+		return errors.New("the version's trusted keys are not the ones of its signing root")
+	}
+	if raiz.Raiz.Umbral != c.Umbral || !mismaLista(strings.Join(raiz.Raiz.Claves, ","), strings.Join(c.Claves, ",")) {
+		return errors.New("the signing root anchor is not the root the version carries")
+	}
+	return nil
+}
+
+// subLista: cada entrada de a (separadas por comas) está en b.
+func subLista(a, b string) bool {
+	en := map[string]bool{}
+	for _, p := range strings.Split(b, ",") {
+		en[strings.TrimSpace(p)] = true
+	}
+	for _, p := range strings.Split(a, ",") {
+		if p = strings.TrimSpace(p); p != "" && !en[p] {
+			return false
+		}
+	}
+	return true
 }

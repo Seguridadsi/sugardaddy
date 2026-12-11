@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-	import CodigosRecuperacion from '$lib/components/CodigosRecuperacion.svelte';
+	import CodigosRecuperacion from '#lib/components/CodigosRecuperacion.svelte';
 
 	let { data, form } = $props();
 
@@ -90,7 +90,7 @@
 							inputmode="numeric"
 							autocomplete="one-time-code"
 							pattern="[0-9 ]*"
-							maxlength="7"
+							maxlength="32"
 							required
 						/>
 					</label>
@@ -162,7 +162,7 @@
 						inputmode="numeric"
 						autocomplete="one-time-code"
 						pattern="[0-9 ]*"
-						maxlength="7"
+						maxlength="32"
 						required
 					/>
 				</label>
