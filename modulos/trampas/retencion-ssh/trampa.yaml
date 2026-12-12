@@ -32,8 +32,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.7@sha256:ba00ea3b596fed947f1505ae2905183fa3691b07b905872eb3e28fa1f1da3fae
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.7@sha256:ba00ea3b596fed947f1505ae2905183fa3691b07b905872eb3e28fa1f1da3fae
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.8@sha256:5a51ba91016a0eeb47dbbc2baf1c2b07c483cf740160dc22ace9d7ec5ec3fefd
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.8@sha256:5a51ba91016a0eeb47dbbc2baf1c2b07c483cf740160dc22ace9d7ec5ec3fefd
   puertos:
     - { interno: 2222, expuesto: '${puerto}', protocolo: tcp }
   entorno:

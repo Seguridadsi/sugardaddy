@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	clavesDistintas,
+	compactarSeccomp,
 	firmantesDistintos,
 	firmaValida,
 	firmarDelegacion,
@@ -185,6 +186,25 @@ describe('confianza, catálogo y commit en la versión', () => {
 			[]
 		] as never[])
 			expect(firmada(releaseCloud({ seccomp })).ok).toBe(false);
+	});
+
+	it('el formato compacto guarda cada lista una vez y valida que cada índice apunte a una', () => {
+		const a = { amd64: ['read', 'write'] };
+		const b = { amd64: ['read'], arm64: ['read'] };
+		const c = compactarSeccomp({ web: a, cowrie: b, redis: a });
+		expect(c).toEqual({ seccompListas: [b, a], seccompDe: { cowrie: 0, redis: 1, web: 1 } });
+		expect(firmada(releaseCloud(c)).ok).toBe(true);
+		for (const malo of [
+			{ seccompListas: c.seccompListas },
+			{ seccompDe: c.seccompDe },
+			{ seccompListas: c.seccompListas, seccompDe: { web: 2 } },
+			{ seccompListas: c.seccompListas, seccompDe: { web: -1 } },
+			{ seccompListas: c.seccompListas, seccompDe: { web: 0.5 } },
+			{ seccompListas: c.seccompListas, seccompDe: { '../x': 0 } },
+			{ seccompListas: [{ amd64: ['Read'] }], seccompDe: { web: 0 } },
+			{ seccompListas: {}, seccompDe: { web: 0 } }
+		] as never[])
+			expect(firmada(releaseCloud(malo)).ok).toBe(false);
 	});
 });
 

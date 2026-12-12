@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,47 @@ func TestValidarSeccomp(t *testing.T) {
 		if validarSeccomp(s) == nil {
 			t.Errorf("%v tendría que fallar", s)
 		}
+	}
+}
+
+func TestSeccompCompacto(t *testing.T) {
+	a := map[string][]string{"amd64": {"read", "write"}}
+	b := map[string][]string{"amd64": {"read"}, "arm64": {"read"}}
+	listas := []map[string][]string{b, a}
+	de := map[string]int{"cowrie": 0, "redis": 1, "web": 1}
+	if err := validarSeccompCompacto(listas, de); err != nil {
+		t.Fatal(err)
+	}
+	if err := validarSeccompCompacto(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		l []map[string][]string
+		d map[string]int
+	}{
+		{listas, nil},
+		{nil, de},
+		{listas, map[string]int{"web": 2}},
+		{listas, map[string]int{"web": -1}},
+		{listas, map[string]int{"../x": 0}},
+		{[]map[string][]string{{"amd64": {"Read"}}}, map[string]int{"web": 0}},
+	} {
+		if validarSeccompCompacto(c.l, c.d) == nil {
+			t.Errorf("%v %v tendría que fallar", c.l, c.d)
+		}
+	}
+	r := Release{
+		Seccomp:       map[string]map[string][]string{"viejo": {"amd64": {"read"}}, "web": {"amd64": {"open"}}},
+		SeccompListas: listas,
+		SeccompDe:     de,
+	}
+	if l := r.ListaSeccomp("web", "amd64"); !slices.Equal(l, []string{"read", "write"}) {
+		t.Errorf("web: el compacto manda, salió %v", l)
+	}
+	if l := r.ListaSeccomp("viejo", "amd64"); !slices.Equal(l, []string{"read"}) {
+		t.Errorf("viejo: sin compacto, la de seccomp; salió %v", l)
+	}
+	if l := r.ListaSeccomp("redis", "arm64"); l != nil {
+		t.Errorf("redis arm64: no hay, salió %v", l)
 	}
 }

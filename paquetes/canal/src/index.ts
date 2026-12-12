@@ -573,6 +573,15 @@ export type Release = {
 	 */
 	seccomp?: Record<string, Partial<Record<'amd64' | 'arm64', string[]>>>;
 	/*
+	 * Las mismas listas en formato compacto (desde la 0.33.21): cada lista distinta una sola
+	 * vez en seccompListas y, por módulo, el índice de la suya en seccompDe. 70 trampas
+	 * comparten 19 listas, así que caben todas en el tope de la versión para los nodos
+	 * (MAX_VERSION_NODOS). Un sensor que lo entiende lo prefiere a «seccomp»; los anteriores
+	 * lo ignoran y siguen con las de «seccomp» que quepan.
+	 */
+	seccompListas?: Partial<Record<'amd64' | 'arm64', string[]>>[];
+	seccompDe?: Record<string, number>;
+	/*
 	 * Con qué se instala esta versión desde cero (instalador.ts, SUP-7): la primera etapa,
 	 * estática y firmada, los guiones del nodo y la huella de cada pieza. Los nodos y los
 	 * paneles anteriores lo ignoran.
@@ -739,6 +748,53 @@ function motivoSeccomp(s: unknown): string | null {
 	return null;
 }
 
+/* Como validarSeccompCompacto en Go: las dos piezas juntas y cada índice apuntando a una lista. */
+function motivoSeccompCompacto(listas: unknown, de: unknown): string | null {
+	if (!Array.isArray(listas) || !de || typeof de !== 'object' || Array.isArray(de))
+		return 'malformed compact seccomp lists';
+	if (listas.length > 500) return 'the seccomp lists are too large';
+	for (const [i, porArq] of listas.entries()) {
+		const m = motivoSeccomp({ [`lista-${i}`]: porArq });
+		if (m) return `malformed compact seccomp list ${i}`;
+	}
+	const entradas = Object.entries(de as Record<string, unknown>);
+	if (entradas.length > 500) return 'the seccomp lists are too large';
+	for (const [modulo, i] of entradas)
+		if (
+			!MODULO_CATALOGO.test(modulo) ||
+			typeof i !== 'number' ||
+			!Number.isInteger(i) ||
+			i < 0 ||
+			i >= listas.length
+		)
+			return `malformed seccomp entry (${modulo.slice(0, 64)})`;
+	return null;
+}
+
+/*
+ * Las listas por módulo en formato compacto: cada lista distinta una vez, en el orden en que
+ * aparece por nombre de módulo, y el índice de la suya por módulo.
+ */
+export function compactarSeccomp(s: NonNullable<Release['seccomp']>): {
+	seccompListas: NonNullable<Release['seccompListas']>;
+	seccompDe: Record<string, number>;
+} {
+	const seccompListas: NonNullable<Release['seccompListas']> = [];
+	const indice = new Map<string, number>();
+	const seccompDe: Record<string, number> = {};
+	for (const m of Object.keys(s).sort()) {
+		const clave = JSON.stringify(s[m]);
+		let i = indice.get(clave);
+		if (i === undefined) {
+			i = seccompListas.length;
+			seccompListas.push(s[m]);
+			indice.set(clave, i);
+		}
+		seccompDe[m] = i;
+	}
+	return { seccompListas, seccompDe };
+}
+
 /*
  * Qué falla en las claves que una versión de Cloud deja para el paso a Community (D3-A), o null:
  * el formato de PUBLICACION_CLAVES, solo usos community y delegaciones, y al menos una community.
@@ -868,6 +924,10 @@ function motivoNovedades(r: Release, uso: ReturnType<typeof edicionDeRelease>): 
 	}
 	if (r.seccomp !== undefined) {
 		const m = motivoSeccomp(r.seccomp);
+		if (m) return m;
+	}
+	if (r.seccompListas !== undefined || r.seccompDe !== undefined) {
+		const m = motivoSeccompCompacto(r.seccompListas, r.seccompDe);
 		if (m) return m;
 	}
 	if (r.clavesPanel !== undefined) {

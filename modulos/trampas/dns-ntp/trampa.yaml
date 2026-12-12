@@ -48,8 +48,8 @@ procedencia:
   licencia: MIT
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd10@sha256:84cdced964354e5b1b8add956eb05eb5c6dceb72528f47c01c3571cbadf4488c
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd10@sha256:84cdced964354e5b1b8add956eb05eb5c6dceb72528f47c01c3571cbadf4488c
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd11@sha256:ad15a04934f8cfb85912cec69a4ed324c5c04d1e9433337ee7d7ba209ebb9283
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-dns-ntp:2.0.1-sd11@sha256:ad15a04934f8cfb85912cec69a4ed324c5c04d1e9433337ee7d7ba209ebb9283
   puertos:
     - { interno: 1053, expuesto: '${puertoDns}', protocolo: udp, si: dns }
     - { interno: 1053, expuesto: '${puertoDns}', protocolo: tcp, si: dns }

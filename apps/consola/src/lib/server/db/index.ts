@@ -12,12 +12,17 @@ if (!env.DATABASE_URL && !building)
  * La base de datos vive en el mismo nodo que la consola, así que la conexión
  * no sale de la máquina y no lleva TLS.
  */
-export const db = drizzle(postgres(env.DATABASE_URL ?? '', { max: 10 }), { schema });
+/* Los NOTICE de Postgres no van al registro: el disparador de incidentes suelta
+   uno («sd_quitados already exists») por cada tanda de eventos y lo llenaba. */
+const onnotice = () => {};
+export const db = drizzle(postgres(env.DATABASE_URL ?? '', { max: 10, onnotice }), { schema });
 
 /*
  * Las salidas (avisos y SIEM, lib/server/salidas) van por sus propias dos
  * conexiones: por mucho que tengan que encolar o enviar, nunca dejan sin
  * conexión a la recepción de eventos ni a las páginas.
  */
-export const dbSalidas = drizzle(postgres(env.DATABASE_URL ?? '', { max: 2 }), { schema });
+export const dbSalidas = drizzle(postgres(env.DATABASE_URL ?? '', { max: 2, onnotice }), {
+	schema
+});
 export { schema };

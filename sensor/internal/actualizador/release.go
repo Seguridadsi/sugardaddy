@@ -38,6 +38,11 @@ type Release struct {
 	// le vieron a la trampa en el banco (docs/diseno/aislamiento-trampas.md §4c). sd-motor
 	// las cruza con el perfil común; sin entrada, el común. Los nodos de antes lo ignoran.
 	Seccomp map[string]map[string][]string `json:"seccomp,omitempty"`
+	// Las mismas listas en formato compacto (desde la 0.33.21): cada lista distinta una sola
+	// vez en SeccompListas y, por módulo, el índice de la suya en SeccompDe. Así caben todas
+	// en el tope de la versión para los nodos. Se prefieren a Seccomp (ListaSeccomp).
+	SeccompListas []map[string][]string `json:"seccompListas,omitempty"`
+	SeccompDe     map[string]int        `json:"seccompDe,omitempty"`
 	// Urgente: un arreglo de seguridad que se salta el retardo mínimo de la política de
 	// cambios del cliente, pero no su aprobación (politica.go). Va firmado: el panel no
 	// puede marcar urgente una versión que no lo es.
@@ -294,6 +299,9 @@ func validarNovedades(r Release, uso string) error {
 	if err := validarSeccomp(r.Seccomp); err != nil {
 		return err
 	}
+	if err := validarSeccompCompacto(r.SeccompListas, r.SeccompDe); err != nil {
+		return err
+	}
 	return ValidarMotor(r.Motor)
 }
 
@@ -304,7 +312,7 @@ func clavesExactas(texto string) error {
 	if err := json.Unmarshal([]byte(texto), &m); err != nil {
 		return errors.New("the version is not signed by SeguridadSI")
 	}
-	conocidas := []string{"version", "publicada", "notas", "servicios", "actualizador", "nodo", "sensorRemoto", "confianza", "catalogo", "commit", "urgente", "motor", "seccomp", "clavesPanel", "raiz"}
+	conocidas := []string{"version", "publicada", "notas", "servicios", "actualizador", "nodo", "sensorRemoto", "confianza", "catalogo", "commit", "urgente", "motor", "seccomp", "seccompListas", "seccompDe", "clavesPanel", "raiz"}
 	for k := range m {
 		for _, c := range conocidas {
 			if k != c && strings.EqualFold(k, c) {
@@ -342,6 +350,42 @@ func validarSeccomp(s map[string]map[string][]string) error {
 		}
 	}
 	return nil
+}
+
+// validarSeccompCompacto: como validarSeccomp, y cada índice de SeccompDe apunta a una lista.
+// Las dos piezas van juntas: una sin la otra no sirve.
+func validarSeccompCompacto(listas []map[string][]string, de map[string]int) error {
+	if listas == nil && de == nil {
+		return nil
+	}
+	if listas == nil || de == nil {
+		return errors.New("malformed compact seccomp lists")
+	}
+	if len(listas) > 500 || len(de) > 500 {
+		return errors.New("the seccomp lists are too large")
+	}
+	for i, porArq := range listas {
+		if err := validarSeccomp(map[string]map[string][]string{"lista": porArq}); err != nil {
+			return fmt.Errorf("malformed compact seccomp list %d", i)
+		}
+	}
+	for m, i := range de {
+		if !moduloCatalogo.MatchString(m) || i < 0 || i >= len(listas) {
+			return fmt.Errorf("malformed seccomp entry (%.64s)", m)
+		}
+	}
+	return nil
+}
+
+// ListaSeccomp: la lista firmada de un módulo para una arquitectura, primero del formato
+// compacto y si no de Seccomp (nil si no hay).
+func (r Release) ListaSeccomp(modulo, arq string) []string {
+	if i, ok := r.SeccompDe[modulo]; ok && i >= 0 && i < len(r.SeccompListas) {
+		if l := r.SeccompListas[i][arq]; l != nil {
+			return l
+		}
+	}
+	return r.Seccomp[modulo][arq]
 }
 
 // validarAncla: una versión que da el ancla de la raíz (confianza.raiz) tiene que traer una raíz

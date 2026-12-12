@@ -7,6 +7,14 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.21 — 2026-12-12
+
+Node and Community:
+
+- **Every decoy with a seccomp list now gets it**: the signed version carries each distinct list once and every decoy points to its own, so the lists of all 70 decoys fit (in 0.33.20, 24 of them ran with the common profile). Sensors before 0.33.21 keep the lists they had until they update.
+- The decoys written in Go are rebuilt with Go 1.27.5, with its security fixes to `net/http`, `mime/multipart` and `encoding/json`; the internal API decoy also moves to `serde_json` 1.0.157.
+- PostgreSQL notices no longer fill the console log.
+
 ## 0.33.20 — 2026-12-11
 
 Node and Community:

@@ -51,7 +51,9 @@ type Catalogo struct {
 	Modulos map[string][]string
 	// Seccomp: las listas de llamadas por módulo y arquitectura de la misma versión
 	// firmada (puede ser nil: entonces todas van con el perfil común).
-	Seccomp  map[string]map[string][]string
+	Seccomp map[string]map[string][]string
+	// release: la versión entera, para leer también el formato compacto de las listas.
+	release  actualizador.Release
 	leido    time.Time
 	modifica time.Time
 	tamano   int64
@@ -137,7 +139,7 @@ func (c *Catalogo) cargar(ruta string, conf actualizador.Confianza, edicion stri
 	if err != nil {
 		return fmt.Errorf("the signed version does not verify: %w", err)
 	}
-	c.Version, c.Modulos, c.Seccomp = r.Version, r.Catalogo, r.Seccomp
+	c.Version, c.Modulos, c.Seccomp, c.release = r.Version, r.Catalogo, r.Seccomp, r
 	return nil
 }
 
@@ -146,7 +148,10 @@ func (c *Catalogo) Llamadas(modulo, arq string) []string {
 	if c == nil {
 		return nil
 	}
-	return c.Seccomp[modulo][arq]
+	if c.release.SeccompDe == nil {
+		return c.Seccomp[modulo][arq]
+	}
+	return c.release.ListaSeccomp(modulo, arq)
 }
 
 // Motivo dice por qué no se puede arrancar esa trampa ("" si se puede). Con el catálogo
