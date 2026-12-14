@@ -65,3 +65,5 @@
 {"n":64,"tipo":"version","huella":"1218e802855fcbd3e9904e73febedc3a5df66b52b9b39370fa228a44f8629909","clave":"b2c569556db2104c","etiqueta":"0.33.21 cloud","cuando":"2026-12-12T09:03:03.399Z"}
 {"n":65,"tipo":"version","huella":"634b177ac3c7aa85150739ecd265966ca5b60491277ff9a652c18d391b4e94c2","clave":"b2c569556db2104c","etiqueta":"0.33.21 cloud","cuando":"2026-12-12T09:03:04.320Z"}
 {"n":66,"tipo":"version","huella":"190f965860351f294deb94e89bea22ed2b4189466c9e137aba53c063346ae57c","clave":"b2c569556db2104c","etiqueta":"0.33.21 community","cuando":"2026-12-12T11:51:43.570Z"}
+{"n":67,"tipo":"version","huella":"e90c7c1c5e46559ec3a16539beb74d72645dc948dbc5151061e9b7816299b447","clave":"b2c569556db2104c","etiqueta":"0.33.24 cloud","cuando":"2026-12-14T19:18:58.486Z"}
+{"n":68,"tipo":"version","huella":"4ef4bf0b14094ba467ddd59bd45fe7c5a4c664f531350e98805b99ce098f14ca","clave":"b2c569556db2104c","etiqueta":"0.33.24 cloud","cuando":"2026-12-14T19:19:04.850Z"}
