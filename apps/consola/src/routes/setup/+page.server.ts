@@ -19,6 +19,8 @@ export const load = async ({ locals, url }) => {
 	const u = exigir(locals, 'ajustes');
 	return {
 		...(await abrirConfiguracion(u)),
+		/* El correo de quien configura: el destino de avisos que se le propone. */
+		correo: u.correo,
 		dominioSugerido: sugerirDominio(url.hostname),
 		/* El aviso de las estadísticas de uso anónimas (solo Community): encendidas o no. */
 		estadisticasActivas: (await estadoEstadisticas())?.activo ?? null

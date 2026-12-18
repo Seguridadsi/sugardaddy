@@ -53,6 +53,7 @@ _DEV_TCP = re.compile(r"/dev/(?:tcp|udp)/([^/\s]+)/(\d+)")
 
 def destino(linea: str) -> str:
     """Adónde intenta llevarse algo (URL, host o host:puerto), o vacío."""
+    linea = linea[:2048]
     for patron in (_URL, _USUARIO_HOST):
         m = patron.search(linea)
         if m:

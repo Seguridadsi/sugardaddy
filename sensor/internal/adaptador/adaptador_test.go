@@ -54,15 +54,15 @@ func cargar(t *testing.T) (plan.TrampaPlan, []evento.Evento, int) {
 func TestCowrie(t *testing.T) {
 	_, eventos, ignoradas := cargar(t)
 
-	// Solo log.closed no es un evento; kex, version y closed son contexto de la sesión.
-	if ignoradas != 1 {
-		t.Errorf("ignoradas = %d, quería 1", ignoradas)
+	// kex, version, closed y log.closed (la grabación guardada) son contexto de la sesión.
+	if ignoradas != 0 {
+		t.Errorf("ignoradas = %d, quería 0", ignoradas)
 	}
 	cuenta := map[string]int{}
 	for _, e := range eventos {
 		cuenta[e.Accion]++
 	}
-	if cuenta["conexion"] != 2 || cuenta["autenticacion"] != 5 || cuenta["comando"] != 1 || cuenta["otra"] != 6 {
+	if cuenta["conexion"] != 2 || cuenta["autenticacion"] != 5 || cuenta["comando"] != 1 || cuenta["otra"] != 7 {
 		t.Errorf("acciones = %v", cuenta)
 	}
 
@@ -89,11 +89,23 @@ func TestCowrie(t *testing.T) {
 			t.Errorf("el contexto de la sesión debería ser de severidad baja: %+v", e)
 		}
 	}
+
+	// La grabación de la sesión: el sensor la recoge por su ruta (grabaciones.go).
+	ultimo := eventos[len(eventos)-1]
+	if ultimo.Nativa != "cowrie.log.closed" {
+		t.Fatalf("el último evento debería ser cowrie.log.closed: %+v", ultimo)
+	}
+	if r, _ := ultimo.Detalle["ttylog"].(string); !strings.HasPrefix(r, "var/lib/cowrie/tty/") {
+		t.Errorf("falta la ruta de la grabación: %+v", ultimo.Detalle)
+	}
+	if d, ok := ultimo.Detalle["duplicate"].(bool); !ok || d {
+		t.Errorf("duplicate debería llegar como el bool false: %+v", ultimo.Detalle)
+	}
 }
 
 func TestLoHostil(t *testing.T) {
 	_, eventos, _ := cargar(t)
-	hostil := eventos[len(eventos)-1]
+	hostil := eventos[len(eventos)-2]
 	if hostil.Origen.IP != "" {
 		t.Errorf("una IP inválida no debe pasar: %q", hostil.Origen.IP)
 	}

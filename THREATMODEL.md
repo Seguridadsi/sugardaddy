@@ -87,7 +87,7 @@ The node runs on a machine you administer. We harden what we ship; we do not con
 operating system, other software on it or who has root.
 
 - **Assumption:** anyone with root or the Docker socket on the host controls the node. That is a
-  host-security failure, outside what Sugardaddy can enforce (see Risk-01).
+  host-security failure, outside what Sugardaddy can enforce.
 
 ---
 
@@ -150,8 +150,6 @@ console, other decoys or the machine.
 - **By design:** decoys with their own IP on your network (used to detect spoofing and scans)
   sit on that segment like any other machine, so they can reach it and each other. They have no
   route to the internet and cannot reach the node itself.
-- **By design:** two node services, `sd-motor` and the updater, have Docker access, and are
-  confined as described in Risk-06.
 
 ### T3: Compromised console used to start arbitrary containers
 
@@ -169,8 +167,7 @@ sensor.
   - Tamper-evident audit log: a hash chain in the database where rows cannot be updated or deleted,
     only purged by age.
 - **By design:** the console runs on the same machine as the decoys by default, so a small
-  installation starts with one machine; remote sensors in other networks separate them (see
-  Risk-02).
+  installation starts with one machine; remote sensors in other networks separate them.
 
 ### T4: Recognising the decoys (fingerprinting)
 
@@ -266,51 +263,7 @@ signed and shipped by us.
 
 ---
 
-## 4. Deployment considerations
-
-### Risk-01: Root on the host is root on the node
-
-Anyone with root or with access to the Docker socket on the host can stop, change or read the
-node, regardless of signatures. Sugardaddy's controls protect what it installs, not a host that
-is already compromised. Keep the host minimal, patched and administered by few people, or use the
-appliance, which has no shell or SSH accounts.
-
-### Risk-02: Console and decoys on the same machine
-
-By default the console runs on the same machine as the decoys, so an attacker who sees a decoy is
-close to the console. This lets a small company start with one machine. Mitigated by the IP
-allowlist (T3) and the decoy isolation (T2). **Recommended:** put the decoys on remote
-sensors in other networks and keep the console on a management network.
-
-### Risk-03: The code is public
-
-Community is open source, so an attacker can read how each decoy responds, and anyone can audit
-the code. Mitigated as described in T4: each giveaway is fixed in the next version, names are
-generated from your company's domain and some decoys carry per-installation seeds.
-
-### Risk-04: Installation command in shell history
-
-The command that installs a remote sensor carries a one-time enrolment code, visible briefly in
-`ps` and in the shell history. It is single-use and expires; once used, it is worthless.
-
-### Risk-05: Verifying the published images
-
-Every open-source image is built from a public commit by a public GitHub Action, with provenance
-and a signature, which you can verify before running it.
-
-### Risk-06: Two node services with Docker access, and how they are confined
-
-`sd-motor` and the updater run as root with the Docker socket, which is equivalent to root on the
-host. Neither is reachable from a decoy: `sd-motor` has no network, only answers the sensor over a
-Unix socket and refuses anything outside the signed catalog and its isolation; the updater only
-applies signed versions and receives nothing from the decoys. Getting root through them would take
-a decoy escape, then the sensor (which has neither root nor the socket), then a flaw in `sd-motor`'s
-filter. Rootless Docker would not remove root from the machine (the decoy firewall, AppArmor and
-disk setup still need it).
-
----
-
-## 5. Core security principles
+## 4. Core security principles
 
 1. **The signature decides.** A node runs what SeguridadSI has signed and nothing else: not what a
    panel, a console or a registry says.
@@ -321,4 +274,4 @@ disk setup still need it).
 4. **Least privilege, written down.** Every container's privileges are generated from the code and
    checked by the CI.
 5. **Your data stays with you.** Events never leave your node unless you send them somewhere.
-6. **Be explicit.** Every control and every residual risk is written down here.
+6. **Be explicit.** Every control is written down here.

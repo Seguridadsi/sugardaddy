@@ -116,7 +116,6 @@
 					(data.soporte?.estado === 'solicitado' && esAdmin)) &&
 					'soporte',
 				(data.acceso.estado !== 'restringida' || data.acceso.cortafuegosMal) && 'acceso',
-				data.b2b === 'activo' && 'migrar',
 				data.entraSinMfa && 'entra-mfa',
 				data.pentest && 'pentest',
 				data.mantenimiento && 'mantenimiento',
@@ -313,6 +312,9 @@
 									The decoy certificate of partner {data.partnerFuera.partner} expired on {fechaLarga(
 										data.partnerFuera.caduca
 									)}.
+								{:else if data.partnerFuera.motivo === 'revocado'}
+									SeguridadSI has revoked the decoy certificate of partner {data.partnerFuera
+										.partner}.
 								{:else}
 									Partner {data.partnerFuera.partner} no longer distributes its honeypots to this node.
 								{/if}
@@ -323,7 +325,9 @@
 										: `Its ${data.partnerFuera.trampas} honeypots are stopped and cannot be deployed`}
 								{data.partnerFuera.motivo === 'caducado'
 									? 'until the partner renews it.'
-									: 'until the partner distributes them again.'}
+									: data.partnerFuera.motivo === 'revocado'
+										? 'until the partner gets a new certificate.'
+										: 'until the partner distributes them again.'}
 								Honeypots from SeguridadSI are not affected. Contact your partner.
 							</p>
 						{/if}
@@ -446,14 +450,6 @@
 								The quarterly access review is overdue: check who has access to this console and
 								confirm the list.
 								<a href="/settings/access-review">Review access</a>
-							</p>
-						{/if}
-
-						{#if avisoActual === 'migrar'}
-							<p class="soporte">
-								This console still signs in through the {data.operador} Entra ID. Move it to your own
-								Entra ID so only your organization decides who signs in.
-								<a href="/settings?tab=access#migrar">Move it</a>
 							</p>
 						{/if}
 

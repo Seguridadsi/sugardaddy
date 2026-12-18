@@ -348,11 +348,13 @@ async function buscar(h: string): Promise<Direccion[]> {
 /*
  * Resuelve un servidor y comprueba cada dirección: si alguna está prohibida,
  * no se usa ninguna. Con sinCifrar, todas tienen que ser de la red del
- * cliente.
+ * cliente. Con mejorEsfuerzo (salidas por proxy, docs/diseno/salidas-por-proxy.md
+ * §3.3), un nombre que el DNS de la consola no encuentra devuelve [] en vez de
+ * fallar: lo resolverá el proxy. Una dirección prohibida falla igual.
  */
 export async function resolver(
 	host: string,
-	opciones: { sinCifrar?: boolean } = {}
+	opciones: { sinCifrar?: boolean; mejorEsfuerzo?: boolean } = {}
 ): Promise<Direccion[]> {
 	const h = sinCorchetes(host);
 	await mirarNodo().catch(() => {});
@@ -366,9 +368,13 @@ export async function resolver(
 		try {
 			dirs = await buscar(h);
 		} catch (err) {
+			if (opciones.mejorEsfuerzo) return [];
 			throw new ErrorDestino(explicarError(err, h));
 		}
-		if (!dirs.length) throw new ErrorDestino(`"${h}" cannot be found in DNS`);
+		if (!dirs.length) {
+			if (opciones.mejorEsfuerzo) return [];
+			throw new ErrorDestino(`"${h}" cannot be found in DNS`);
+		}
 	}
 	for (const d of dirs) {
 		const motivo = motivoIp(d.address);

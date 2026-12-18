@@ -253,7 +253,6 @@
       },
       "porDefecto": "otra",
       "ignorar": [
-        "cowrie.log.closed",
         "cowrie.client.size",
         "cowrie.session.params"
       ]
@@ -270,6 +269,7 @@
         "cowrie.client.version": "baja",
         "cowrie.client.kex": "baja",
         "cowrie.session.closed": "baja",
+        "cowrie.log.closed": "baja",
         "cowrie.direct-tcpip.request": "critica",
         "cowrie.direct-tcpip.data": "critica",
         "cowrie.sugardaddy.log_full": "alta",
@@ -326,7 +326,9 @@
       "ips_distintas",
       "ips_sin_contar",
       "eventos",
-      "periodo_s"
+      "periodo_s",
+      "ttylog",
+      "duplicate"
     ],
     "sesion": "session",
     "contrasena": "password",
@@ -362,6 +364,8 @@
       "dst_ip": "Target",
       "dst_port": "Destination port",
       "data": "Sends",
+      "ttylog": "Recording",
+      "duplicate": "Same input as an earlier session",
       "ja4": "TLS fingerprint (JA4)",
       "motivo": "Reason",
       "declarado": "What the agent said (model, task)",
@@ -395,6 +399,7 @@
       "eventos": "What was silenced",
       "periodo_s": "Period (s)",
       "cowrie.session.connect": "Connection",
+      "cowrie.log.closed": "Session recording saved",
       "cowrie.client.version": "SSH client",
       "cowrie.client.kex": "Cipher negotiation",
       "cowrie.login.success": "Signs in",

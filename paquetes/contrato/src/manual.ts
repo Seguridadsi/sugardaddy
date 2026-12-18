@@ -49,6 +49,20 @@ export interface ContextoManual {
 	 * (las de fichero y las de la tanda de conectores, H28–H31).
 	 */
 	baliza_url?: string | null;
+	/*
+	 * Para los ficheros cebo que se dejan en equipos reales (los pone la consola
+	 * en pasos.ts; ninguno es obligatorio):
+	 * - marca: un secreto marcado (32 hex) para esta trampa y este destino.
+	 * - acceso: «engk_» + otra marca, la forma del portal de agentes.
+	 * - migas: las trampas de contenedor del nodo con un acceso Tmp- cada una.
+	 * - mundo: los mismos equipos con el usuario y la clave del mundo común, y su dominio.
+	 * Sin marca ni acceso se derivan de los ids (cebo32): siguen siendo cebo, pero la
+	 * consola no los enlaza. Sin migas ni mundo, vacíos: no es un error.
+	 */
+	marca?: string;
+	acceso?: string;
+	migas?: string;
+	mundo?: { equipos: string; dominio: string };
 	/* Cuándo se generan (ISO): renderizar no mira el reloj. */
 	generado: string;
 }
@@ -156,8 +170,52 @@ const ETIQUETAS = {
 	'trampa.nombre': 'Honeypot name',
 	'destino.nombre': 'Target name',
 	'destino.direccion': 'Target address',
-	baliza_url: 'Beacon URL'
+	baliza_url: 'Beacon URL',
+	marca: 'Marked secret',
+	acceso: 'Bait access',
+	migas: 'Hosts of the node',
+	'mundo.equipos': 'Hosts of the company',
+	'mundo.dominio': 'Company domain'
 } as const;
+
+const RE_MARCA = /^[0-9a-f]{32}$/;
+const RE_ACCESO = /^engk_[0-9a-f]{32}$/;
+
+/*
+ * 32 hex deterministas para un uso, a partir de los ids de la trampa y el
+ * destino: lo que valen ${marca}, ${acceso} y las migas cuando la consola no
+ * tiene clave del nodo con que marcar. Sigue siendo un cebo (nadie lo conoce
+ * sin haberlo leído), pero la consola no lo enlaza con ningún evento.
+ */
+export function cebo32(uso: string, trampa: string, destino: string): string {
+	return createHash('sha256')
+		.update(`sd-cebo/1\0${uso}\0${trampa}\0${destino}`)
+		.digest('hex')
+		.slice(0, 32);
+}
+
+/* Los nombres de contexto y su valor: undefined si falta (solo la dirección, la baliza y las migas pueden faltar). */
+export function valoresDeContexto(
+	c: Omit<ContextoManual, 'generado'>
+): Record<keyof typeof ETIQUETAS, string | undefined> &
+	Record<'marca' | 'acceso' | 'migas' | 'mundo.equipos' | 'mundo.dominio', string> {
+	if (c.marca !== undefined && !RE_MARCA.test(c.marca))
+		throw new Error('la marca del contexto no son 32 hex en minúsculas');
+	if (c.acceso !== undefined && !RE_ACCESO.test(c.acceso))
+		throw new Error('el acceso del contexto no es «engk_» y 32 hex en minúsculas');
+	return {
+		'trampa.id': c.trampa.id,
+		'trampa.nombre': c.trampa.nombre,
+		'destino.nombre': c.destino.nombre,
+		'destino.direccion': c.destino.direccion || undefined,
+		baliza_url: c.baliza_url || undefined,
+		marca: c.marca ?? cebo32('fichero', c.trampa.id, c.destino.id),
+		acceso: c.acceso ?? `engk_${cebo32('acceso', c.trampa.id, c.destino.id)}`,
+		migas: c.migas ?? '',
+		'mundo.equipos': c.mundo?.equipos ?? '',
+		'mundo.dominio': c.mundo?.dominio ?? ''
+	};
+}
 
 /* Por qué puede faltar cada variable de contexto, con el texto que ve el cliente. */
 function faltaDe(nombre: keyof typeof ETIQUETAS, c: Omit<ContextoManual, 'generado'>): string {
@@ -212,13 +270,7 @@ function resolver(
 				'is missing, and the steps use it'
 			);
 		case 'contexto': {
-			const valores: Record<typeof v.nombre, string | undefined> = {
-				'trampa.id': c.trampa.id,
-				'trampa.nombre': c.trampa.nombre,
-				'destino.nombre': c.destino.nombre,
-				'destino.direccion': c.destino.direccion || undefined,
-				baliza_url: c.baliza_url || undefined
-			};
+			const valores = valoresDeContexto(c);
 			return conValor(
 				claveDe(v.nombre),
 				`contexto:${v.nombre}`,
@@ -688,7 +740,30 @@ export const AUXILIARES_PS: readonly string[] = [
 	'  if (Sdx-Mio $p) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }; Sdx-Fuera $p }',
 	'  else { Write-Host "$p was not created by this deploy: left as it is." }',
 	'}',
-	'function Sdx-Ya([string]$p) { Write-Host "$p is already in place: nothing to do."; exit 0 }'
+	'function Sdx-Ya([string]$p) { Write-Host "$p is already in place: nothing to do."; exit 0 }',
+	"# The user profiles where the item goes. Run by a user (the usual case): that user's profile. Run as SYSTEM (Intune, an RMM, a GPO startup script): SYSTEM has no desktop, no Documents and nobody ever opens its files, so it goes into the profile of every person who uses the machine (the ones with an NTUSER.DAT, never Public or Default, nor service or sandbox accounts: see Sdx-NoPersonas). Removing it runs the same way.",
+	"function Sdx-EsSistema { if (($PSVersionTable.PSEdition -eq 'Core') -and ($IsWindows -eq $false)) { return $false }; [System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem }",
+	"# Profiles that are not a person's: accounts hidden from the sign-in screen (Winlogon SpecialAccounts\\UserList = 0, how Windows and the tools that create service and sandbox accounts mark them) and disabled local accounts.",
+	'function Sdx-NoPersonas {',
+	"  $oc = @(); try { $ul = Get-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\SpecialAccounts\\UserList' -ErrorAction Stop; $oc = @($ul.PSObject.Properties | Where-Object { ($_.Name -notlike 'PS*') -and ($_.Value -eq 0) } | ForEach-Object { $_.Name }) } catch { }",
+	"  $no = @(); foreach ($k in @(Get-ChildItem -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList' -ErrorAction SilentlyContinue)) {",
+	'    $dir = [string](Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue).ProfileImagePath; if (-not $dir) { continue }',
+	"    $cuenta = ''; try { $cuenta = (New-Object System.Security.Principal.SecurityIdentifier($k.PSChildName)).Translate([System.Security.Principal.NTAccount]).Value } catch { }",
+	"    $nombre = ($cuenta -split '\\\\')[-1]",
+	'    $apagada = $false; try { $apagada = -not (Get-LocalUser -SID $k.PSChildName -ErrorAction Stop).Enabled } catch { }',
+	"    if (($nombre -and ($oc -contains $nombre)) -or $apagada) { $no += [Environment]::ExpandEnvironmentVariables($dir).TrimEnd('\\') }",
+	'  }',
+	'  $no',
+	'}',
+	'function Sdx-Perfiles {',
+	'  if (-not (Sdx-EsSistema)) { return ,@($env:USERPROFILE) }',
+	'  $sdNo = @(Sdx-NoPersonas)',
+	"  $r = @(Get-ChildItem -LiteralPath (Join-Path $env:SystemDrive 'Users') -Directory -Force -ErrorAction SilentlyContinue | Where-Object { (@('Public', 'Default', 'Default User', 'All Users') -notcontains $_.Name) -and -not ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and (Test-Path -LiteralPath (Join-Path $_.FullName 'NTUSER.DAT')) -and ($sdNo -notcontains $_.FullName) } | ForEach-Object { $_.FullName })",
+	"  if (-not $r.Count) { throw 'Running as SYSTEM and no user profile found in C:\\Users: run these steps as the user who will use it.' }",
+	'  $r',
+	'}',
+	"# The Documents folder of one of those profiles (the user's own may be redirected).",
+	"function Sdx-Documentos([string]$perfil) { if ((-not (Sdx-EsSistema)) -and ($perfil -eq $env:USERPROFILE)) { [Environment]::GetFolderPath('MyDocuments') } else { Join-Path $perfil 'Documents' } }"
 ];
 
 /* Las variables que pueden ir en el bloque de un script, en orden. */

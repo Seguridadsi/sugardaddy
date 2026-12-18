@@ -83,6 +83,53 @@ export function direccionesLibres(
 }
 
 /*
+ * Para cada puerto que el cliente puede cambiar (el que sale de un parámetro)
+ * y que choca hoy (reservado, ocupado en la máquina o de otra trampa), uno
+ * libre que sirva: el mismo número sumado 8000 si es bajo (443 → 8443,
+ * 53 → 8053) o el siguiente si no, y de ahí hacia arriba hasta dar con uno que
+ * ninguna otra trampa del destino, el sensor ni la consola usen. Con muchas
+ * trampas en una IP (hipervisor con el 443 reservado) la consola propone en
+ * vez de dejar adivinar. Puro.
+ */
+export function puertosLibres(
+	carga: Pick<CargaContenedor, 'contenedor'>,
+	p: Record<string, unknown>,
+	d: Destino,
+	c: ContextoElector
+): Record<string, number> {
+	const reservados = lista(d.hechos, 'puertos.reservados');
+	const ocupados = lista(d.hechos, 'puertos.ocupados');
+	const publicados = puertosPublicados(carga, p);
+	const propios = new Set(publicados.map((x) => `${x.protocolo}/${x.puerto}`));
+	const tomado = (proto: string, puerto: number) =>
+		reservados.includes(`${proto}/${puerto}`) ||
+		ocupados.includes(`${proto}/${puerto}`) ||
+		c.trampasDelDestino.some(
+			(o) =>
+				mismaDireccion(c.escucha, o.escucha) &&
+				o.puertos.some((y) => y.puerto === puerto && y.protocolo === proto)
+		);
+	const porParametro = new Map<string, Puerto[]>();
+	for (const x of publicados)
+		if (x.parametro) porParametro.set(x.parametro, [...(porParametro.get(x.parametro) ?? []), x]);
+	const nuevos: Record<string, number> = {};
+	for (const [parametro, suyos] of porParametro) {
+		if (!suyos.some((x) => tomado(x.protocolo, x.puerto))) continue;
+		const base = suyos[0].puerto;
+		for (let n = base < 1024 ? base + 8000 : base + 1; n < 65536; n++) {
+			if (
+				suyos.every((x) => !tomado(x.protocolo, n) && !propios.has(`${x.protocolo}/${n}`)) &&
+				!Object.values(nuevos).includes(n)
+			) {
+				nuevos[parametro] = n;
+				break;
+			}
+		}
+	}
+	return nuevos;
+}
+
+/*
  * Lo que hoy hacen plan() y choquesDePuertos() en la consola, con código:
  * imagen sin publicar, imagen privada para un sensor sin credencial y choques
  * de puertos con el destino, con la consola y con otras trampas.
@@ -118,12 +165,18 @@ function comprobarContenedor(
 	const cabeEnAlguna =
 		c.escucha === undefined &&
 		direccionesLibres(publicados, d.hechos, c.trampasDelDestino).length > 0;
+	const libres = puertosLibres({ contenedor }, p, d, c);
+	const otro = (x: Puerto) =>
+		x.parametro && libres[x.parametro] !== undefined
+			? { remedio: `Port ${libres[x.parametro]} is free on this target: try it.` }
+			: {};
 	for (const x of publicados) {
 		const clave = `${x.protocolo}/${x.puerto}`;
 		const datos = { puerto: x.puerto, proto: x.protocolo.toUpperCase(), destino: d.nombre };
 		if (reservados.includes(clave))
-			motivos.push(motivo('puertos.reservado', datos, { valor: clave }));
-		if (ocupados.includes(clave)) motivos.push(motivo('puertos.ocupado', datos, { valor: clave }));
+			motivos.push(motivo('puertos.reservado', datos, { valor: clave, ...otro(x) }));
+		if (ocupados.includes(clave))
+			motivos.push(motivo('puertos.ocupado', datos, { valor: clave, ...otro(x) }));
 		if (cabeEnAlguna) continue;
 		for (const o of c.trampasDelDestino)
 			if (
@@ -131,7 +184,11 @@ function comprobarContenedor(
 				o.puertos.some((y) => y.puerto === x.puerto && y.protocolo === x.protocolo)
 			)
 				motivos.push(
-					motivo('puertos.otra-trampa', { ...datos, nombre: o.nombre }, { valor: clave })
+					motivo(
+						'puertos.otra-trampa',
+						{ ...datos, nombre: o.nombre },
+						{ valor: clave, ...otro(x) }
+					)
 				);
 	}
 	return { motivos, avisos: [] };

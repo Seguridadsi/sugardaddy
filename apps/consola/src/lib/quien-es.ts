@@ -15,6 +15,7 @@
  * honeypots ni la base.
  */
 import { agenteIaDe } from './agente-ia';
+import { textoSinTokensCebo } from './cebo-enmascarado';
 import { OOB, clienteMcpDe, marcaDe, marcaTdDe, textoDelAtacante } from './quien-es-agentes';
 import {
 	HASSH,
@@ -221,11 +222,11 @@ const SSH: [RegExp, ClaseQuien, string, string][] = [
 	[/^SSH-2\.0-Go\b/i, 'programa', 'Go', 'go'],
 	[/JSCH/i, 'programa', 'Java', 'jsch'],
 	[/SSHJ|MINA|Maverick/i, 'programa', 'Java', ''],
-	[/russh|thrussh/i, 'programa', 'Rust', ''],
+	[/russh|thrussh/i, 'programa', 'Rust russh', 'russh'],
 	[/Twisted/i, 'programa', 'Python Twisted', 'twisted'],
 	[/Ruby\/Net::SSH/i, 'programa', 'Ruby Net::SSH', 'netssh'],
 	[/Nmap|NmapNSE/i, 'ataque', 'Nmap', 'nmap'],
-	[/zgrab/i, 'ataque', 'ZGrab', ''],
+	[/zgrab/i, 'ataque', 'ZGrab', 'zgrab'],
 	/* Medusa se anuncia con su nombre y negocia con libssh2. */
 	[/medusa/i, 'ataque', 'Password cracker', 'libssh2'],
 	[/hydra|ncrack/i, 'ataque', 'Password cracker', ''],
@@ -623,7 +624,8 @@ function quienEsBase(detalle: Record<string, unknown> | null | undefined): Quien
 		return {
 			clase: 'ia',
 			nombre: 'AI agent?',
-			motivo: `It asked for ${rutaIa} (${ruta}), which AI agents and their tooling look for.`
+			/* La ruta sin el token de la baliza: el motivo se copia y se enseña fuera. */
+			motivo: `It asked for ${rutaIa} (${textoSinTokensCebo(ruta)}), which AI agents and their tooling look for.`
 		};
 	if (!ua) {
 		/* SSH: no hay User-Agent; lo que hay es la versión del cliente y su huella. */

@@ -154,6 +154,12 @@ func (c *Catalogo) Llamadas(modulo, arq string) []string {
 	return c.release.ListaSeccomp(modulo, arq)
 }
 
+// PartnerRetirado: si la versión firmada retira el certificado de partner con esa huella
+// (HuellaDelegacion). Con el catálogo nil, nada está retirado.
+func (c *Catalogo) PartnerRetirado(huella string) bool {
+	return c != nil && huella != "" && slices.Contains(c.release.PartnersRetirados, huella)
+}
+
 // Motivo dice por qué no se puede arrancar esa trampa ("" si se puede). Con el catálogo
 // nil (sin versión firmada con catálogo) todo vale, como antes.
 func (c *Catalogo) Motivo(t plan.TrampaPlan) string {

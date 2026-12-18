@@ -4,6 +4,8 @@ import { agenteCompartido } from './agente-compartido';
 
 describe('el agente de IA que se comparte', () => {
 	it.each([
+		[{ agente_ia: 'confirmed', cliente_mcp: 'constructor' }, 'AI agent'],
+		[{ agente_ia: 'confirmed', cliente_mcp: '__proto__' }, 'AI agent'],
 		[{ agente: 'artex-pentest/1.0' }, 'ARTEX'],
 		[{ agente: 'python-requests/2.31.0', ruta: '/zzz-nonexistent-xyz123' }, 'ARTEX?'],
 		[{ agente: 'Mozilla/5.0 (compatible; CyberStrikeAI-WebShell/1.0)' }, 'CyberStrikeAI'],

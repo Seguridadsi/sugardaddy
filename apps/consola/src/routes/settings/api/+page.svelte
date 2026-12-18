@@ -142,13 +142,7 @@ console.log(await client.listTools());`
 					<b>{g.titulo}</b>{#if !activo}<small> (needs the {g.necesita} scope)</small>{/if}
 					{#each g.lista as h (h)}
 						<label class="opcion"
-							><input
-								type="checkbox"
-								name="herramienta"
-								value={h}
-								checked={activo}
-								disabled={!activo}
-							/>
+							><input type="checkbox" name="herramienta" value={h} disabled={!activo} />
 							<code class="mono">{h}</code>
 							<small>{data.descripcionHerramientas[h]}</small></label
 						>

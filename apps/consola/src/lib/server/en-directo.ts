@@ -257,10 +257,11 @@ export async function resumenEnDirecto(ahora = Date.now()): Promise<ResumenEnDir
 			.orderBy(desc(sql`2`))
 			.limit(BARRAS),
 		db
-			.select({ nombre: e.tipo, eventos: sql<number>`count(*)::int` })
+			/* El tipo de evento es la acción (conexión, autenticación…): el de trampa casi siempre es «contenedor». */
+			.select({ nombre: e.accion, eventos: sql<number>`count(*)::int` })
 			.from(e)
 			.where(ataques)
-			.groupBy(e.tipo)
+			.groupBy(e.accion)
 			.orderBy(desc(sql`2`))
 			.limit(BARRAS)
 	]);

@@ -36,6 +36,7 @@ const (
 	gravesIPMinuto = 150  // alta y crítica, por IP de origen
 	primerosTipo   = 2    // de cada IP y tipo nativo pasan siempre los primeros...
 	reservaNuevas  = 400  // ...hasta esta reserva por trampa y minuto
+	reservaAgentes = 100  // los dos primeros de cada IP, tipo y User-Agent, de otra reserva
 	tiposContados  = 4096 // pares IP y tipo que se cuentan por minuto
 	techoMinuto    = 1200 // todo junto, sin contar la reserva, por trampa
 	ipsContadas    = 1024 // IP distintas que se cuentan por minuto
@@ -53,6 +54,9 @@ type ventana struct {
 	Leves  int       `json:"leves"`
 	Graves int       `json:"graves"`
 	Nuevas int       `json:"nuevas"`
+	// De la reserva por User-Agent (reservaAgentes), con y sin conexión.
+	Agentes  int `json:"agentes,omitempty"`
+	AgentesC int `json:"agentesC,omitempty"`
 	// Los mismos contadores para lo que llega con conexión establecida.
 	NC       int               `json:"nc,omitempty"`
 	LevesC   int               `json:"levesC,omitempty"`
@@ -128,9 +132,9 @@ func (r ritmo) pasa(sensor string, t plan.TrampaPlan, e evento.Evento) (bool, *e
 	grave := rangoSeveridad[e.Severidad] >= 2
 	ip := origenDeCupo(e.Origen.IP)
 	// Con conexión o sin ella, cada uno gasta sus contadores.
-	total, leves, graves, nuevas, c := &v.N, &v.Leves, &v.Graves, &v.Nuevas, &v.sin
+	total, leves, graves, nuevas, agentes, c := &v.N, &v.Leves, &v.Graves, &v.Nuevas, &v.Agentes, &v.sin
 	if e.ConexionEstablecida {
-		total, leves, graves, nuevas, c = &v.NC, &v.LevesC, &v.GravesC, &v.NuevasC, &v.con
+		total, leves, graves, nuevas, agentes, c = &v.NC, &v.LevesC, &v.GravesC, &v.NuevasC, &v.AgentesC, &v.con
 	}
 	if c.porIP == nil {
 		c.porIP, c.porTipo = map[string]*porOrigen{}, map[string]int{}
@@ -155,6 +159,20 @@ func (r ritmo) pasa(sensor string, t plan.TrampaPlan, e evento.Evento) (bool, *e
 			ok = *leves < porMinuto && o.leves < porIPMinuto
 		}
 	}
+	// Un agente que no se había visto en esta IP y tipo: la sonda de un agente de IA con su
+	// propio User-Agent pasa aunque la IP ya haya gastado sus dos primeros del tipo y sus
+	// cupos con ruido. Reserva aparte y acotada: un User-Agent distinto por petición no
+	// gasta la de los tipos nuevos.
+	ka, deAgente := "", false
+	if !ok {
+		if ag := agenteDe(e); ag != "" {
+			ka = clave + "|" + ag
+			na, vista := c.porTipo[ka]
+			if na < primerosTipo && *agentes < reservaAgentes && (vista || len(c.porTipo) < tiposContados) {
+				ok, deAgente = true, true
+			}
+		}
+	}
 	if !ok {
 		v.Omitidos.Apuntar(e, muestraOmitida)
 		return false, resumen
@@ -163,6 +181,11 @@ func (r ritmo) pasa(sensor string, t plan.TrampaPlan, e evento.Evento) (bool, *e
 		o.graves++
 	} else {
 		o.leves++
+	}
+	if deAgente {
+		c.porTipo[ka]++
+		*agentes++
+		return true, resumen
 	}
 	if deReserva {
 		c.porTipo[clave]++
@@ -176,6 +199,22 @@ func (r ritmo) pasa(sensor string, t plan.TrampaPlan, e evento.Evento) (bool, *e
 		*leves++
 	}
 	return true, resumen
+}
+
+// agenteDe es el User-Agent que declara el evento, recortado, o "" si no trae. Una IP
+// que ya había gastado sus dos primeros «git.http.get» (o «wsus.sondeo», «s3.sonda»)
+// con ruido y su cupo de leves perdía la sonda de un agente de IA con su propio
+// User-Agent, que es justo lo que quien mira quiere ver: de ahí la reserva por agente.
+func agenteDe(e evento.Evento) string {
+	for _, k := range []string{"agente", "user_agent", "ua"} {
+		if s, ok := e.Detalle[k].(string); ok && s != "" {
+			if len(s) > 80 {
+				s = s[:80]
+			}
+			return s
+		}
+	}
+	return ""
 }
 
 // vencidos devuelve los resúmenes de los minutos ya cerrados. Un minuto se

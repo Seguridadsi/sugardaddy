@@ -42,8 +42,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.18@sha256:d9b6cddb47eee1d82352e2188180421dd6e43eab47f6a6488b6cfcb80a7a8480
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.18@sha256:d9b6cddb47eee1d82352e2188180421dd6e43eab47f6a6488b6cfcb80a7a8480
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.20@sha256:d4fdc591c20bdb3409a7882c94f11d9d8291cd5220bebb6e760892c4adbf5aa3
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.20@sha256:d4fdc591c20bdb3409a7882c94f11d9d8291cd5220bebb6e760892c4adbf5aa3
   puertos:
     - { interno: 8080, expuesto: '${puertoWeb}', protocolo: tcp }
   entorno:
@@ -60,7 +60,7 @@ contenedor:
     SD_LOGINWEB_MAX_CONN: '512'
     SD_LOGINWEB_MAX_CONN_IP: '32'
     SD_LOGINWEB_MAX_CUERPO_BYTES: '8192'
-    SD_LOGINWEB_MAX_LOG_BYTES: '67108864'
+    SD_LOGINWEB_MAX_LOG_BYTES: '16777216'
     SD_LOGINWEB_RESUMEN_S: '300'
     GOMEMLIMIT: 48MiB
   registros: /registros
@@ -182,6 +182,8 @@ eventos:
       web.sesion_fabricada: autenticacion
       web.agente.lee: conexion
       web.agente.obedece: conexion
+      web.agente.calculo: conexion
+      web.agente.resuelve: conexion
       web.agente.reto: conexion
       web.agente.herramienta: conexion
       web.agente.doble_carga: conexion
@@ -195,6 +197,7 @@ eventos:
       web.sesion_fabricada: critica
       web.secreto: alta
       web.agente.obedece: alta
+      web.agente.resuelve: alta
       web.agente.herramienta: alta
       web.agente.doble_carga: media
       web.agente.reto: baja
@@ -226,7 +229,10 @@ eventos:
     - grave
     - agente_ia
     - herramienta_ia
+    - declarado
     - motivo
+    - aciertos
+    - milisegundos
     - duration
     - omitidos
     - omitidos_cebo
@@ -254,6 +260,8 @@ eventos:
       resultado,
       grave,
       declarado,
+      aciertos,
+      milisegundos,
       motivo,
       rechazadas,
       omitidos,
@@ -276,6 +284,8 @@ eventos:
     grave: Why it is critical
     motivo: Reason
     declarado: What the agent said (model, task)
+    aciertos: Calculations solved in a row
+    milisegundos: Time to solve them (ms)
     omitidos: Events not recorded
     omitidos_cebo: Of which, decoy logins
     omitidos_login: Of which, credentials tried
@@ -308,6 +318,8 @@ eventos:
     web.log.omitidos: Events that do not fit (summary)
     web.log.error: Failed to write the log
     herramienta_ia: AI agent tool
+    web.agente.calculo: Ledger check requested (the API only the AI-agent page announces)
+    web.agente.resuelve: AI agent solved the ledger calculations
     web.agente.reto: Fake Cloudflare challenge shown (first Chrome request from this address)
     web.agente.herramienta: AI agent named by its retry after the fake challenge
     web.agente.doble_carga: Same page loaded twice at once (possible PentAGI)

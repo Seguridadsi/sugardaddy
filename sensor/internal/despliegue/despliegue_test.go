@@ -314,6 +314,41 @@ func TestHuecoMigas(t *testing.T) {
 	}
 }
 
+// ${sd.accesos}: solo claves de 64 hex separadas por comas llegan a la trampa.
+func TestHuecoAccesos(t *testing.T) {
+	var c plan.Contenedor
+	if err := json.Unmarshal([]byte(`{
+		"imagen": "x@sha256:3100000000000000000000000000000000000000000000000000000000000000", "registros": "/log",
+		"entorno": {"ACCESOS": "${sd.accesos}"}
+	}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	k := strings.Repeat("ab", 32)
+	muchas := strings.TrimSuffix(strings.Repeat(k+",", maxAccesos+1), ",")
+	for _, caso := range []struct{ accesos, quiero string }{
+		{k, "ACCESOS=" + k},
+		{k + "," + strings.Repeat("0", 64), "ACCESOS=" + k + "," + strings.Repeat("0", 64)},
+		{"", "ACCESOS="},
+		{k + ",", "ACCESOS="},
+		{strings.ToUpper(k), "ACCESOS="},
+		{k[:62], "ACCESOS="},
+		{k + "\nX=1", "ACCESOS="},
+		{muchas, "ACCESOS="},
+	} {
+		s := plan.TrampaPlan{
+			ID: "ftp", Accesos: caso.accesos,
+			Manifiesto: plan.Manifiesto{Contenedor: &c, Aislamiento: &plan.Aislamiento{CPU: 0.25, MemoriaMb: 128}},
+		}
+		cfg, _, err := config(Opciones{Datos: t.TempDir()}, "local", "", s, false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env := cfg["Env"].([]string); len(env) != 1 || env[0] != caso.quiero {
+			t.Fatalf("con %q: %v, quiero %s", caso.accesos, env, caso.quiero)
+		}
+	}
+}
+
 // ${sd.mundo}: solo la forma cerrada llega a la trampa.
 func TestHuecoMundo(t *testing.T) {
 	var c plan.Contenedor

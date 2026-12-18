@@ -131,6 +131,7 @@ const SERVICIOS: Readonly<Record<string, string>> = {
 	'oracle:puertoOracle': 'Oracle',
 	'pasarela-openclaw:puerto': 'HTTP',
 	'consola-ataque:puerto': 'HTTP',
+	'registro-contenedores:puerto': 'HTTP',
 	'plc-ab:puertoPlcAb': 'ENIP',
 	'portal-vpn:puerto': 'HTTPS',
 	'log4shell:puertoWeb': 'HTTP',

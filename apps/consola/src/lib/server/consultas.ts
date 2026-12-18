@@ -2,6 +2,7 @@
  * Todo lo que las páginas leen y escriben. Cada escritura que es una decisión
  * de una persona deja su línea en auditoría, en la misma transacción.
  */
+import { lineaJson } from './linea-json';
 import {
 	and,
 	asc,
@@ -623,7 +624,7 @@ export async function perfilDeUsuario(usuario: string) {
 			.select({
 				ip: s.eventos.ip,
 				n: sql<number>`count(*)::int`,
-				oculta: sql<boolean>`bool_or(((${s.eventos.linea})::jsonb #>> '{origen,oculta}') = 'true')`
+				oculta: sql<boolean>`bool_or((${lineaJson(s.eventos.linea)} #>> '{origen,oculta}') = 'true')`
 			})
 			.from(s.eventos)
 			.where(and(delUsuario, isNotNull(s.eventos.ip)))
@@ -1559,23 +1560,29 @@ export async function visita(id: string) {
 	const m = h && traductorDeTrampa(h, t?.via);
 	const campo = m?.sesion;
 	const sesion = campo ? e.detalle?.[campo] : undefined;
-	const eventosVisita =
-		typeof sesion === 'string'
-			? (
-					await db
-						.select(COLUMNAS)
-						.from(s.eventos)
-						.where(
-							and(
-								eq(s.eventos.sensor, fila.sensor),
-								eq(s.eventos.trampa, fila.trampa),
-								sql`(${s.eventos.linea})::jsonb #>> ${`{detalle,${campo}}`}::text[] = ${sesion}`
-							)
+	let eventosVisita = [e];
+	if (typeof sesion === 'string') {
+		try {
+			const filas = await conTope(TOPE_BUSQUEDA_MS, (cx) =>
+				cx
+					.select(COLUMNAS)
+					.from(s.eventos)
+					.where(
+						and(
+							eq(s.eventos.sensor, fila.sensor),
+							eq(s.eventos.trampa, fila.trampa),
+							sql`${lineaJson(s.eventos.linea)} #>> ${`{detalle,${campo}}`}::text[] = ${sesion}`
 						)
-						.orderBy(s.eventos.cuando)
-						.limit(500)
-				).map((f) => conAlerta(f))
-			: [e];
+					)
+					.orderBy(s.eventos.cuando)
+					.limit(500)
+			);
+			eventosVisita = filas.map((f) => conAlerta(f));
+		} catch (err) {
+			/* Si la búsqueda agota el plazo, se conserva el evento solicitado. */
+			if (!(err instanceof BusquedaLenta)) throw err;
+		}
+	}
 	return {
 		evento: e,
 		geo: (await geoDe([e]))[e.origen.ip ?? ''] ?? null,

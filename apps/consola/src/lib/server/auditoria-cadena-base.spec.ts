@@ -219,6 +219,17 @@ describe.skipIf(!hayBase)('la auditoría de la consola solo crece', () => {
 		});
 	});
 
+	it('la purga no borra el último año aunque se pida una fecha futura o nula', async () => {
+		await enLimpio(async (tx) => {
+			await tx`insert into auditoria (quien,accion,cuando) values (${QUIEN},'zz año', now()-interval '364 days')`;
+			for (const limite of [null, 'infinity']) {
+				const [{ n }] = await tx`select auditoria_purgar(${limite}::text::timestamptz) as n`;
+				expect(n).toBe(0);
+			}
+			expect(await tx`select id from auditoria where accion='zz año'`).toHaveLength(1);
+		});
+	});
+
 	it('la purga se lleva el principio, deja su fila y la cadena sigue valiendo', async () => {
 		await enLimpio(async (tx) => {
 			await tx`insert into auditoria (quien, accion, cuando) values (${QUIEN}, 'zz vieja 1', '2020-01-01')`;

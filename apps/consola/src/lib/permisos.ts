@@ -6,7 +6,7 @@
  */
 
 /*
- * De menos a más alcance (nombreRol y la migración de B2B se quedan con el último).
+ * De menos a más alcance (nombreRol se queda con el último).
  * `credenciales` va el primero: se suma a otro rol, no es «más» que ninguno.
  */
 export const ROLES = [

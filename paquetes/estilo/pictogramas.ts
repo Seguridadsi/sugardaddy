@@ -181,6 +181,8 @@ const TIPO_DE_TRAMPA: Record<string, TipoDeServicio> = {
 	'secretos-env': 'codigo',
 	/* Registro de paquetes privado falso (H105): npm, PyPI y OCI/Docker en un contenedor */
 	'registro-paquetes': 'codigo',
+	/* Registro de contenedores abierto (H133): Docker/OCI v2 sin autenticación, push aceptado */
+	'registro-contenedores': 'codigo',
 	/* Ficheros cebo con baliza */
 	/* Paquete de botín con baliza (H104): archivo con un acceso de despliegue que apunta al relé */
 	'paquete-cifrado-cebo': 'ficheros',

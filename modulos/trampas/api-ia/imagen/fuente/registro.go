@@ -501,6 +501,18 @@ func (r *registrador) mantener(ahora time.Time) {
 // permitido: bytes que la bolsa b puede llevar gastados a esta hora. Las de
 // eventos se liberan por horas (lo no gastado se acumula); la de avisos y la
 // compacta están enteras desde el principio del día.
+// permitidoDia: lo que la bolsa da al día entero. El tope por IP se calcula sobre esto y no
+// sobre lo permitido a esa hora: con la hora UTC, una IP a las 00:xx solo podía gastar 1/24 de
+// su tope final y la primera atacante del día perdía lo más valioso (las primeras horas).
+// El tope por hora de la bolsa entera (permitido) se mantiene.
+func (r *registrador) permitidoDia(b bolsa) int64 {
+	efectivo := r.topeDia - r.margen
+	if efectivo < 0 {
+		efectivo = 0
+	}
+	return efectivo * reparto[b] / 1000
+}
+
 func (r *registrador) permitido(b bolsa, ahora time.Time) int64 {
 	efectivo := r.topeDia - r.margen
 	if efectivo < 0 {
@@ -544,7 +556,7 @@ func (r *registrador) admite(ip string, b bolsa, ahora time.Time) string {
 		if g >= maxCompactasIP {
 			return motivoCupoIP
 		}
-	} else if g >= p/r.partes[b] {
+	} else if g >= r.permitidoDia(b)/r.partes[b] {
 		return motivoCupoIP
 	}
 	return ""

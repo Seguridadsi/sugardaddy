@@ -2,14 +2,20 @@ package actualizador
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 )
@@ -302,4 +308,33 @@ func TestLasAnclasDelEnvSonLasDeLaRaizFirmada(t *testing.T) {
 		return
 	}
 	t.Skip("ningún caso del vector se aplica")
+}
+
+// Lo que pone el actualizador (CA_SENSORES con la raíz de la CA de sensores) no es desviación,
+// pero tiene que ser un certificado de CA: otra cosa en esa variable sí lo es.
+func TestCASensoresDelActualizadorNoEsDesviacionPeroDebeSerUnaCA(t *testing.T) {
+	n := nodoSano(t)
+	n.desviaciones(t) // la referencia
+	clave, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	plantilla := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca-sensores"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, plantilla, plantilla, &clave.PublicKey, clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anadir := func(v string) {
+		f, _ := os.OpenFile(filepath.Join(n.dir, ".env"), os.O_APPEND|os.O_WRONLY, 0)
+		_, _ = f.WriteString("CA_SENSORES=" + v + "\n")
+		f.Close()
+	}
+	anadir(base64.StdEncoding.EncodeToString(der))
+	if ds := n.desviaciones(t); len(ds) != 0 {
+		t.Fatalf("la CA de sensores que pone el actualizador no es desviación: %v", ds)
+	}
+	_ = os.WriteFile(filepath.Join(n.dir, ".env"), []byte("POSTGRES_PASSWORD=x\nNODO_NOMBRE=y\n"), 0o600)
+	anadir("esto-no-es-un-certificado")
+	if ds := n.desviaciones(t); !tieneTipo(ds, "env", "CA_SENSORES in .env is not a CA certificate") {
+		t.Fatalf("un valor que no es una CA sí es desviación: %v", ds)
+	}
 }

@@ -40,6 +40,7 @@ describe.skipIf(!process.env.DATABASE_URL)('identidad', async () => {
 		identidad,
 		propuestasDeAlta,
 		quitarIdentidad,
+		semillaDelNodo,
 		trampasDeFabrica
 	} = await import('./identidad');
 	const CLAVE = 'identidad';
@@ -135,6 +136,17 @@ describe.skipIf(!process.env.DATABASE_URL)('identidad', async () => {
 		expect(semilla).toMatch(/^[0-9a-f]{32}$/);
 		await guardarIdentidad('quien', { decidido: true, dominio: 'acme.es' });
 		expect((await identidad()).semilla).toBe(semilla);
+	});
+
+	it('sin dominio, la semilla del nodo se crea al azar una vez, a la vez también, y el dominio la conserva', async () => {
+		const [a, b] = await Promise.all([semillaDelNodo(), semillaDelNodo()]);
+		expect(a).toMatch(/^[0-9a-f]{32}$/);
+		expect(b).toBe(a);
+		expect(await identidad()).toMatchObject({ decidido: false, dominio: null, semilla: a });
+		await guardarIdentidad('quien', { decidido: true, dominio: 'acme.es' });
+		expect(await semillaDelNodo()).toBe(a);
+		await db.delete(s.ajustes).where(eq(s.ajustes.clave, CLAVE));
+		expect(await semillaDelNodo()).not.toBe(a);
 	});
 
 	it('lo que el módulo pide al azar se propone haya dominio o no, y cada vez uno distinto', async () => {

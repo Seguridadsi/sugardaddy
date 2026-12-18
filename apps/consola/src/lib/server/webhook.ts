@@ -16,10 +16,10 @@ import {
 	ErrorDestino,
 	explicarError,
 	puertoDePrueba,
-	resolver,
 	sinCorchetes,
 	type Direccion
 } from './destino-red';
+import { conexionPorProxy, explicarErrorProxy, rutaDe } from './por-proxy';
 import {
 	eventosParaWebhook,
 	guardarFalloWebhook,
@@ -57,10 +57,20 @@ async function publicar(
 	 * evento lleva las contraseñas que probó el atacante y no puede cruzar
 	 * internet en claro.
 	 */
-	const dirs = await resolver(url.hostname, { sinCifrar: !cifrado });
 	const servidor = sinCorchetes(url.hostname);
 	const puerto = puertoDePrueba(url.hostname) ?? (url.port ? Number(url.port) : cifrado ? 443 : 80);
-	return new Promise((resolve, reject) => {
+	/* Por https, por el proxy del entorno si lo hay y no está en NO_PROXY (por-proxy). */
+	const { dirs, proxy } = await rutaDe(url, puerto, { sinCifrar: !cifrado });
+	const senal = AbortSignal.timeout(TIMEOUT_MS);
+	const fallo = (err: unknown) =>
+		proxy ? new ErrorDestino(explicarErrorProxy(err, servidor, proxy)) : err;
+	return new Promise((resolveP, rejectP) => {
+		/* La señal también corta mientras se abre el túnel (por-proxy: Node no avisa). */
+		const cortar = () => reject(fallo(senal.reason));
+		const soltar = () => senal.removeEventListener('abort', cortar);
+		const resolve = (r: { estado: number; destino?: string }) => (soltar(), resolveP(r));
+		const reject = (e: unknown) => (soltar(), rejectP(e));
+		senal.addEventListener('abort', cortar, { once: true });
 		const peticion = (cifrado ? https : http).request(
 			{
 				method: 'POST',
@@ -73,17 +83,26 @@ async function publicar(
 					...cabeceras
 				},
 				...(cifrado && !isIP(servidor) ? { servername: servidor } : {}),
-				lookup: (_h: string, opciones: { all?: boolean } | unknown, cb?: unknown) => {
-					const f = (typeof opciones === 'function' ? opciones : cb) as (
-						e: Error | null,
-						a: string | Direccion[],
-						fam?: number
-					) => void;
-					if (typeof opciones === 'object' && (opciones as { all?: boolean })?.all) f(null, dirs);
-					else f(null, dirs[0].address, dirs[0].family);
-				},
-				agent: false,
-				signal: AbortSignal.timeout(TIMEOUT_MS)
+				/* Por el proxy, el nombre lo resuelve él: sin lookup, que apuntaría al proxy. */
+				...(proxy
+					? {}
+					: {
+							lookup: (_h: string, opciones: { all?: boolean } | unknown, cb?: unknown) => {
+								const f = (typeof opciones === 'function' ? opciones : cb) as (
+									e: Error | null,
+									a: string | Direccion[],
+									fam?: number
+								) => void;
+								if (typeof opciones === 'object' && (opciones as { all?: boolean })?.all)
+									f(null, dirs);
+								else f(null, dirs[0].address, dirs[0].family);
+							}
+						}),
+				/* Una conexión por petición: sin agente o, por el proxy, la del túnel. */
+				...(proxy
+					? { createConnection: conexionPorProxy(proxy, servidor, puerto, senal) }
+					: { agent: false }),
+				signal: senal
 			},
 			(r) => {
 				const destino = r.headers.location;
@@ -91,7 +110,7 @@ async function publicar(
 				resolve({ estado: r.statusCode ?? 0, ...(destino ? { destino } : {}) });
 			}
 		);
-		peticion.on('error', reject);
+		peticion.on('error', (err) => reject(fallo(err)));
 		peticion.end(cuerpo);
 	});
 }

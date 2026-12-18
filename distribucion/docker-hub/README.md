@@ -18,10 +18,19 @@ cd sugardaddy
 sudo despliegue/nodo/instalar.sh
 ```
 
-On **Proxmox VE**, one line in the host shell creates a ready VM:
+On **Proxmox VE**, run this in the host shell as root. The checksum below pins the script to the copy reviewed for this guide. If verification fails, stop and check the current Docker Hub instructions.
+
+En **Proxmox VE**, ejecuta este bloque como root en la consola del servidor. La suma comprueba que el script coincide con la copia revisada para esta guía. Si falla, detente y consulta las instrucciones actuales de Docker Hub.
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Seguridadsi/sugardaddy/main/distribucion/proxmox/sugardaddy-vm.sh)"
+(
+  set -e
+  script=$(mktemp)
+  trap 'rm -f "$script"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/Seguridadsi/sugardaddy/main/distribucion/proxmox/sugardaddy-vm.sh -o "$script"
+  printf '%s  %s\n' 7d8a97baf2ae830c891905d3cae9dec0ea58a116378a1766404240a197c8ecbc "$script" | sha256sum -c -
+  bash "$script"
+)
 ```
 
 - Source code, guide and changelog: <https://github.com/Seguridadsi/sugardaddy>

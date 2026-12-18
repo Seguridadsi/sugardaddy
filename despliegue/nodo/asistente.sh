@@ -394,8 +394,8 @@ export SUGARDADDY_PROXY="${PROXY:-none}" SUGARDADDY_NO_PROXY="${PROXY_NO:-none}"
 [[ -z "$ACCESO" ]] || export CONSOLA_ACCESO="$ACCESO"
 [[ -z "$BANCA" ]] || export ACTUALIZACION_POLITICA=manual ACTUALIZACION_RETARDO_HORAS=72
 [[ -z "$ESTADISTICAS" ]] || export ESTADISTICAS_USO="$ESTADISTICAS"
-# Sin Entra configurado, la entrada es con usuario y contraseña: si no, no habría cómo entrar.
-[[ -n "${ENTRA_TENANT_ID:-}" || -n "${LOGIN_LOCAL:-}" ]] || export LOGIN_LOCAL=1
+# Un nodo nuevo entra con usuario y contraseña (el cliente puede conectar su Entra después, desde Ajustes).
+[[ -n "${LOGIN_LOCAL:-}" ]] || export LOGIN_LOCAL=1
 
 # Con bash y no ejecutando el fichero: en una carpeta montada noexec no arrancaría.
 bash "$INSTALADOR" "$DIR" "$NODO_ID" "$NOMBRE" "$DOMINIO"

@@ -132,7 +132,13 @@ export const TABLAS_EXPORT: readonly TablaExport[] = [
 		orden: 't.id',
 		quitar: ['clave_hash', 'clave_hash_siguiente']
 	},
-	{ tabla: 'destinos', seccion: 'configuration', nombre: 'targets', orden: 't.id' },
+	{
+		tabla: 'destinos',
+		seccion: 'configuration',
+		nombre: 'targets',
+		orden: 't.id',
+		quitar: ['conexion', 'conexion_intune']
+	},
 	{ tabla: 'trampas', seccion: 'configuration', nombre: 'decoys', orden: 't.id' },
 	{
 		tabla: 'balizas',

@@ -27,16 +27,11 @@
 
 	let {
 		propio,
-		seguridadsi,
-		b2b,
 		retorno,
 		error,
 		valores
 	}: {
 		propio: Estado;
-		seguridadsi: boolean;
-		/* En qué punto está la salida del Entra de SeguridadSI (b2b.ts). */
-		b2b: 'no' | 'activo' | 'retirado';
 		retorno: string;
 		error?: string;
 		valores?: {
@@ -221,12 +216,6 @@ echo "Expires:   $(az ad app credential list --id "$APP" --query 'max([].endDate
 		<p class="aviso">
 			Saved but not tested: it is not in use yet. Click "Test" and sign in with an account that has
 			the "admin" role in the application.
-		</p>
-	{:else if seguridadsi && b2b === 'activo'}
-		<p class="aviso">
-			Today this console signs in with Microsoft through the {page.data.operador} Entra ID. Connect your
-			own: from then on only your organization decides who signs in, and {page.data.operador} support
-			signs in as a guest you invite. <a href="#migrar">How to move without losing access</a>
 		</p>
 	{/if}
 

@@ -25,7 +25,9 @@ describe('ajuste «Cortar pronto / Dejar actuar»', () => {
 	// En el árbol Community no está web-vulnerable (es de Cloud): se exige
 	// cada una solo si su carpeta está.
 	it('lo tienen las trampas de alta interacción', () => {
-		const deben = ['cowrie', 'web-vulnerable'].filter((id) => trampas.includes(id));
+		const deben = ['cowrie', 'web-vulnerable', 'portal-agentes', 'git', 'mysql'].filter((id) =>
+			trampas.includes(id)
+		);
 		expect(deben.length).toBeGreaterThan(0);
 		expect(conAjuste.map((t) => t.id)).toEqual(expect.arrayContaining(deben));
 	});

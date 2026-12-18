@@ -24,9 +24,9 @@ export const ETIQUETA_AGENTE: Record<AgenteIa, string> = {
 
 export const QUE_ES_AGENTE: Record<AgenteIa, string> = {
 	suspected:
-		'This honeypot carries a note only an AI agent reads. Whoever sent this request asked for the page that note points to: probably an attacker driving an AI agent, or a person reading the page source.',
+		'This honeypot carries a note only an AI agent reads. Whoever is behind this went for what that note points to: probably an attacker driving an AI agent, or a person reading the honeypot closely.',
 	confirmed:
-		'This honeypot carries a note only an AI agent reads. Whoever sent this request read it and did what it asked: the attacker is using an AI agent.'
+		'This honeypot carries a note only an AI agent reads. Whoever is behind this read it and did what it asked: the attacker is using an AI agent.'
 };
 
 /* El nombre de la herramienta que reconoce el honeypot, si lo da. */

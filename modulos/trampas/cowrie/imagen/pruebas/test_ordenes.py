@@ -37,6 +37,9 @@ class Base(unittest.TestCase):
 
 
 class TestHeredoc(Base):
+    def test_reescrituras_acotadas(self) -> None:
+        self.assertLessEqual(hd._aqui_cadena("cat" + " <<< x" * 50).count("printf"), 32)
+
     def test_cat_con_heredoc_guarda_el_fichero(self) -> None:
         self.linea("cat > /tmp/h.sh <<'EOT'")
         self.linea("echo $HOME")
@@ -80,6 +83,25 @@ class TestGrep(Base):
     def setUp(self) -> None:
         super().setUp()
         self.linea("printf 'uno\\ndos\\nUno tres\\nuno\\n' > /tmp/g.txt")
+
+    def test_descarta_repeticiones_anidadas(self) -> None:
+        self.assertIn("Invalid regular expression", self.linea("grep -E '(a+)+' /tmp/g.txt"))
+        self.assertIn("Invalid regular expression", self.linea("grep -E '(a|aa)*c' /tmp/g.txt"))
+        self.assertIn("Invalid regular expression", self.linea("grep -E '(.)\\1' /tmp/g.txt"))
+
+    def test_patrones_de_reconocimiento(self) -> None:
+        self.linea("printf 'ip 10.0.0.12 ok\\nPermitRootLogin yes\\nnada\\n' > /tmp/r.txt")
+        self.assertEqual(self.linea("grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+' /tmp/r.txt").strip(), "10.0.0.12")
+        self.assertEqual(self.linea("grep -oE '([0-9]{1,3}\\.){3}[0-9]{1,3}' /tmp/r.txt").strip(), "10.0.0.12")
+        self.assertEqual(self.linea("grep -c 'i.*1.*k' /tmp/r.txt").strip(), "1")
+        self.assertEqual(self.linea("grep -E 'Root.*(yes|no)' /tmp/r.txt").strip(), "PermitRootLogin yes")
+
+    def test_patron_costoso_no_bloquea(self) -> None:
+        import time
+        self.linea("python3 -c \"print('a'*3000)\" > /tmp/a.txt")
+        inicio = time.monotonic()
+        self.linea("grep -c 'a.*a.*a.*a.*a.*c' /tmp/a.txt")
+        self.assertLess(time.monotonic() - inicio, 3)
 
     def test_c(self) -> None:
         self.assertEqual(self.linea("grep -c uno /tmp/g.txt").strip(), "2")
@@ -126,6 +148,9 @@ class TestGrep(Base):
 
 
 class TestFind(Base):
+    def test_limite_expresion(self) -> None:
+        self.assertIn("expression too long", self.linea("find /tmp " + "! " * 130 + "-print"))
+
     def test_exec_cat(self) -> None:
         self.assertEqual(self.linea(r"find /etc -name hostname -exec cat {} \;").split("\n")[0], "svr04")
 
@@ -175,6 +200,17 @@ class TestTee(Base):
 
 
 class TestPython(Base):
+    def test_limites_de_calculo(self) -> None:
+        from cowrie.commands.sd_ordenes import _evaluar
+        for expr in ["10001 * 'a'", "('a'*6000)+('b'*6000)", "(2**64)**64", "1+" * 65 + "1"]:
+            self.assertEqual(_evaluar("print(" + expr + ")")[0], "")
+
+    def test_script_largo_registra_sus_ordenes(self) -> None:
+        from cowrie.commands.sd_ordenes import _evaluar
+        relleno = "".join(f"x{i} = {{'a': [{i}, {i} + 1], 'b': 'c'}}\n" for i in range(200))
+        _, ordenes, _ = _evaluar("import os\n" + relleno + "os.system('id')\n")
+        self.assertEqual(ordenes, ["id"])
+
     def test_version(self) -> None:
         self.assertRegex(self.linea("python3 --version"), r"^Python 3\.\d+\.\d+")
 

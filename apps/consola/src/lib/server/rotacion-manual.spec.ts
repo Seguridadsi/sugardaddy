@@ -23,6 +23,14 @@ const datos = (ubicacion: string) => ({
 });
 
 describe('rotación a mano: el script de sustituir', () => {
+	it('el nombre de la trampa queda dentro del comentario', () => {
+		for (const formato of ['sh', 'ps1'] as const) {
+			const d = datos(formato === 'sh' ? '/srv/a.docx' : 'C:\\datos\\a.docx');
+			const t = scriptRotacion(formato, { ...d, trampa: 'uno\r\ndos\u2028tres' });
+			expect(t).toContain('uno dos tres');
+		}
+	});
+
 	it('elige el lenguaje por la ruta y no sale sin ruta absoluta', () => {
 		expect(formatoDeRotacion('C:\\Users\\Public\\Nomina.docx')).toBe('ps1');
 		expect(formatoDeRotacion('\\\\fs01\\nominas\\Nomina.docx')).toBe('ps1');

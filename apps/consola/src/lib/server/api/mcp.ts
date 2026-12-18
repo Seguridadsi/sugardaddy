@@ -33,7 +33,6 @@ import {
 	DIAS_COBERTURA,
 	MAX_PIEZAS_BORRADOR,
 	MAX_PROPUESTAS,
-	MAX_VALOR,
 	armarBorrador,
 	piezaApi,
 	proponerTrampas,
@@ -47,9 +46,15 @@ import {
 	crearPeticion
 } from './peticiones';
 import type { ContextoApi } from './tokens';
-import { LIMITE_POR_HORA, LIMITE_POR_MINUTO, desplegarDirecto } from './desplegar';
+import {
+	LIMITE_POR_HORA,
+	LIMITE_POR_MINUTO,
+	desplegarDirecto,
+	resumenDespliegue
+} from './desplegar';
 import { permitidas, type Herramienta } from './herramientas';
 import { DIAS_REVISION, NOMBRE_PROMPT_REVISION, textoRevisionCobertura } from './prompts';
+import { ID_CORTO, PIEZA } from './pieza-entrada';
 import { ID_ESQUEMA_V1, VERSION_CONTRATO_V1 } from '@sugardaddy/contrato/evento-v1';
 import { MAX_NOTA, TRIAJE_API, escribir, type Entrada } from './escritura';
 import {
@@ -81,38 +86,6 @@ export {
 	HERRAMIENTAS_ESCRIBIR,
 	HERRAMIENTAS_DESPLEGAR
 } from './herramientas';
-
-/* Lo que se guarda de una pieza pedida: lo justo para un alta, con topes. */
-const ID_CORTO = z.string().min(1).max(100);
-const PIEZA = z.object({
-	module: z.string().min(1).max(64).describe('Module id from propose_artifact.'),
-	target_id: ID_CORTO.optional().describe('Target id (the machine). Give this or sensor_id.'),
-	sensor_id: ID_CORTO.optional().describe('Sensor id; its target is used. Give this or target_id.'),
-	name: z.string().min(1).max(100).describe('Display name of the new decoy.'),
-	id: z
-		.string()
-		.max(64)
-		.optional()
-		.describe('Identifier; derived from the name if omitted. Must not exist yet.'),
-	method: z
-		.string()
-		.max(64)
-		.optional()
-		.describe('Deployment method id; the console chooses if omitted.'),
-	listen_address: z
-		.string()
-		.max(64)
-		.optional()
-		.describe(
-			'Address of the machine to publish on, when the target offers a choice; all if omitted.'
-		),
-	parameters: z
-		.record(z.string().max(64), z.union([z.string().max(MAX_VALOR), z.number(), z.boolean()]))
-		.optional()
-		.describe(
-			"The module's settings; validated against its schema. Omitted ones get the console's suggested values."
-		)
-});
 
 const NOTA = ` ${AVISO_NO_CONFIABLE}`;
 
@@ -623,26 +596,10 @@ export function servidorMcp(version: string, ctx?: ContextoApi) {
 						isError: true,
 						...resultado({ error: r.error, ...(r.errores ? { errors: r.errores } : {}) })
 					};
-				const mal = r.resultado.filter((x) => x.resultado === 'fallida').length;
+				const d = resumenDespliegue(r);
 				return {
-					...(mal === r.resultado.length ? { isError: true } : {}),
-					...resultado({
-						status: mal ? (mal === r.resultado.length ? 'failed' : 'partial') : 'deployed',
-						items: r.piezas.map((p) => {
-							const x = r.resultado.find((y) => y.id === p.id);
-							return {
-								...piezaApi(p),
-								result:
-									x?.resultado === 'creada'
-										? 'deployed'
-										: x?.resultado === 'con-pasos'
-											? 'needs_manual_steps'
-											: 'failed',
-								...(x?.errores?.length ? { errors: x.errores } : {})
-							};
-						}),
-						note: 'Follow the decoys with get_decoy or in Honeypots: the sensor starts them on its next sync.'
-					})
+					...(d.status === 'failed' ? { isError: true } : {}),
+					...resultado(d)
 				};
 			}
 		);

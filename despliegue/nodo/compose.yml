@@ -138,14 +138,9 @@ services:
       # /api/edl/*). La generan instalar.sh y, en un nodo de antes, el
       # actualizador (entorno.json); la consola la enseña en Lists.
       EDL_TOKEN: ${EDL_TOKEN:-}
-      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
-      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
-      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
-      ENTRA_GRUPO_CLIENTE: ${ENTRA_GRUPO_CLIENTE:-}
-      ENTRA_GRUPO_SOPORTE: ${ENTRA_GRUPO_SOPORTE:-}
       # Login local: entrar con usuario y contraseña del propio nodo, como
       # alternativa (o complemento) a Entra. En la edición community va activo;
-      # en un nodo federado se deja vacío. Ver docs/diseno/auth-login.md.
+      # en Cloud también salvo LOGIN_LOCAL=0. Ver docs/diseno/auth-login.md.
       LOGIN_LOCAL: ${LOGIN_LOCAL:-}
       EDICION: ${EDICION:-}
       # Las estadísticas de uso anónimas de Community (docs/diseno/estadisticas-uso.md):

@@ -117,7 +117,13 @@ export async function sbomFirmado(
 		const s = abrirSobre(sobre, claves);
 		if (!s || s._type !== STATEMENT || s.predicateType !== CYCLONEDX) continue;
 		const sujetos = Array.isArray(s.subject) ? s.subject : [];
-		if (!sujetos.some((x) => `sha256:${x?.digest?.sha256}` === ref.digest)) continue;
+		if (
+			!sujetos.some(
+				(x) =>
+					x?.name === `${ref.registro}/${ref.repo}` && `sha256:${x?.digest?.sha256}` === ref.digest
+			)
+		)
+			continue;
 		const bom = s.predicate as Record<string, unknown> | undefined;
 		if (bom?.bomFormat !== 'CycloneDX') continue;
 		return bom;

@@ -436,9 +436,13 @@ describe('Cloud no cambia', () => {
 		expect(cubre('postgresql')).toBe('licencia.sin');
 	});
 
-	it('sin licencia, lo de registro también dice licencia (no registro)', async () => {
+	it('sin licencia, lo de registro dice que se espera la licencia (ni «registro» ni «no incluida»)', async () => {
 		const cubre = await coberturaLicencia();
-		expect(cubre('smb')).toBe('licencia.sin');
+		expect(cubre('smb')).toBe('licencia.espera');
+		expect(porQueNo({ id: 'smb', incluida: true, licencia: 'licencia.espera' })).toBe(
+			'Waiting for your Cloud license'
+		);
+		/* Con una licencia que no lo incluye, sí es «no está en ella». */
 		expect(porQueNo({ id: 'smb', incluida: true, licencia: 'licencia.sin' })).toBe(
 			'Not in your Cloud license'
 		);

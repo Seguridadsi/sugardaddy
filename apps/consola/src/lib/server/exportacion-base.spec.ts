@@ -46,6 +46,7 @@ let canalAntes: unknown = undefined;
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 
 async function limpiar() {
+	await db.delete(s.destinos).where(eq(s.destinos.id, 'zz-export-conexion'));
 	await db.delete(s.eventos).where(inArray(s.eventos.id, TODOS));
 	await db.delete(s.trampas).where(eq(s.trampas.id, TRAMPA));
 	await db.delete(s.sensores).where(eq(s.sensores.id, SENSOR));
@@ -74,6 +75,14 @@ describe.skipIf(!hayBase)('exportación completa', () => {
 
 	beforeAll(async () => {
 		await limpiar();
+		const nube = { tenant: 'prueba', aplicacion: 'app', estado: 'sin-probar' as const };
+		await db.insert(s.destinos).values({
+			id: 'zz-export-conexion',
+			nombre: 'zz-export-conexion',
+			tipo: 'tenant',
+			conexion: { ...nube, tipo: 'graph', secreto: 'SOBRE.GRAPH' },
+			conexionIntune: { ...nube, tipo: 'intune', secreto: 'SOBRE.INTUNE' }
+		});
 		const [c] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'canal'));
 		canalAntes = c?.valor;
 		const canal = {
@@ -250,6 +259,9 @@ describe.skipIf(!hayBase)('exportación completa', () => {
 		expect(todo).not.toContain('HASH-SECRETO-SENSOR');
 		expect(todo).not.toContain('HASH-SECRETO-USUARIO');
 		expect(todo).not.toContain('SECRETO.SALIDA');
+		expect(todo).toContain('zz-export-conexion');
+		expect(todo).not.toContain('SOBRE.GRAPH');
+		expect(todo).not.toContain('SOBRE.INTUNE');
 		expect(todo).not.toContain('SECRETO.TOTP');
 		expect(todo).not.toContain('HASH-RECUPERACION-MFA');
 		expect(todo).not.toContain('SOBRE.CREDENCIAL');

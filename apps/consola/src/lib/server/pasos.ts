@@ -11,7 +11,8 @@ import {
 	formatosDe,
 	renderizar,
 	sha256Pasos,
-	validarParametros
+	validarParametros,
+	variablesDeVia
 } from '@sugardaddy/contrato';
 import type {
 	Colocacion,
@@ -31,6 +32,7 @@ import { db, schema as s } from './db';
 import { rotacionEnCurso } from './rotacion-manual';
 import type { Bd } from './destinos';
 import { hechosDe } from './hechos';
+import { contextoCeboDelNodo } from './migas-nodo';
 import { nonceAbierto } from './pruebas';
 import { claveDelNodo } from './secretos';
 import { comprobarSello } from './sello-pasos';
@@ -151,6 +153,9 @@ async function trampasParaPasos(bd: Bd, ids: string[]): Promise<ContextoManual['
 	);
 }
 
+/* Las variables de contexto que salen de las trampas de contenedor del nodo (manual.ts, valoresDeContexto). */
+const DE_LAS_TRAMPAS = ['marca', 'acceso', 'migas', 'mundo.equipos', 'mundo.dominio'];
+
 /*
  * Los pasos de una vía manual@1 para una trampa en un destino (renderizar,
  * §6.3), con los datos de hoy del destino (su nombre y su dirección), de las
@@ -171,6 +176,17 @@ export async function generarPasos(
 	balizaUrl: string | null = null
 ): Promise<Resultado<PasosGenerados>> {
 	const direccion = d.hechos['destino.direccion']?.valor;
+	/*
+	 * Lo de los ficheros cebo (marca, acceso, migas, mundo): solo si los pasos de
+	 * la vía lo usan, que no cuesta nada al resto. Una variable vacía no es un
+	 * error: un nodo sin trampas de contenedor sigue pudiendo colocar el fichero.
+	 */
+	const { usos } = variablesDeVia(via, h.parametros);
+	const cebo = usos.some(
+		(u) => u.variable.de === 'contexto' && DE_LAS_TRAMPAS.includes(u.variable.nombre)
+	)
+		? await contextoCeboDelNodo(bd, trampa.id, d.id)
+		: null;
 	return renderizar(h, via.id, parametros, {
 		trampa,
 		destino: {
@@ -180,7 +196,15 @@ export async function generarPasos(
 		},
 		trampas: await trampasParaPasos(bd, objetivosDe(h, parametros)),
 		generado: new Date().toISOString(),
-		...(balizaUrl !== null ? { baliza_url: balizaUrl } : {})
+		...(balizaUrl !== null ? { baliza_url: balizaUrl } : {}),
+		...(cebo
+			? {
+					...(cebo.marca ? { marca: cebo.marca } : {}),
+					...(cebo.acceso ? { acceso: cebo.acceso } : {}),
+					migas: cebo.migas,
+					mundo: cebo.mundo
+				}
+			: {})
 	});
 }
 

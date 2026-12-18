@@ -24,7 +24,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -56,8 +58,11 @@ type motorIntegridad interface {
 const FicheroBaseEnv = ".integridad-env.json"
 
 // gestionadasEnv son variables que el propio actualizador pone o quita fuera de una
-// versión (ca.go): no cuentan como desviación.
-var gestionadasEnv = []string{"CA_NODO"}
+// versión: CA_NODO (ca.go) y CA_SENSORES (ca_sensores.go, la raíz de la CA de los
+// sensores remotos que le da la consola). No cuentan como desviación por aparecer o
+// desaparecer; CA_SENSORES, además, tiene que ser siempre un certificado de CA válido
+// (así nadie mete ahí otra cosa).
+var gestionadasEnv = []string{"CA_NODO", "CA_SENSORES"}
 
 // Integridad compara la máquina del nodo con su versión firmada y lo cuenta.
 type Integridad struct {
@@ -227,6 +232,13 @@ func (i *Integridad) entorno(r Release, versiones string) []Desviacion {
 	for k, esperado := range anclasDeLaRaiz(r, env, i.Edicion) {
 		if strings.TrimSpace(env[k]) != esperado {
 			ds = append(ds, Desviacion{"env", k + " in .env is not the one of the signed root of the version"})
+		}
+	}
+	if v := strings.TrimSpace(env["CA_SENSORES"]); v != "" {
+		if der, err := base64.StdEncoding.DecodeString(v); err != nil {
+			ds = append(ds, Desviacion{"env", "CA_SENSORES in .env is not a CA certificate"})
+		} else if _, err := RaizSensoresDER(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))); err != nil {
+			ds = append(ds, Desviacion{"env", "CA_SENSORES in .env is not a CA certificate"})
 		}
 	}
 	claves := make([]string, 0, len(env))

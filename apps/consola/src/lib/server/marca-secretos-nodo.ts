@@ -17,7 +17,8 @@ import { buscarMarca, claveDeTrampa, huellaVisitante, type MarcaHallada } from '
 /* Las direcciones que se miran para saber a quién se dio: las más recientes de esa trampa. */
 const MAX_DIRECCIONES = 5000;
 
-function claveNodo(): Buffer | null {
+/* La clave de marcado del nodo (también para los ficheros cebo, contexto-cebo.ts); null si no hay. */
+export function claveNodo(): Buffer | null {
 	return claveDerivada('marca-secretos')?.bytes ?? null;
 }
 

@@ -6,7 +6,7 @@
 import { comprobarCertificadoSensor } from './ca-sensores';
 import { createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { compararVersiones } from '@sugardaddy/canal';
 import {
 	CODIGO,
@@ -32,10 +32,10 @@ import { esDePago } from './modulos-gratis';
 import { esDePartner, motivoPartnerFuera } from './catalogo-partner';
 import { autorizados, honeycosas, traductorDeTrampa } from './catalogo';
 import { costeDe } from './coste';
-import { puertoPublicado, textoMigas, type Miga } from './migas';
+import { migaDeTrampa, textoMigas, type Miga } from './migas';
 import { alertaCadena, construirMundo, textoMundo } from './mundo';
 import { prepararCadena } from './mundo-cadena';
-import { identidad } from './identidad';
+import { identidad, semillaDelNodo } from './identidad';
 import { ipDeLaMaquina } from './hechos';
 import { cumpleMarca, hechosDeSensor } from '@sugardaddy/contrato';
 import { alertaSembrada, sembradasPorObjetivo } from './sembradas';
@@ -55,9 +55,11 @@ import {
 } from './pruebas';
 import { normalizarIp } from './buscar-ip';
 import { alertaMarca, marcaDeTrampa, prepararMarcas } from './marca-secretos-nodo';
+import { accesosDelNodo } from './accesos-cebo-nodo';
 import { guardarInfraestructura } from './infraestructura-atacante-db';
 import { columnasAtacante } from '#lib/atacante.ts';
 import { aplicarTriajeAuto } from './triaje-auto';
+import { conFichas } from './fichas-productos';
 
 export const LIMITE_LINEAS = 500;
 export const LIMITE_LINEA = 128 * 1024;
@@ -80,12 +82,18 @@ const sinNulos = (t: string) => t.replace(/\u0000/g, '\uFFFD');
 /* Cuánto vale un token entregado y sin estrenar; pasado el plazo, se pide otro. */
 export const VIDA_TOKEN_SIN_ESTRENAR_MS = 24 * 60 * 60_000;
 
-async function estrenarToken(hash: string) {
+async function estrenarToken(id: string, hash: string) {
 	const desde = new Date(Date.now() - VIDA_TOKEN_SIN_ESTRENAR_MS);
 	const [f] = await db
 		.update(s.sensores)
 		.set({ claveHash: hash, claveHashSiguiente: null, claveSiguienteDesde: null })
-		.where(and(eq(s.sensores.claveHashSiguiente, hash), gt(s.sensores.claveSiguienteDesde, desde)))
+		.where(
+			and(
+				eq(s.sensores.id, id),
+				eq(s.sensores.claveHashSiguiente, hash),
+				gt(s.sensores.claveSiguienteDesde, desde)
+			)
+		)
 		.returning();
 	if (f) {
 		await db.insert(s.auditoria).values({
@@ -96,7 +104,10 @@ async function estrenarToken(hash: string) {
 		return f;
 	}
 	/* Otra petición lo estrenó un instante antes. */
-	const [ya] = await db.select().from(s.sensores).where(eq(s.sensores.claveHash, hash));
+	const [ya] = await db
+		.select()
+		.from(s.sensores)
+		.where(and(eq(s.sensores.id, id), eq(s.sensores.claveHash, hash)));
 	return ya;
 }
 
@@ -107,12 +118,24 @@ export async function sensorDe(request: Request) {
 		?.match(/^Bearer ([A-Za-z0-9_-]{32,128})$/)?.[1];
 	if (!token) error(401, 'Missing sensor token');
 	const hash = createHash('sha256').update(token).digest('hex');
-	let [sensor] = await db.select().from(s.sensores).where(eq(s.sensores.claveHash, hash));
-	/* ¿Es un token recién entregado que se estrena? Pasa a ser el suyo y el anterior deja de valer. */
-	sensor ??= await estrenarToken(hash);
+	const desde = new Date(Date.now() - VIDA_TOKEN_SIN_ESTRENAR_MS);
+	let [sensor] = await db
+		.select()
+		.from(s.sensores)
+		.where(
+			or(
+				eq(s.sensores.claveHash, hash),
+				and(eq(s.sensores.claveHashSiguiente, hash), gt(s.sensores.claveSiguienteDesde, desde))
+			)
+		);
 	if (!sensor) error(401, 'Unknown token');
 	/* Un sensor remoto, además, con su certificado de cliente (docs/diseno/mtls-sensores.md). */
 	await comprobarCertificadoSensor(sensor, request);
+	/* Solo una petición autenticada puede retirar el token anterior. */
+	if (sensor.claveHash !== hash) {
+		sensor = await estrenarToken(sensor.id, hash);
+		if (!sensor) error(401, 'Unknown token');
+	}
 	await db.update(s.sensores).set({ ultimoLatido: new Date() }).where(eq(s.sensores.id, sensor.id));
 	return sensor;
 }
@@ -154,6 +177,13 @@ export type TrampaPlan = {
 	 * Solo a la que lo pide. Un sensor anterior no lo lee.
 	 */
 	mundo?: string;
+	/*
+	 * Las claves de las trampas del nodo que reparten accesos cebo (${sd.accesos};
+	 * accesos-cebo.ts), para que la de destino compruebe uno antes de darlo por
+	 * bueno. Solo a la que lo pide. Un sensor anterior no lo lee, y la trampa no
+	 * acepta ninguno.
+	 */
+	accesos?: string;
 };
 
 /*
@@ -185,8 +215,39 @@ export function textoDescarte(codigo: CodigoMotivo, datos: DatosMotivo = {}): st
  * plan: un sensor solo lo usa si su consola lo dice, porque una anterior
  * apartaría a la cuarentena un evento con un campo que no conoce.
  * origen.oculta: la IP del evento es la del motor de contenedores (0.13.1).
+ * grabaciones: las grabaciones de terminal de las sesiones (abajo).
  */
-export const ADMITE = ['origen.oculta'];
+
+/*
+ * Grabaciones de la terminal de las sesiones (el ttylog de Cowrie; ver
+ * docs/diseno/grabacion-sesiones.md): la consola las admite ('grabaciones' en
+ * el plan) y el sensor las sube al cerrarse la sesión. Community no tiene ni el
+ * endpoint de subida ni el reproductor: construir-community.sh deja esto en
+ * false, y entonces ni se anuncia ni se graba.
+ */
+const GRABACIONES = false;
+/* Desde esta versión el sensor sabe recogerlas. */
+export const SENSOR_GRABACIONES = '0.33.24';
+
+export const ADMITE = ['origen.oculta', ...(GRABACIONES ? ['grabaciones'] : [])];
+
+/*
+ * Una trampa con la grabación encendida (grabarSesion) a un sensor que no la
+ * recoge solo gastaría disco en el nodo: se le manda con la grabación apagada.
+ */
+export function sinGrabacionSiNoSabe<T extends Record<string, unknown>>(
+	parametros: T,
+	versionSensor?: string
+): T {
+	if (parametros.grabarSesion !== 'yes') return parametros;
+	const sabe =
+		GRABACIONES &&
+		(versionSensor === 'dev' ||
+			(!!versionSensor &&
+				esVersion(versionSensor) &&
+				compararVersiones(versionSensor, SENSOR_GRABACIONES) >= 0));
+	return sabe ? parametros : { ...parametros, grabarSesion: 'no' };
+}
 
 /*
  * ¿El nodo guarda copias de los ficheros capturados? (ajuste 'captura'.archivos,
@@ -274,7 +335,7 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 			 */
 			const fuera = motivoPartnerFuera(f.modulo);
 			if (fuera)
-				descartar(f.id, fuera.motivo === 'caducado' ? 'partner.caducado' : 'partner.retirado', {
+				descartar(f.id, `partner.${fuera.motivo}`, {
 					partner: fuera.partner,
 					caduca: fuera.caduca.slice(0, 10)
 				});
@@ -341,15 +402,26 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 			continue;
 		}
 		/* Con su propia IP («IP propia») no se sabe aquí su dirección: no se nombra. */
-		const direccion = m.red ? null : (f.escucha ?? ipMaquina);
-		const puerto = puertoPublicado(m.contenedor?.puertos, p.valor);
-		if (direccion && puerto) migas.push({ id: f.id, modulo: h.id, direccion, puerto });
+		const miga = migaDeTrampa({
+			id: f.id,
+			modulo: h.id,
+			escucha: f.escucha,
+			ipMaquina,
+			red: m.red,
+			puertos: m.contenedor?.puertos,
+			parametros: p.valor
+		});
+		if (miga) migas.push(miga);
 		if ((f.entorno ?? maquina?.entorno) === 'perimetro-web') deCaraAInternet.add(f.id);
 		trampas.push({
 			id: f.id,
 			nombre: f.nombre,
 			manifiesto: manifiestoPara(m, registroPrivado),
-			parametros: p.valor,
+			/* Los x-ficha, con la ficha verificada del producto elegido (fichas-productos.ts). */
+			parametros: sinGrabacionSiNoSabe(
+				await conFichas(h.parametros.properties, p.valor),
+				versionSensor
+			),
 			/* Las del partner no llevan nuestro candado: no se les monta la licencia. */
 			licencia: esDePago(h.id) && !esDePartner(h.id),
 			...(f.escucha ? { escucha: f.escucha } : {}),
@@ -362,7 +434,8 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 			if (texto) t.migas = texto;
 		}
 	if (trampas.some((t) => pide(t.manifiesto, '${sd.mundo}'))) {
-		const { dominio, semilla } = await identidad();
+		const { dominio } = await identidad();
+		const semilla = await semillaDelNodo();
 		const deLasTrampas = new Map(
 			filas.map((f) => [
 				f.id,
@@ -375,13 +448,19 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 					construirMundo({
 						propia: t.id,
 						dominio,
-						/* Sin semilla aún (nunca se guardó el dominio): una estable del sensor. */
-						semilla: semilla ?? `sensor:${sensor}`,
+						/* La de la instalación: al azar y guardada aunque no haya dominio. */
+						semilla,
 						perimetro: deCaraAInternet.has(t.id),
 						migas,
 						trampas: deLasTrampas
 					})
 				);
+	}
+	/* Las claves con que comprobar los accesos cebo, a la que las pide (accesos-cebo.ts). */
+	if (trampas.some((t) => pide(t.manifiesto, '${sd.accesos}'))) {
+		const accesos = await accesosDelNodo(sensor);
+		if (accesos)
+			for (const t of trampas) if (pide(t.manifiesto, '${sd.accesos}')) t.accesos = accesos;
 	}
 	await anotarEspera(sensor, filas, trampas, descartados);
 	/*
@@ -396,7 +475,7 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 		trampas,
 		senuelos: trampas,
 		descartados,
-		admite: (await capturaDeCopias()) ? [...ADMITE, 'artefactos'] : ADMITE,
+		admite: [...ADMITE, ...((await capturaDeCopias()) ? ['artefactos'] : [])],
 		...(lic ? { licencia: revocaciones.length ? { ...lic, revocaciones } : lic } : {})
 	};
 }
@@ -1022,6 +1101,7 @@ async function guardarEntrega(
 					 * pago, ausente en la edición community: aquí no hay receptor ni
 					 * tokens, así que un evento es de prueba solo por «Probar».
 					 */
+					const atribuida = null as { id: string; modulo: string; tipo: string } | null;
 					const deLaPrueba = e && !motivo ? pruebasDe(e, recibidoAhora, abiertas) : [];
 					const prueba =
 						deLaPrueba.length > 0 ||
@@ -1088,9 +1168,9 @@ async function guardarEntrega(
 										contrasenaHuella: g.contrasenaHuella,
 										contrasenaMascara: g.contrasenaMascara,
 										cuando: new Date(evento.cuando),
-										trampa: evento.trampa.id,
-										modulo: evento.trampa.modulo,
-										tipo: evento.trampa.tipo,
+										trampa: (atribuida ?? evento.trampa).id,
+										modulo: (atribuida ?? evento.trampa).modulo,
+										tipo: (atribuida ?? evento.trampa).tipo,
 										accion: evento.accion,
 										severidad: c.severidad,
 										/* Normalizada (::ffff:1.2.3.4 → 1.2.3.4, IPv6 abreviada): así casa al buscar. La línea, tal cual. */

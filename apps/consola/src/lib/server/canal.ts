@@ -90,11 +90,11 @@ import { olvidarEtagLista, recibirListaGlobal } from './lista-condicional';
 import { indicadoresPendientes, marcarSubidos, retirarListaGlobal } from './inteligencia';
 import { cerrarYa, paraLatido, recibirSolicitud } from './soporte';
 import { configActiva } from './auth/entra-propio';
-import { estadoB2B } from './auth/b2b';
 import { selloParaLatido } from './auditoria-cadena';
 import { salidaParaLatido } from './salida';
 import { guardarTor, huellaTor, quitarTor } from './tor';
 import { porCanal } from './agentes-ataque/sincronizar';
+import { marcarSondeos, porCanal as porCanalFichas, sondeosPendientes } from './fichas-productos';
 import {
 	guardarCatalogoPartner,
 	huellaCatalogoPartner,
@@ -1130,7 +1130,8 @@ async function latido(panel: string | null = null): Promise<Latido> {
 		pendientes: cab.pendientes,
 		acceso: {
 			modo: (await configActiva())?.modo ?? 'local',
-			b2b: await estadoB2B()
+			/* Ya no hay modelo B2B; el campo se manda porque el panel de los nodos viejos lo lee. */
+			b2b: 'no' as const
 		},
 		/* El último sello de la auditoría: fuera del nodo, nadie lo puede rehacer. */
 		...(await selloParaLatido()),
@@ -1161,6 +1162,7 @@ async function enviar(
 	extra: Record<string, string> = {}
 ) {
 	return fetch(`${c.panel}${ruta}`, {
+		redirect: 'error',
 		method: metodo,
 		headers: {
 			'content-type': 'application/json',
@@ -1365,6 +1367,15 @@ export async function latir() {
 				info: v.estado.listasAgentes,
 				claves: clavesDelPanel(c),
 				pedir: () => enviar(c, '/api/nodo/listas-agentes', '{}', 60_000)
+			});
+		/* Las fichas de producto emuladas en el panel (fichas-productos.ts): nunca lanza. */
+		if (v.estado.fichasProductos)
+			await porCanalFichas({
+				nodo: c.nodo,
+				anuncio: v.estado.fichasProductos,
+				claves: clavesDelPanel(c),
+				pedir: (producto) =>
+					enviar(c, '/api/nodo/fichas-productos', JSON.stringify({ producto }), 60_000)
 			});
 		if (v.estado.catalogoPartner !== undefined)
 			await sincronizarCatalogoPartner(c, v.estado.catalogoPartner);
@@ -1678,6 +1689,17 @@ async function intercambiarInteligencia(c: Canal) {
 			if (!r.ok) throw new Error(`Central did not accept the indicators: ${r.status}`);
 		}
 		await marcarSubidos(hasta);
+		/*
+		 * Lo que las trampas que imitan un producto recibieron sin ficha que lo conozca
+		 * (fichas-productos.ts). Un panel sin la ruta (404) no lo quiere: se marca igual,
+		 * para no releerlo cada latido. Cualquier otro fallo se repite, sin tirar lo demás.
+		 */
+		const sondeos = await sondeosPendientes();
+		const r = sondeos.sondeos.length
+			? await enviar(c, '/api/nodo/sondeos-producto', JSON.stringify({ sondeos: sondeos.sondeos }))
+			: null;
+		if (!r || r.ok || r.status === 404) await marcarSondeos(sondeos.hasta);
+		else console.warn(`[canal] Central did not accept the product probes: ${r.status}`);
 	}
 	if (recibir) {
 		/* Con el ETag de la última aplicada, la central contesta 304 (lista-condicional.ts). */

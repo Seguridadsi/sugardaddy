@@ -32,13 +32,21 @@ const ID_VALIDO = /^[A-Za-z0-9_-]{43}$/;
 /* Dos horas sin hacer nada y fuera; ocho horas como mucho aunque no pares. */
 export const INACTIVIDAD_MS = 2 * 60 * 60_000;
 export const MAXIMO_MS = 8 * 60 * 60_000;
+/* Entra y OIDC solo entregan los roles al entrar. Limitar su vigencia aunque haya actividad. */
+export const MAXIMO_EXTERNO_MS = 60 * 60_000;
+const vida = (oid: string) =>
+	oid.startsWith('local:')
+		? MAXIMO_MS
+		: oid.startsWith('emergencia:')
+			? MAXIMO_EMERGENCIA_MS
+			: MAXIMO_EXTERNO_MS;
 /* Una entrada de emergencia dura como mucho una hora: es para salir del apuro, no para trabajar. */
 export const MAXIMO_EMERGENCIA_MS = 60 * 60_000;
 
 /* Lo que se guarda en la tabla: SHA-256 del id de la cookie, en hex. */
 export const huella = (id: string) => createHash('sha256').update(id).digest('hex');
 
-function ponerCookie(cookies: Cookies, id: string, maxAge = MAXIMO_MS / 1000) {
+function ponerCookie(cookies: Cookies, id: string, maxAge: number) {
 	cookies.set(COOKIE_SESION, id, {
 		path: '/',
 		httpOnly: true,
@@ -75,7 +83,7 @@ export async function abrir(cookies: Cookies, identidad: Identidad, factor: stri
 	if (!(await apuntarEntrada(identidad))) redirect(303, '/sign-in?error=desactivada');
 	const id = randomBytes(32).toString('base64url');
 	await db.insert(s.sesiones).values({ id: huella(id), ...identidad, factor });
-	ponerCookie(cookies, id);
+	ponerCookie(cookies, id, vida(identidad.oid) / 1000);
 	if (cookies.get(COOKIE_ANTIGUA)) cookies.delete(COOKIE_ANTIGUA, { path: '/' });
 	return id;
 }
@@ -130,7 +138,7 @@ export async function leer(cookies: Cookies, ahora = Date.now(), renovar = true)
 	if (
 		!fila ||
 		(fila.soporte && !(await abierto())) ||
-		(emergencia && ahora - fila.creada.getTime() > MAXIMO_EMERGENCIA_MS)
+		ahora - fila.creada.getTime() >= vida(fila.oid)
 	) {
 		quitarCookies(cookies);
 		return null;

@@ -87,6 +87,10 @@ describe('quién hay al otro lado de un evento', () => {
 			clase: 'ia',
 			nombre: 'AI agent?'
 		});
+		/* El motivo no enseña el token de la baliza. */
+		const conToken = quienEs({ ua: 'curl/8.7.1', path: '/b/Zq3vYc8mWk1pR7sT0uXn4bJd/agent-check' });
+		expect(conToken?.motivo).not.toContain('Zq3vYc8mWk1pR7sT0uXn4bJd');
+		expect(conToken?.motivo).toContain('/b/…4bJd/agent-check');
 		expect(quienEs({ ua: 'curl/8.7.1', path: '/b/abc123' })).toMatchObject({ clase: 'programa' });
 	});
 
@@ -1376,5 +1380,57 @@ describe('más rastros de ARTEX (falsos negativos de indicators.csv)', () => {
 	});
 	it('un fichero parecido no', () => {
 		expect(quienEs({ ruta: '/uploads/cl12170.jsp' })?.nombre ?? '').not.toBe('ARTEX');
+	});
+});
+
+/* Recogidas el 2026-12-12 lanzando zgrab2 1.0.0, Metasploit 6.5.14 y russh 0.54.5 de verdad (Docker). */
+describe('ZGrab 2, Metasploit y russh por cómo saludan', () => {
+	it('ZGrab se anuncia «SSH-2.0-Go» y negocia con su copia vieja de Go', () => {
+		const q = quienEs({ version: 'SSH-2.0-Go', hassh: 'e54ef3ec27fe1fea7ab64d3fa05359fd' })!;
+		expect(q).toMatchObject({ clase: 'ataque', nombre: 'ZGrab posing as Go' });
+	});
+
+	it('el ssh_login de Metasploit se hace pasar por OpenSSH', () => {
+		expect(
+			quienEs({
+				version: 'SSH-2.0-OpenSSH_7.6p1 Ubuntu-4ubuntu0.3',
+				hassh: 'db0f1a7e39fc830dbff24719c2802559'
+			})
+		).toMatchObject({ clase: 'ataque', nombre: 'Metasploit posing as OpenSSH' });
+		/* Su ssh_version dice la verdad: Net::SSH 7.3.8. */
+		expect(
+			quienEs({
+				version: 'SSH-2.0-Ruby/Net::SSH_7.3.8 x86_64-linux-musl',
+				hassh: 'f2cc7f72b1e1aa6e538d0dc5ba6dbf5c'
+			})
+		).toMatchObject({ clase: 'programa', nombre: 'Ruby Net::SSH' });
+	});
+
+	it('russh dice lo que es y negocia como lo que dice', () => {
+		expect(
+			quienEs({ version: 'SSH-2.0-russh_0.54.5', hassh: '1b8acd46a07d2dc9854db9ec4044c45c' })
+		).toMatchObject({ clase: 'programa', nombre: 'Rust russh' });
+		/* Y un russh que negocia como Paramiko no es russh. */
+		expect(
+			quienEs({ version: 'SSH-2.0-russh_0.54.5', hassh: 'a2de0f306611e0957be704f5b0e35a82' })
+		).toMatchObject({ nombre: 'Python Paramiko posing as Rust russh' });
+	});
+
+	it('el saludo TLS de ZGrab no se confunde con el de Go', () => {
+		const q = quienEs({
+			agente:
+				'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36',
+			ja4: 't13i1909h2_9dc949149365_97f8aa674fd9'
+		})!;
+		expect(q).toMatchObject({ clase: 'ataque', nombre: 'ZGrab posing as Chrome' });
+	});
+
+	it('Metasploit dice ser un iPad y saluda como Metasploit', () => {
+		const q = quienEs({
+			agente:
+				'Mozilla/5.0 (iPad; CPU OS 17_7_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Mobile/15E148 Safari/604.1',
+			ja4: 't13d871100_c66346c74e42_c30a07ab750d'
+		})!;
+		expect(q).toMatchObject({ clase: 'ataque', nombre: 'Metasploit posing as Safari' });
 	});
 });

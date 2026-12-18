@@ -265,3 +265,55 @@ func TestUnaIPv6SeCuentaPorSuSesentaYCuatro(t *testing.T) {
 		t.Fatal("lo que no es IP se cuenta tal cual")
 	}
 }
+
+// Una IP que ya gastó su cupo de leves y sus dos primeros de un tipo no pierde la
+// sonda de un agente con su propio User-Agent (fallo 29 de la prueba global).
+func TestRitmoReservaPorAgente(t *testing.T) {
+	r := ritmo{}
+	tp := plan.TrampaPlan{ID: "g", Manifiesto: plan.Manifiesto{ID: "git", Tipo: "git"}}
+	mk := func(ua string) evento.Evento {
+		return evento.Evento{
+			Cuando: "2026-12-14T10:00:05Z", Severidad: "baja", Nativa: "git.http.get",
+			Origen:  evento.Origen{IP: "10.0.0.10"},
+			Detalle: map[string]any{"agente": ua},
+		}
+	}
+	for i := 0; i < 200; i++ {
+		r.pasa("s", tp, mk("curl/8"))
+	}
+	if ok, _ := r.pasa("s", tp, mk("curl/8")); ok {
+		t.Fatal("el ruido del mismo agente tendría que estar omitido")
+	}
+	if ok, _ := r.pasa("s", tp, mk("ARTEX-worker/1.0")); !ok {
+		t.Fatal("la sonda de un agente nuevo tiene que pasar de la reserva")
+	}
+}
+
+// Un User-Agent distinto por petición gasta solo su reserva (reservaAgentes): los tipos
+// nuevos de otra IP siguen pasando de la reserva de siempre.
+func TestRitmoReservaPorAgenteAcotada(t *testing.T) {
+	r := ritmo{}
+	tp := plan.TrampaPlan{ID: "g", Manifiesto: plan.Manifiesto{ID: "git", Tipo: "git"}}
+	pasan := 0
+	for i := 0; i < 1000; i++ {
+		e := evento.Evento{
+			Cuando: "2026-12-14T10:00:05Z", Severidad: "baja", Nativa: "git.http.get",
+			Origen:  evento.Origen{IP: "10.0.0.10"},
+			Detalle: map[string]any{"agente": fmt.Sprintf("ua-%d", i)},
+		}
+		if ok, _ := r.pasa("s", tp, e); ok {
+			pasan++
+		}
+	}
+	// 2 de la reserva de tipo, 100 de leves de la IP y, como mucho, reservaAgentes más.
+	if pasan > 2+porIPMinuto+reservaAgentes {
+		t.Fatalf("pasan %d: la reserva por agente no está acotada", pasan)
+	}
+	ok, _ := r.pasa("s", tp, evento.Evento{
+		Cuando: "2026-12-14T10:00:06Z", Severidad: "alta", Nativa: "git.login.success",
+		Origen: evento.Origen{IP: "10.0.0.11"},
+	})
+	if !ok {
+		t.Fatal("un tipo nuevo de otra IP tiene que seguir pasando")
+	}
+}

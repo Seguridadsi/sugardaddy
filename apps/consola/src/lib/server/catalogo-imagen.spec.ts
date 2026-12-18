@@ -132,6 +132,12 @@ describe('la consola con el catálogo de la imagen', () => {
 			(h) => (h.siembra as { clase?: string }).clase === 'fichero'
 		);
 		expect(deFichero.length).toBeGreaterThan(0);
+		const h0 = deFichero[0];
+		const fuera = { ...h0, siembra: { ...h0.siembra, plantilla: '../fuera.txt' } };
+		const prueba = temporal();
+		mkdirSync(join(prueba, 'ficheros', h0.id), { recursive: true });
+		writeFileSync(join(prueba, 'ficheros', 'fuera.txt'), 'fuera');
+		expect(con(prueba, () => plantillaDeFichero(fuera as typeof h0))).toBeNull();
 		for (const h of deFichero) {
 			const original = con(modulos, () => plantillaDeFichero(h));
 			expect(original, h.id).not.toBeNull();

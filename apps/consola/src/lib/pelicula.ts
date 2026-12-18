@@ -113,8 +113,9 @@ const TIPOS_SHELL: Record<string, IdFase> = {
 	'reverse-shell': 'control'
 };
 
-/* Los eventos de la joya (dejar actuar, idea 5): en Cowrie y en la web vulnerable. */
-const EVENTOS_JOYA = new Set(['cowrie.sugardaddy.joya', 'web-vulnerable.joya']);
+/* Los eventos de la joya (dejar actuar, idea 5): cualquier `<trampa>.joya` (Cowrie,
+   la web vulnerable, WebDAV, el NAS…). Así una trampa nueva con joya no se olvida aquí. */
+const esEventoJoya = (id: string) => id.endsWith('.joya');
 
 /* La fase de un evento, o null si no cuenta (cierres, avisos del registro…). */
 export function faseDe(ev: EventoPelicula): IdFase | null {
@@ -123,7 +124,7 @@ export function faseDe(ev: EventoPelicula): IdFase | null {
 	const resultado = texto(e.detalle.resultado);
 	if (e.alerta?.startsWith('Chain step ') || e.alerta?.startsWith(PREFIJO_SECRETO))
 		return 'lateral';
-	if (EVENTOS_JOYA.has(id))
+	if (esEventoJoya(id))
 		return resultado === 'ransomware'
 			? 'impacto'
 			: resultado === 'exfiltration'
@@ -211,7 +212,7 @@ export function pelicula(eventos: EventoPelicula[]): Pelicula {
 				hechos.secretos.add(e.alerta);
 			hechos.saltos.add(e.trampa.id);
 		}
-		if (EVENTOS_JOYA.has(id) && resultado !== 'ransomware') hechos.joya.add(resultado);
+		if (esEventoJoya(id) && resultado !== 'ransomware') hechos.joya.add(resultado);
 		if (f === 'impacto') hechos.ransomware.push(ejemplo(e));
 		if (f === 'control') hechos.descargas++;
 		const ultima = escenas.at(-1);

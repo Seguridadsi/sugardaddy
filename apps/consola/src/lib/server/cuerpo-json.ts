@@ -66,10 +66,10 @@ export function excedeForma(
 	return null;
 }
 
-async function textoAcotado(request: Request, tope: number): Promise<string> {
+export async function bytesAcotados(request: Request, tope: number): Promise<Uint8Array> {
 	const largo = Number(request.headers.get('content-length') ?? 0);
 	if (largo > tope) error(413, 'Request body too large');
-	if (!request.body) return '';
+	if (!request.body) return new Uint8Array();
 	const lector = request.body.getReader();
 	const trozos: Uint8Array[] = [];
 	let n = 0;
@@ -89,7 +89,7 @@ async function textoAcotado(request: Request, tope: number): Promise<string> {
 		todo.set(t, i);
 		i += t.byteLength;
 	}
-	return new TextDecoder().decode(todo);
+	return todo;
 }
 
 /* `any` como `request.json()`: cada ruta valida lo suyo (y trata el null de un JSON roto). */
@@ -99,7 +99,7 @@ export async function leerJson(
 	limites: LimitesJson = LIMITES_ENTRADA
 ): Promise<any> {
 	const l = { ...LIMITES_ENTRADA, ...limites };
-	const texto = await textoAcotado(request, l.bytes);
+	const texto = new TextDecoder().decode(await bytesAcotados(request, l.bytes));
 	const forma = excedeForma(texto, l);
 	if (forma === 'profundidad') error(400, 'JSON nested too deeply');
 	if (forma === 'claves') error(400, 'JSON has too many keys');

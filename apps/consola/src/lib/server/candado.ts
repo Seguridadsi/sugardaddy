@@ -159,6 +159,7 @@ export function bloqueadaPorRegistro(
 export type Cobertura =
 	| 'cubierta'
 	| 'licencia.sin'
+	| 'licencia.espera'
 	| 'licencia.caducada'
 	| 'licencia.revocada'
 	| 'licencia.sin-registro'
@@ -204,7 +205,11 @@ export async function coberturaLicencia(): Promise<
 		/* Una del partner de este nodo no lleva nuestra licencia: la autoriza su firma. */
 		if (esDePartner(modulo)) return 'cubierta';
 		if (!esDePago(modulo)) return 'cubierta';
-		if (!v) return sin(modulo);
+		/*
+		 * Sin ninguna licencia guardada, un nodo Cloud nuevo espera la suya (SeguridadSI la emite tras
+		 * el primer latido): no es que el módulo no esté en ella (prueba global 2026-12-13, fallo 6).
+		 */
+		if (!v) return lic || community ? sin(modulo) : 'licencia.espera';
 		if (revocada) return 'licencia.revocada';
 		if (sinRegistro) return 'licencia.sin-registro';
 		if (!v.ok) {

@@ -10,7 +10,7 @@
  * copia de cowrie que solo existe aquí (zz-al-ssh): así las Cowrie que haya en
  * la base de datos de desarrollo no cuentan como su objetivo.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,9 @@ vi.mock('./candado', () => ({
 	licenciaGuardada: async () => null
 }));
 /* Lo que autoriza el panel: lo cambia cada prueba. */
-const autorizadosAhora = vi.hoisted(() => ({ ids: ['cowrie', 'dns-ntp', 'smb'] }));
+const autorizadosAhora = vi.hoisted(() => ({
+	ids: ['cowrie', 'dns-ntp', 'smb', 'servicio-a-medida']
+}));
 vi.mock('./catalogo', async (original) => {
 	const catalogo = await original<typeof import('./catalogo')>();
 	return {
@@ -51,6 +53,9 @@ vi.mock('./catalogo', async (original) => {
 	};
 });
 
+const { comprobarPedido, conDefectos } = hayBase ? await import('./alta-consola') : ({} as never);
+const { requisitosDeFicha } = hayBase ? await import('./ficha-requisitos') : ({} as never);
+const { honeycosas } = hayBase ? await import('./catalogo') : ({} as never);
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const { crearDestino } = hayBase ? await import('./destinos') : ({} as never);
 const { crearSensor } = hayBase ? await import('./gestion') : ({} as never);
@@ -171,7 +176,10 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 			cowrie: join(repo, 'modulos/trampas/cowrie/trampa.yaml'),
 			'dns-ntp': join(repo, 'modulos/trampas/dns-ntp/trampa.yaml'),
 			smb: join(repo, 'paquetes/contrato/src/ejemplos/smb.v2.yaml'),
-			'credencial-ssh': join(repo, 'paquetes/contrato/src/ejemplos/credencial-ssh.v2.yaml')
+			'credencial-ssh': join(repo, 'paquetes/contrato/src/ejemplos/credencial-ssh.v2.yaml'),
+			wireguard: join(repo, 'modulos/trampas/wireguard/trampa.yaml'),
+			escaneo: join(repo, 'modulos/trampas/escaneo/trampa.yaml'),
+			'servicio-a-medida': join(repo, 'modulos/trampas/servicio-a-medida/trampa.yaml')
 		};
 		const copia: Record<string, (yaml: string) => string> = {
 			[SSH]: (y) => y.replace(/^id: cowrie$/m, `id: ${SSH}`),
@@ -179,6 +187,8 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 		};
 		modulos[SSH] = modulos.cowrie;
 		for (const [id, fichero] of Object.entries(modulos)) {
+			/* En Community no están las trampas de pago (wireguard, escaneo): sus pruebas se saltan. */
+			if (!existsSync(fichero)) continue;
 			const yaml = readFileSync(fichero, 'utf8');
 			mkdirSync(join(carpeta, 'trampas', id), { recursive: true });
 			writeFileSync(
@@ -311,6 +321,37 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 		expect(x.descartados).toEqual([]);
 	});
 
+	/* Community no trae servicio-a-medida (es de pago). */
+	it.skipIf(!existsSync(join(repo, 'modulos/trampas/servicio-a-medida/trampa.yaml')))(
+		'servicio-a-medida con un producto: el plan lleva la ficha guardada, nunca la del formulario',
+		async () => {
+			const ficha = JSON.stringify({ formato: 1, id: 'acme-vpn', producto: 'vpn', respuestas: [] });
+			const fichas = { 'acme-vpn': { huella: 'a'.repeat(64), nombre: 'vpn', cves: 1, ficha } };
+			await db
+				.insert(s.ajustes)
+				.values({ clave: 'fichas-productos', valor: fichas })
+				.onConflictDoUpdate({ target: s.ajustes.clave, set: { valor: fichas } });
+			try {
+				const r = await alta('servicio-a-medida', {
+					id: `${P}-medida`,
+					nombre: 'vpn01',
+					destino: LOCAL,
+					via: 'contenedor',
+					'p.tipo1': 'web',
+					'p.puerto1': '8443',
+					'p.producto': 'acme-vpn',
+					'p.ficha': 'colado'
+				});
+				expect(r).toMatchObject({ status: 303 });
+				const t = (await plan(LOCAL, true, '0.33.0')).trampas.find((x) => x.id === `${P}-medida`);
+				expect(t?.parametros).toMatchObject({ producto: 'acme-vpn', ficha });
+			} finally {
+				await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'fichas-productos'));
+				await db.delete(s.trampas).where(eq(s.trampas.id, `${P}-medida`));
+			}
+		}
+	);
+
 	it('cowrie en fs01 enseña agente.falta y no deja guardar', async () => {
 		const f = (await pagina('cowrie', { destino: FS01 })).forma!;
 		expect(f.eleccion).toMatchObject({
@@ -406,7 +447,8 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 		expect((r as { data: { motivos: unknown[] } }).data.motivos).toEqual([
 			{
 				codigo: 'puertos.otra-trampa',
-				texto: 'Port 2201 is already used by the honeypot srv-backup01 on this target.'
+				texto: 'Port 2201 is already used by the honeypot srv-backup01 on this target.',
+				remedio: 'Port 2202 is free on this target: try it.'
 			}
 		]);
 		/* Una que una consola anterior dejó sin destino cuenta en el de su sensor. */
@@ -428,11 +470,94 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 		expect((x as { data: { motivos: unknown[] } }).data.motivos).toEqual([
 			{
 				codigo: 'puertos.otra-trampa',
-				texto: 'Port 2250 is already used by the honeypot de antes on this target.'
+				texto: 'Port 2250 is already used by the honeypot de antes on this target.',
+				remedio: 'Port 2251 is free on this target: try it.'
 			}
 		]);
 		await db.delete(s.trampas).where(eq(s.trampas.id, `${P}-ssh-sin-destino`));
 	});
+
+	it('con el puerto de serie ocupado, el formulario propone uno libre y el alta sin puerto lo usa', async () => {
+		/* El formulario: el 53 de dns-ntp está ocupado en OCUPADO, y se propone el 8053. */
+		const f = await pagina('dns-ntp', { destino: OCUPADO });
+		expect((f as { propuestas: Record<string, unknown> }).propuestas).toMatchObject({
+			puertoDns: '8053'
+		});
+		/* En LOCAL no choca: sin propuesta de puerto. */
+		const l = await pagina('dns-ntp', { destino: LOCAL });
+		expect((l as { propuestas: Record<string, unknown> }).propuestas).not.toHaveProperty(
+			'puertoDns'
+		);
+		/* Un guion o la API que no manda el puerto: el libre; si lo manda, se respeta (y falla si choca). */
+		const h = honeycosas().find((x) => x.id === 'dns-ntp')!;
+		const pedido = { id: `${P}-dns-libre`, nombre: 'ns9', destino: OCUPADO, escucha: '' };
+		const sin = await comprobarPedido(h, { ...pedido, valores: {} });
+		expect(sin).toMatchObject({ ok: true, valor: { parametros: { puertoDns: 8053 } } });
+		const con = await comprobarPedido(h, { ...pedido, valores: { puertoDns: '53' } });
+		expect(con).toMatchObject({ ok: true, valor: { parametros: { puertoDns: 53 } } });
+	});
+
+	it.skipIf(!existsSync(join(repo, 'modulos/trampas/wireguard/trampa.yaml')))(
+		'los parámetros que la consola propone (semilla de WireGuard) no hacen falta mandarlos',
+		async () => {
+			const h = honeycosas().find((x) => x.id === 'wireguard')!;
+			const r = await comprobarPedido(h, {
+				id: `${P}-wg`,
+				nombre: 'vpn',
+				destino: LOCAL,
+				escucha: '',
+				valores: {}
+			});
+			expect(r.ok).toBe(true);
+			if (r.ok) expect(String(r.valor.parametros.semilla)).toMatch(/^[a-z0-9]{6,64}$/);
+		}
+	);
+
+	it('un texto opcional sin valor por defecto que no se manda vale vacío, si el esquema lo admite', async () => {
+		const falso = {
+			parametros: {
+				type: 'object',
+				properties: {
+					excluir: { type: 'string', pattern: '^[a-z;]*$' },
+					exacto: { type: 'string', pattern: '^[a-z]{3,}$' },
+					opcion: { type: 'string', enum: ['a', 'b'] },
+					con: { type: 'string', default: 'x' }
+				}
+			}
+		} as never;
+		expect(
+			await conDefectos(falso, { id: '', nombre: '', destino: '', escucha: '', valores: {} })
+		).toEqual({
+			excluir: ''
+		});
+	});
+
+	it.skipIf(!existsSync(join(repo, 'modulos/trampas/escaneo/trampa.yaml')))(
+		'la ficha avisa antes de elegir: IP propia (no vale en la nube) y la trampa a la que apunta un cebo',
+		async () => {
+			const de = (id: string) => honeycosas().find((x) => x.id === id)!;
+			expect(await requisitosDeFicha(de('escaneo'))).toMatchObject({
+				ipPropia: true,
+				necesita: []
+			});
+			expect(await requisitosDeFicha(de('cowrie'))).toMatchObject({
+				ipPropia: false,
+				necesita: []
+			});
+			const c = await requisitosDeFicha(de('credencial-ssh'));
+			expect(c.ipPropia).toBe(false);
+			expect(c.necesita).toMatchObject([
+				{ obligatorio: true, modulos: [{ id: SSH, nombre: expect.any(String) }] }
+			]);
+			/* Y la página la lleva en su load. */
+			autorizadosAhora.ids.push('escaneo');
+			try {
+				expect((await pagina('escaneo')).requisitos.ipPropia).toBe(true);
+			} finally {
+				autorizadosAhora.ids.pop();
+			}
+		}
+	);
 
 	it('dos altas a la vez con el mismo puerto en el mismo destino: solo se guarda una', async () => {
 		const de = (id: string) =>
@@ -621,6 +746,35 @@ describe.skipIf(!hayBase)('el alta con destino y elector', () => {
 				nombre: 'srv-oc2',
 				donde: 'aplicando cambios…'
 			});
+		});
+
+		it('dns-ntp se guarda con los valores de su prueba (las seis opciones y las redes internas)', async () => {
+			/* Fallo 19 de la prueba global: con valores válidos daba 400. */
+			expect(
+				await alta('dns-ntp', {
+					id: `${P}-dns-g`,
+					nombre: 'ns-g',
+					destino: LOCAL,
+					'p.puertoDns': '5360',
+					'p.puertoNtp': '5361',
+					'p.puertoSsdp': '5362'
+				})
+			).toMatchObject({ status: 303 });
+			const r = await ajustes(`${P}-dns-g`, {
+				nombre: 'ns-g',
+				'p.nombreEquipo': 'ns-prueba',
+				'p.sistema': 'centos7',
+				'p.dns': 'yes',
+				'p.puertoDns': '35353',
+				'p.ntp': 'yes',
+				'p.puertoNtp': '31123',
+				'p.ssdp': 'yes',
+				'p.puertoSsdp': '31900',
+				'p.redesInternas': '10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16',
+				'p.respuestasInternet': 'no'
+			});
+			expect(r).toMatchObject({ status: 303 });
+			expect(await trampa(`${P}-dns-g`)).toMatchObject({ parametros: { puertoDns: 35353 } });
 		});
 
 		it('lo que es de la máquina sale como aviso y no impide guardar', async () => {

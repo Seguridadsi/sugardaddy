@@ -212,6 +212,13 @@ describe.skipIf(!hayBase)('repetidos con credenciales', () => {
 		);
 		await db.transaction(async (tx) => {
 			for (const sentencia of migracion) await tx.execute(sql.raw(sentencia));
+			const [profundo] = await tx.execute(sql`
+				select pg_temp.sd_iguales(
+					(repeat('[', 80) || '"abc"' || repeat(']', 80))::jsonb,
+					(repeat('[', 80) || '"***"' || repeat(']', 80))::jsonb
+				) as iguales
+			`);
+			expect(profundo.iguales).toBe(false);
 		});
 		for (const f of filas)
 			expect(await cuarentenaDe(f.linea)).toMatchObject(

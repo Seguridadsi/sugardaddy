@@ -9,10 +9,6 @@
  * el rol admin. Así un dato mal copiado no deja a nadie fuera, y el login
  * local y la entrada de emergencia siguen ahí de respaldo.
  *
- * Si está activo, manda sobre el Entra de SeguridadSI del .env: un nodo solo
- * tiene una URL de retorno y un emisor que comprobar. Y con el B2B retirado
- * (b2b.ts), el del .env no vale nunca, ni aunque el propio falle.
- *
  * MFA (auditoría 2026-11-14): de serie se exige que el token la diga, como en
  * el OIDC genérico. Las configuraciones guardadas antes de esto no traen el
  * campo `exigirMfa`: son «heredadas» y no se cierran de golpe al actualizar.
@@ -25,22 +21,12 @@
  * exige MFA. Apagarla pide una confirmación explícita y queda en la auditoría.
  */
 import { and, eq, isNull, ne, notLike } from 'drizzle-orm';
-import { env } from '#lib/server/entorno.ts';
 import { canjear, CONTEXTO_AUTH, huboMfaEntra, type Config } from '@sugardaddy/entra';
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
 import { cifrar, descifrar, estadoClave, final } from '../secretos';
-import { retiradaB2B } from './b2b';
 import { loginLocalHabilitado } from './local';
-import {
-	configEntorno,
-	configuradoEnEntorno,
-	identidadDesdePayload,
-	identidadPropia,
-	type ExigenciaMfa,
-	type PuertaInvitado,
-	type PuertaSoporte
-} from './entra';
+import { identidadPropia, type ExigenciaMfa, type PuertaInvitado } from './entra';
 
 const AJUSTE = 'entra_propio';
 /* Casa con «sign-in failed» de salidas/auditoria.ts: sale al SIEM como auditoria.fallo. */
@@ -282,8 +268,8 @@ export async function activarEntraPropio(quien: string, probadoCon: string) {
 }
 
 /*
- * Quitarlo no puede dejar la consola sin entrada: sin login local y sin el Entra
- * de SeguridadSI (retirado o que nunca hubo), solo quedaría la llave de emergencia.
+ * Quitarlo no puede dejar la consola sin entrada: sin login local ni OIDC propio,
+ * solo quedaría la llave de emergencia.
  */
 export async function quitarEntraPropio(
 	quien: string,
@@ -291,11 +277,10 @@ export async function quitarEntraPropio(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
 	const g = await leer();
 	if (!g) return { ok: true };
-	const b2b = configuradoEnEntorno() && !(await retiradaB2B());
 	/* El OIDC propio activo (oidc-propio.ts, ajuste «oidc_propio») también es una entrada. */
 	const [oidc] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'oidc_propio'));
 	const oidcActivo = !!(oidc?.valor as { activo?: boolean } | undefined)?.activo;
-	if (g.activo && !loginLocalHabilitado() && !b2b && !oidcActivo)
+	if (g.activo && !loginLocalHabilitado() && !oidcActivo)
 		return {
 			ok: false,
 			error:
@@ -304,9 +289,7 @@ export async function quitarEntraPropio(
 	await db.delete(s.ajustes).where(eq(s.ajustes.clave, AJUSTE));
 	/*
 	 * Las sesiones abiertas con ese Entra se cierran con él (auditoría
-	 * 2026-11-14, §5 h01), salvo la de quien lo quita. Con el B2B aún vivo, las
-	 * de Microsoft son de los dos y se cierran todas: quien siga con el de
-	 * SeguridadSI vuelve a entrar.
+	 * 2026-11-14, §5 h01), salvo la de quien lo quita.
 	 */
 	if (g.activo)
 		await db
@@ -325,9 +308,8 @@ export async function quitarEntraPropio(
 	return { ok: true };
 }
 
-/* Con qué Entra se entra ahora mismo, si con alguno. */
-export type Activa =
-	{ modo: 'propio'; config: ConfigPropia } | { modo: 'seguridadsi'; config: Config; grupo: string };
+/* Con qué Entra se entra ahora mismo, si con alguno: solo el propio del cliente. */
+export type Activa = { modo: 'propio'; config: ConfigPropia };
 
 export async function configActiva(): Promise<Activa | null> {
 	const g = await leer();
@@ -335,19 +317,16 @@ export async function configActiva(): Promise<Activa | null> {
 		const c = await configPropia();
 		if (c) return { modo: 'propio', config: c };
 	}
-	if (configuradoEnEntorno() && !(await retiradaB2B()))
-		return { modo: 'seguridadsi', config: configEntorno(), grupo: env.ENTRA_GRUPO_CLIENTE! };
 	return null;
 }
 
 export async function canjearCodigo(
 	activa: Activa,
 	o: Parameters<typeof canjear>[1],
-	puertas: { grupo: PuertaSoporte; invitado: PuertaInvitado }
+	invitado: PuertaInvitado
 ) {
 	const p = await canjear(activa.config, o);
-	if (activa.modo !== 'propio') return identidadDesdePayload(p, activa.grupo, puertas.grupo);
-	const r = identidadPropia(p, puertas.invitado, activa.config);
+	const r = identidadPropia(p, invitado, activa.config);
 	/* Heredada: entra sin MFA, pero queda dicho (clase auditoria.fallo). */
 	if (
 		!('rechazo' in r) &&

@@ -30,6 +30,10 @@
 		maxLength?: number;
 		/* Elegir una trampa del cliente de esos módulos (§2.5). */
 		'x-trampa'?: { modulos?: string[] };
+		/* Elegir un producto que imitar, de los emulados en el panel (fichas-productos.ts). */
+		'x-producto'?: boolean;
+		/* Lo rellena la consola con la ficha del producto: no se enseña ni se manda. */
+		'x-ficha'?: string;
 		/*
 		 * Solo se pide cuando otro parámetro (un desplegable) vale eso: el modo
 		 * del correo. Si aquel tampoco se pide, este no (el gestor del ticket).
@@ -311,7 +315,7 @@
 	}
 </script>
 
-{#each campos.filter(([, c]) => visible(c)) as [clave, c] (clave)}
+{#each campos.filter(([, c]) => visible(c) && !c['x-ficha']) as [clave, c] (clave)}
 	<div class="campo">
 		{#if c['x-casilla']}
 			<label class="casilla">
@@ -332,6 +336,17 @@
 		{/if}
 		{#if c['x-casilla']}
 			<!-- ya pintada arriba -->
+		{:else if c['x-producto']}
+			{@const opciones = objetivos[clave] ?? []}
+			<select id="{prefijo}-{clave}" name="{prefijo}.{clave}" value={valor(clave, c)}>
+				<option value="">None: the website as it is</option>
+				{#each opciones as o (o.id)}
+					<option value={o.id}>{o.nombre}</option>
+				{/each}
+			</select>
+			{#if !opciones.length}
+				<small>No products to imitate yet: your provider emulates them from Central.</small>
+			{/if}
 		{:else if c['x-trampa']}
 			{@const opciones = objetivos[clave] ?? []}
 			<select

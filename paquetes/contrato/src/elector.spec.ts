@@ -571,7 +571,9 @@ const casos: Caso[] = [
 			ademas: (r) =>
 				expect(primero(r, 'contenedor', 'puertos.ocupado')).toMatchObject({
 					texto: 'srv01 already uses UDP port 53; choose another or free it there.',
-					valor: 'udp/53'
+					valor: 'udp/53',
+					/* Con una propuesta de puerto libre (fallo 16 de la prueba global). */
+					remedio: 'Port 8053 is free on this target: try it.'
 				})
 		},
 		sondeo: {
@@ -598,9 +600,10 @@ const casos: Caso[] = [
 			elegida: null,
 			vias: { contenedor: { motivos: ['puertos.otra-trampa'] } },
 			ademas: (r) =>
-				expect(primero(r, 'contenedor', 'puertos.otra-trampa').texto).toBe(
-					'Port 2222 is already used by the honeypot SSH viejo on this target.'
-				)
+				expect(primero(r, 'contenedor', 'puertos.otra-trampa')).toMatchObject({
+					texto: 'Port 2222 is already used by the honeypot SSH viejo on this target.',
+					remedio: 'Port 2223 is free on this target: try it.'
+				})
 		},
 		sondeo: {
 			elegida: 'contenedor',
@@ -1687,6 +1690,7 @@ describe('elector: lo demás', () => {
 			'modulo.desconocido',
 			'modulo.via-desaparecida',
 			'licencia.sin',
+			'licencia.espera',
 			'licencia.caducada',
 			'licencia.revocada',
 			'licencia.sin-registro',
@@ -1694,6 +1698,7 @@ describe('elector: lo demás', () => {
 			'registro.caducado',
 			'partner.caducado',
 			'partner.retirado',
+			'partner.revocado',
 			'senal.objetivo-retirado',
 			'senal.objetivo-parado',
 			'senal.objetivo-cambiado'

@@ -58,6 +58,11 @@ type Release struct {
 	// llaves raíz, dice qué claves de trabajo valen y hasta cuándo. Un nodo con ancla
 	// (PUBLICACION_RAIZ) la exige; los de antes la ignoran.
 	Raiz *RaizFirmada `json:"raiz,omitempty"`
+	// Los certificados de partner que SeguridadSI ha retirado antes de que caduquen (clave del
+	// partner robada, contrato roto): el sha256 en hex del texto de cada delegación. El sensor
+	// para sus trampas y no las arranca (catalogo.ReglaCaducadas y Regla). Los nodos de antes
+	// lo ignoran y solo las paran al caducar.
+	PartnersRetirados []string `json:"partnersRetirados,omitempty"`
 }
 
 // ConfianzaNueva es la lista de claves que una versión deja en el .env, y si retira la de legado.

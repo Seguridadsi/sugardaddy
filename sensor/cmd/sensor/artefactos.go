@@ -103,20 +103,10 @@ func recortarNombreArtefacto(n string) string {
 // se entrega (no un resumen ni uno recortado por los topes): la consola exige
 // que el evento exista para aceptar su copia.
 func (s *sensor) encolarArtefacto(e evento.Evento) {
-	if !s.plan.Acepta(plan.Artefactos) {
+	tipo, sha, outfile, nombre := copiaDeEvento(s.plan, e)
+	if tipo == "" {
 		return
 	}
-	if e.Accion != "descarga" && e.Accion != "escritura" {
-		return
-	}
-	sha, _ := e.Detalle["shasum"].(string)
-	sha = strings.ToLower(strings.TrimSpace(sha))
-	outfile, _ := e.Detalle["outfile"].(string)
-	if !esSha256(sha) || !enSuSitio(outfile, sha) {
-		return
-	}
-	nombre, _ := e.Detalle["filename"].(string)
-	nombre = recortarNombreArtefacto(nombre)
 	s.muArtefactos.Lock()
 	defer s.muArtefactos.Unlock()
 	for _, p := range s.artefactos {
@@ -130,7 +120,7 @@ func (s *sensor) encolarArtefacto(e evento.Evento) {
 		return
 	}
 	s.artefactos = append(s.artefactos, artefactoPendiente{
-		sensor: e.Sensor, evento: e.ID, trampa: e.Trampa.ID, tipo: e.Accion,
+		sensor: e.Sensor, evento: e.ID, trampa: e.Trampa.ID, tipo: tipo,
 		sha256: sha, nombre: nombre, outfile: outfile,
 		proxima: time.Now().Add(artefactoBase),
 	})
@@ -201,6 +191,19 @@ func (s *sensor) entregarArtefacto(ctx context.Context, p artefactoPendiente) er
 	if id == "" {
 		return fmt.Errorf("decoy %s has no running container", p.trampa)
 	}
+	if p.tipo == tipoTtylog {
+		// La grabación: Cowrie la nombra por el sha256 de lo tecleado, no del
+		// fichero entero. Se coteja con eso y se sube con el hash del contenido,
+		// que es el que recalcula la consola.
+		b, err := s.docker.LeerDeContenedor(ctx, id, p.outfile, topeTtylog)
+		if err != nil {
+			return err
+		}
+		if hashEntradaTtylog(b) != p.sha256 {
+			return errArtefactoIncoherente
+		}
+		return s.consola.SubirArtefacto(ctx, p.evento, p.tipo, evento.Hash(b), "", b)
+	}
 	b, err := s.docker.LeerDeContenedor(ctx, id, p.outfile, topeArtefacto)
 	if err != nil {
 		return err
@@ -209,6 +212,42 @@ func (s *sensor) entregarArtefacto(ctx context.Context, p artefactoPendiente) er
 		return errArtefactoIncoherente
 	}
 	return s.consola.SubirArtefacto(ctx, p.evento, p.tipo, p.sha256, p.nombre, b)
+}
+
+// copiaDeEvento dice si el evento trae algo que subir y qué: el binario de una
+// descarga o subida (con la captura activa) o la grabación de la terminal al
+// cerrarse una sesión (si la consola admite grabaciones). tipo vacío: nada.
+func copiaDeEvento(p *plan.Plan, e evento.Evento) (tipo, sha, outfile, nombre string) {
+	if ruta, ok := e.Detalle["ttylog"].(string); ok {
+		if !p.Acepta(plan.Grabaciones) {
+			return "", "", "", ""
+		}
+		// Un duplicado (misma entrada que una sesión anterior) apunta al fichero
+		// de aquella: su salida y sus tiempos no son los de esta sesión.
+		if dup, ok := e.Detalle["duplicate"].(bool); !ok || dup {
+			return "", "", "", ""
+		}
+		sha, _ = e.Detalle["shasum"].(string)
+		sha = strings.ToLower(strings.TrimSpace(sha))
+		if !esSha256(sha) || !enSuSitio(ruta, sha) {
+			return "", "", "", ""
+		}
+		return tipoTtylog, sha, ruta, ""
+	}
+	if !p.Acepta(plan.Artefactos) {
+		return "", "", "", ""
+	}
+	if e.Accion != "descarga" && e.Accion != "escritura" {
+		return "", "", "", ""
+	}
+	sha, _ = e.Detalle["shasum"].(string)
+	sha = strings.ToLower(strings.TrimSpace(sha))
+	outfile, _ = e.Detalle["outfile"].(string)
+	if !esSha256(sha) || !enSuSitio(outfile, sha) {
+		return "", "", "", ""
+	}
+	nombre, _ = e.Detalle["filename"].(string)
+	return e.Accion, sha, outfile, recortarNombreArtefacto(nombre)
 }
 
 func (s *sensor) quitarArtefacto(ev, sha string) {

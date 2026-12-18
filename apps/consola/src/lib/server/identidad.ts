@@ -11,7 +11,7 @@
  * anuncia el nombre de la empresa la señala ante quien rastrea internet.
  */
 import { randomBytes, randomInt } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { valorAleatorio, type Honeycosa, type XAleatorio } from '@sugardaddy/contrato';
 import { cambiosDeFabrica, propuestas, tituloDe } from '#lib/camuflaje.ts';
 import { modificarConElector } from './alta';
@@ -30,6 +30,27 @@ const CLAVE = 'identidad';
 export async function identidad(): Promise<Identidad> {
 	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, CLAVE));
 	return (f?.valor as Identidad | undefined) ?? { decidido: false, dominio: null };
+}
+
+/*
+ * La semilla de esta instalación, y si aún no la hay (nunca se ha contestado lo del
+ * dominio) la crea al azar y la guarda. De ella salen el mundo común de las trampas
+ * y los Tmp- de respaldo de los ficheros: una fija sería la misma en todos los nodos
+ * y se podría calcular. Si dos peticiones la crean a la vez, gana la primera.
+ */
+export async function semillaDelNodo(): Promise<string> {
+	const antes = await identidad();
+	if (antes.semilla) return antes.semilla;
+	const nueva = randomBytes(16).toString('hex');
+	await db
+		.insert(s.ajustes)
+		.values({ clave: CLAVE, valor: { ...antes, semilla: nueva } })
+		.onConflictDoUpdate({
+			target: s.ajustes.clave,
+			set: { valor: sql`jsonb_set(${s.ajustes.valor}, '{semilla}', to_jsonb(${nueva}::text))` },
+			where: sql`${s.ajustes.valor}->>'semilla' is null`
+		});
+	return (await identidad()).semilla ?? nueva;
 }
 
 async function escribir(valor: Identidad) {

@@ -8,6 +8,7 @@
  * clase de alerta) y por IP, y se cuenta aquí. Ni el canario ni las pruebas ni los
  * escáneres conocidos: son ataques.
  */
+import { lineaJson } from './linea-json';
 import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import { FASES, faseDe, PREFIJO_SECRETO, type IdFase } from '#lib/pelicula.ts';
 import { db, schema as s } from './db';
@@ -45,8 +46,8 @@ export type Tacticas = {
 export async function tacticas(periodo: PeriodoTacticas, ahora = Date.now()): Promise<Tacticas> {
 	const dias = PERIODOS_TACTICAS[periodo];
 	const e = s.eventos;
-	const eventid = sql<string>`coalesce((${e.linea})::jsonb #>> '{detalle,eventid}', '')`;
-	const resultado = sql<string>`coalesce((${e.linea})::jsonb #>> '{detalle,resultado}', '')`;
+	const eventid = sql<string>`coalesce(${lineaJson(e.linea)} #>> '{detalle,eventid}', '')`;
+	const resultado = sql<string>`coalesce(${lineaJson(e.linea)} #>> '{detalle,resultado}', '')`;
 	/* De la alerta solo importa si es de una cadena o de un secreto marcado (faseDe). */
 	const alerta = sql<string | null>`case when ${e.alerta} like 'Chain step %' then 'Chain step '
 		when ${e.alerta} like ${PREFIJO_SECRETO + '%'} then ${PREFIJO_SECRETO} end`;

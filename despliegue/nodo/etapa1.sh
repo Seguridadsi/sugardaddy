@@ -46,7 +46,7 @@ SD_RAIZ=''
 # --- end of publication keys ---
 
 # --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
-SD_VERSION_MINIMA='0.33.20'
+SD_VERSION_MINIMA='0.33.26'
 # --- end of oldest release ---
 
 SD_EDICION=cloud
@@ -212,10 +212,40 @@ sd_dato() {
 	printf '%s' "$v"
 }
 
+sd_firmo_version() {
+	local clave=$1 huella=$2 n firma
+	if [[ -s $SD_TMP/firma.b64 ]] && sd_firma_valida "$clave" "$SD_TMP/release" "$(cat "$SD_TMP/firma.b64")"; then
+		return 0
+	fi
+	[[ -s $SD_TMP/firmas ]] || return 1
+	while IFS=' ' read -r n firma; do
+		if [[ $n == "$huella" ]] && sd_firma_valida "$clave" "$SD_TMP/release" "$firma"; then
+			return 0
+		fi
+	done < "$SD_TMP/firmas"
+	return 1
+}
+
+# As in the updater, any other trusted key may countersign, including the legacy key.
+sd_segunda_firma() {
+	local IFS=',' k clave huella otra=no
+	for k in $SD_CLAVES "$SD_LEGADO"; do
+		clave=${k#*:}
+		[[ -n $clave ]] || continue
+		huella="$(sd_huella_clave "$clave")"
+		[[ $huella != "$SD_FIRMADA_CON" ]] || continue
+		if sd_firmo_version "$clave" "$huella"; then
+			return 0
+		fi
+		otra=si
+	done
+	[[ $otra == no ]]
+}
+
 # The signed release: signature, edition and the fingerprint of every piece.
 # Leaves SD_VERSION and SD_FIRMADA_CON. Nothing here trusts Central.
 sd_verificar_version() {
-	local r=$SD_TMP/release clave huella firma n marca esperada real linea i=0
+	local r=$SD_TMP/release clave huella n marca esperada real linea i=0
 	[[ -s $r ]] || { sd_di "Central did not send a signed release."; return 1; }
 	# One line of JSON, as it was signed: that is what lets it be stored again as it was.
 	if ! sd_una_linea "$r" || [[ "$(head -c 12 "$r")" != '{"version":"' ]]; then
@@ -226,17 +256,9 @@ sd_verificar_version() {
 	while IFS= read -r clave; do
 		[[ -n $clave ]] || continue
 		huella="$(sd_huella_clave "$clave")"
-		if [[ -s $SD_TMP/firma.b64 ]] && sd_firma_valida "$clave" "$r" "$(cat "$SD_TMP/firma.b64")"; then
+		if sd_firmo_version "$clave" "$huella"; then
 			SD_FIRMADA_CON=$huella
 			break
-		fi
-		if [[ -s $SD_TMP/firmas ]]; then
-			while read -r n firma; do
-				if [[ $n == "$huella" ]] && sd_firma_valida "$clave" "$r" "$firma"; then
-					SD_FIRMADA_CON=$huella
-					break 2
-				fi
-			done < "$SD_TMP/firmas"
 		fi
 	done < <(sd_candidatas)
 	if [[ -z $SD_FIRMADA_CON ]]; then
@@ -244,6 +266,10 @@ sd_verificar_version() {
 		if [[ "$(openssl version 2>/dev/null)" =~ ^OpenSSL\ [012]\. ]]; then
 			sd_di "this machine has $(openssl version | cut -d' ' -f1-2); checking some signatures needs OpenSSL 3 (Ubuntu 22.04, Debian 12 or later)."
 		fi
+		return 1
+	fi
+	if ! sd_segunda_firma; then
+		sd_di "the release needs signatures from two distinct trusted keys. Nothing was installed."
 		return 1
 	fi
 	# The fingerprints of what gets installed, inside the signed text. In JSON, a quote

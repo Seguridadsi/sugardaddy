@@ -25,7 +25,7 @@ Check the download before importing it: `sha256sum -c SHA256SUMS --ignore-missin
 
 ### Proxmox VE
 
-Easiest: the [one-line script](../proxmox/sugardaddy-vm.sh) creates the VM for you. To import this image instead, in the host shell:
+Easiest: the [verified installation procedure](../docker-hub/README.md) creates the VM for you. To import this image instead, in the host shell:
 
 ```bash
 qm create 200 --name sugardaddy --memory 4096 --cores 2 --cpu host --machine q35 --bios ovmf \

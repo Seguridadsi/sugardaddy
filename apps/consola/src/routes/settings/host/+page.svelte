@@ -312,6 +312,34 @@
 		{/if}
 	</section>
 
+	{#if data.proxy}
+		<section class="panel bloque">
+			<h2>Outbound proxy</h2>
+			<p>
+				The console reaches the internet through <code>{data.proxy.destino}</code>: alerts, SIEM,
+				response connectors, the event webhook and page cloning included.
+			</p>
+			{#if data.proxy.soloHttp}
+				<p class="ayuda">
+					Only HTTP_PROXY is set: page cloning of http:// addresses goes through it, and HTTPS
+					destinations go direct. Set HTTPS_PROXY too if they must use the proxy.
+				</p>
+			{/if}
+			{#if data.proxy.excepciones.length}
+				<p class="ayuda">Not through the proxy: {data.proxy.excepciones.join(', ')}.</p>
+			{/if}
+			<p class="ayuda mal">
+				Behind a proxy the console cannot see which address a name finally reaches: the proxy
+				resolves it. Make sure your proxy refuses CONNECT to private networks, loopback and cloud
+				metadata (169.254.169.254), except the internal destinations you use on purpose. In squid:
+				<code
+					>acl privadas dst 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8</code
+				>
+				and <code>http_access deny CONNECT privadas</code>.
+			</p>
+		</section>
+	{/if}
+
 	<section class="panel bloque">
 		<h2>Strict host firewall</h2>
 		<p class="ayuda">

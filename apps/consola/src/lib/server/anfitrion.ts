@@ -232,9 +232,9 @@ export function destinoDeProxy(url: string | undefined): string | null {
 
 /*
  * A dónde va el webhook de eventos (Ajustes, webhook.ts), si está activo, como
- * host:puerto. También con proxy: webhook.ts conecta él a la dirección ya
- * comprobada y no se puede dar por hecho que pase por el proxy; de más no estorba,
- * es una dirección que ha puesto el cliente. Es de las dos ediciones.
+ * host:puerto. También con proxy: por https:// sale por él (por-proxy.ts) salvo
+ * que esté en NO_PROXY, y por http:// va siempre directo; de más no estorba, es
+ * una dirección que ha puesto el cliente. Es de las dos ediciones.
  */
 export async function destinoWebhook(): Promise<string[]> {
 	const w = await leerClave<{ url?: unknown; activo?: unknown }>('webhook');

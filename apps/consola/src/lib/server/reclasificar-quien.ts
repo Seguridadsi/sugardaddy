@@ -22,7 +22,7 @@ import { db, schema as s } from './db';
  * Se sube al cambiar las reglas (quien-es*.ts y las firmas). reglas-quien.spec.ts falla si
  * cambian sin subirlo: guarda la huella de esos ficheros.
  */
-export const REGLAS_QUIEN = 2;
+export const REGLAS_QUIEN = 4;
 
 export const DIAS_RECLASIFICAR = DIAS_AGENTES;
 export const CADA_RECLASIFICAR_MS = 6 * 60 * 60_000;

@@ -15,6 +15,7 @@ import {
 	maquinasSensores
 } from '#lib/server/anfitrion.ts';
 import { estadoIntegridad } from '#lib/server/integridad.ts';
+import { proxyDeAjustes } from '#lib/server/por-proxy.ts';
 
 /*
  * La máquina del nodo (lib/server/anfitrion.ts, docs/diseno/cortafuegos-anfitrion.md):
@@ -40,6 +41,8 @@ export const load = async ({ locals }) => {
 		hechos: await hechosAnfitrion(),
 		sensores: await maquinasSensores(),
 		salida: ajuste.salida.restringida ? await destinosEfectivos(ajuste) : null,
+		/* El proxy de salida de la consola (sin su contraseña) y el aviso de su ACL. */
+		proxy: proxyDeAjustes(),
 		maxRedes: MAX_REDES,
 		maxDestinos: MAX_DESTINOS
 	};

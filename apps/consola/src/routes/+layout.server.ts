@@ -5,7 +5,6 @@ import { esperaActual } from '#lib/server/politica-actualizacion.ts';
 import { hayGeo } from '#lib/server/geo.ts';
 import { porCaducar, posturaSoporte, soporte } from '#lib/server/soporte.ts';
 import { estadoRevision } from '#lib/server/revision-accesos.ts';
-import { estadoB2B } from '#lib/server/auth/b2b.ts';
 import { estadoEntraPropio } from '#lib/server/auth/entra-propio.ts';
 import { estadoMarca, logo } from '#lib/server/canal.ts';
 import { pentestActivo } from '#lib/server/pentest-activo.ts';
@@ -98,8 +97,6 @@ export const load = async ({ locals, url, cookies }) =>
 						(e) => e.vencida,
 						() => false
 					)),
-				/* Aún entra por el Entra de SeguridadSI: se avisa a quien puede migrarlo (b2b.ts). */
-				b2b: puede(locals.usuario.roles, 'ajustes') ? await estadoB2B() : 'no',
 				/* Entra propio de antes de exigir MFA: se avisa hasta activarla (entra-propio.ts). */
 				entraSinMfa:
 					puede(locals.usuario.roles, 'ajustes') &&
@@ -152,7 +149,6 @@ export const load = async ({ locals, url, cookies }) =>
 				soportePorCaducar: false,
 				soporteBanca: false,
 				revisionVencida: false,
-				b2b: 'no' as const,
 				entraSinMfa: false,
 				operador: OPERADOR_POR_DEFECTO,
 				logo: null,

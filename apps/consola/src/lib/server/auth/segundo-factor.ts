@@ -464,6 +464,7 @@ export async function restablecerSegundoFactor(
 export const COOKIE_PASO = 'sd_segundo_factor';
 const VIDA_PASO = 10 * 60_000;
 const MAX_PASOS = 1000;
+const MAX_PASOS_USUARIO = 10;
 
 type Paso = {
 	id: string;
@@ -488,7 +489,6 @@ const pasos = new Map<string, Paso>();
 
 function limpiarPasos(ahora = Date.now()) {
 	for (const [k, v] of pasos) if (v.caduca < ahora) pasos.delete(k);
-	while (pasos.size >= MAX_PASOS) pasos.delete(pasos.keys().next().value as string);
 }
 
 export async function leerPaso(cookies: Cookies): Promise<Paso | null> {
@@ -561,7 +561,16 @@ export async function despuesDeLaClave(
 ): Promise<string> {
 	const modo = await queToca(usuarioId);
 	if (!modo) return despuesDelFactor(cookies, usuarioId, identidad, volverA, null);
+	const version = await versionClave(usuarioId);
 	limpiarPasos();
+	// Comprobar e insertar sin ceder el turno. Nunca expulsar el paso de otra sesión.
+	const anterior = cookies.get(COOKIE_PASO);
+	if (anterior && pasos.get(anterior)?.id === usuarioId) pasos.delete(anterior);
+	if (
+		pasos.size >= MAX_PASOS ||
+		[...pasos.values()].filter((p) => p.id === usuarioId).length >= MAX_PASOS_USUARIO
+	)
+		return '/sign-in';
 	const token = randomBytes(24).toString('base64url');
 	pasos.set(token, {
 		id: usuarioId,
@@ -570,7 +579,7 @@ export async function despuesDeLaClave(
 		modo,
 		intentos: 0,
 		caduca: Date.now() + VIDA_PASO,
-		version: await versionClave(usuarioId),
+		version,
 		...(recuperacion ? { recuperacion } : {})
 	});
 	cookies.set(COOKIE_PASO, token, {

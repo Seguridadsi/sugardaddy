@@ -11,7 +11,10 @@
  * (modulos/trampas/nas/imagen/fuente/huella_tls.go) y, para SSH, con el cálculo de
  * HASSH comprobado contra un evento real de Cowrie. Al lado de cada una va el
  * cliente y la versión con que salió. Lo que no se pudo lanzar no está: mejor no
- * decir nada que decir algo sin comprobar.
+ * decir nada que decir algo sin comprobar. Las de ZGrab 2, Metasploit y russh se
+ * recogieron igual el 2026-12-12 (zgrab2 1.0.0, la imagen oficial de Metasploit
+ * (6.5.14) y russh 0.54.5, en Docker). Windows (Schannel) sigue sin estar: no hay dónde
+ * lanzarlo; Safari va por la red de Apple (nscurl), más abajo.
  *
  * Licencias: JA4 (solo la huella TLS del cliente) es de FoxIO, BSD 3-Clause; JA3
  * y HASSH son de Salesforce, BSD 3-Clause. Aquí no hay código de ninguno: solo
@@ -32,7 +35,9 @@ export type FamiliaTls =
 	| 'openssl'
 	| 'gnutls'
 	| 'libressl'
-	| 'nmap';
+	| 'nmap'
+	| 'zgrab'
+	| 'metasploit';
 
 export type HuellaTls = {
 	familia: FamiliaTls;
@@ -70,6 +75,8 @@ const LIBRESSL: HuellaTls = {
 	tipo: 'programa'
 };
 const NMAP_TLS: HuellaTls = { familia: 'nmap', nombre: 'Nmap', tipo: 'ataque' };
+const ZGRAB_TLS: HuellaTls = { familia: 'zgrab', nombre: 'ZGrab', tipo: 'ataque' };
+const METASPLOIT_TLS: HuellaTls = { familia: 'metasploit', nombre: 'Metasploit', tipo: 'ataque' };
 
 /*
  * Por la segunda parte de JA4: el resumen de los cifrados que ofrece, ordenados.
@@ -140,7 +147,21 @@ export const JA4_EXTENSIONES: Record<string, HuellaTls> = {
 
 /* Saludos enteros que no cambian: la sonda de versiones de Nmap (nmap -sV, Nmap 7.97). */
 export const JA4_ENTERAS: Record<string, HuellaTls> = {
-	t12i060100_eca7c5d91837_338aad02a631: NMAP_TLS
+	t12i060100_eca7c5d91837_338aad02a631: NMAP_TLS,
+	/*
+	 * zgrab2 1.0.0 (zcrypto): los módulos tls y http --use-https, a una IP (i) y a un
+	 * nombre (d). Ofrece los mismos 19 cifrados que Go 1.21, así que por los cifrados
+	 * saldría «Go»; las extensiones y el saludo entero sí son suyos.
+	 */
+	t13i190800_9dc949149365_97f8aa674fd9: ZGRAB_TLS,
+	t13i1909h2_9dc949149365_97f8aa674fd9: ZGRAB_TLS,
+	t13d190900_9dc949149365_97f8aa674fd9: ZGRAB_TLS,
+	t13d1910h2_9dc949149365_97f8aa674fd9: ZGRAB_TLS,
+	/*
+	 * Los módulos HTTP de Metasploit 6.5.14 sobre TLS (http_version y dir_scanner): 87
+	 * cifrados y sin ALPN, con un User-Agent de iPad que se inventa.
+	 */
+	t13d871100_c66346c74e42_c30a07ab750d: METASPLOIT_TLS
 };
 
 /*
@@ -235,6 +256,9 @@ const NETSSH: HuellaSsh = { familia: 'netssh', nombre: 'Ruby Net::SSH', clase: '
 const JSCH: HuellaSsh = { familia: 'jsch', nombre: 'Java JSch', clase: 'programa' };
 const NMAP_SSH: HuellaSsh = { familia: 'nmap', nombre: 'Nmap', clase: 'ataque' };
 const NCRACK: HuellaSsh = { familia: 'ncrack', nombre: 'Ncrack', clase: 'ataque' };
+const RUSSH: HuellaSsh = { familia: 'russh', nombre: 'Rust russh', clase: 'programa' };
+const ZGRAB_SSH: HuellaSsh = { familia: 'zgrab', nombre: 'ZGrab', clase: 'ataque' };
+const METASPLOIT_SSH: HuellaSsh = { familia: 'metasploit', nombre: 'Metasploit', clase: 'ataque' };
 
 /*
  * HASSH: el MD5 de los algoritmos que ofrece el cliente al negociar (intercambio
@@ -282,8 +306,9 @@ export const HASSH: Record<string, HuellaSsh> = {
 	/* Go, golang.org/x/crypto/ssh: la última versión y la 0.17. */
 	'16443846184eafde36765c9bab2f4397': GO_SSH,
 	'0a07365cc01fa9fc82608ba4019af499': GO_SSH,
-	/* Ruby Net::SSH 8.1. */
+	/* Ruby Net::SSH 8.1, y 7.3.8: la que lleva Metasploit 6.5.14, con la que entra su ssh_version. */
 	e9c043c444366a0f45141cefa92c56cc: NETSSH,
+	f2cc7f72b1e1aa6e538d0dc5ba6dbf5c: NETSSH,
 	/* JSch 0.2.23 (mwiede) y 0.1.55 (el original). */
 	'0ff97bc0b684fec9ba00826c4ce4cdae': JSCH,
 	'871d02a306268601bda0fc2af469da7e': JSCH,
@@ -291,5 +316,19 @@ export const HASSH: Record<string, HuellaSsh> = {
 	a20aced7c9824fd804f59e68dd801ad3: NMAP_SSH,
 	e788c657d1a22971d5026526ffd2e918: NMAP_SSH,
 	/* Ncrack 0.7 (Debian 12). Se anuncia como «SSH-2.0-OpenSSH_7.1» y no negocia como OpenSSH. */
-	'55a77ae9728654f1d4240a29287dc296': NCRACK
+	'55a77ae9728654f1d4240a29287dc296': NCRACK,
+	/* russh 0.54.5 (Rust), con su configuración por defecto. Se anuncia «SSH-2.0-russh_0.54.5». */
+	'1b8acd46a07d2dc9854db9ec4044c45c': RUSSH,
+	/*
+	 * zgrab2 1.0.0, módulo ssh. Se anuncia «SSH-2.0-Go», pero su copia de
+	 * x/crypto/ssh (zcrypto) ofrece algoritmos viejos que Go ya no trae
+	 * (arcfour, 3des-cbc, diffie-hellman-group1-sha1).
+	 */
+	e54ef3ec27fe1fea7ab64d3fa05359fd: ZGRAB_SSH,
+	/*
+	 * Metasploit 6.5.14, ssh_login (fuerza bruta): se anuncia «SSH-2.0-OpenSSH_7.6p1
+	 * Ubuntu-4ubuntu0.3» y ofrece todo lo que su Net::SSH sabe, hasta idea-cbc,
+	 * hmac-md5 y el cifrado «none».
+	 */
+	db0f1a7e39fc830dbff24719c2802559: METASPLOIT_SSH
 };

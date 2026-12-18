@@ -524,7 +524,7 @@ export async function aprobarCambio(
 		};
 	const hecho = await cambiar(
 		(antes) =>
-			antes?.modo === 'caddy' && mismaHuella(antes.huella, huella)
+			antes?.modo === 'caddy' && antes.raiz && !antes.error && mismaHuella(antes.huella, huella)
 				? { ...antes, aprobada: { huella: antes.huella!, quien, cuando: new Date().toISOString() } }
 				: null,
 		[

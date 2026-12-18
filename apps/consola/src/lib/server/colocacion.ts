@@ -30,6 +30,7 @@ export const DESCARTES_PLAN: readonly string[] = [
 	'modulo.via-desaparecida',
 	'agente.version',
 	'licencia.sin',
+	'licencia.espera',
 	'licencia.caducada',
 	'licencia.revocada',
 	'licencia.sin-registro',

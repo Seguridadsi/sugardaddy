@@ -22,7 +22,7 @@ it('si cambian las reglas de quienEs, se sube REGLAS_QUIEN', () => {
 	const h = createHash('sha256');
 	for (const f of FICHEROS) h.update(readFileSync(`src/lib/${f}`));
 	expect({ reglas: REGLAS_QUIEN, huella: h.digest('hex').slice(0, 16) }).toEqual({
-		reglas: 2,
-		huella: '13bf65b7f3b82334'
+		reglas: 4,
+		huella: '4677b9ff0f4aa479'
 	});
 });

@@ -1,10 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { tipoEvento } from '@sugardaddy/contrato';
-import { darDeAlta, dondePoner, formaEn } from '#lib/server/alta.ts';
+import { tipoEvento, validarParametros } from '@sugardaddy/contrato';
+import { darDeAlta, dondePoner, formaEn, puertosLibresEn } from '#lib/server/alta.ts';
 import { comprobarPedido, moduloParaAlta } from '#lib/server/alta-consola.ts';
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { esDePartner } from '#lib/server/catalogo-partner.ts';
 import { propuestasDeAlta } from '#lib/server/identidad.ts';
+import { requisitosDeFicha } from '#lib/server/ficha-requisitos.ts';
 import { piezaParaAlta, plantillaPorId } from '#lib/server/plantillas.ts';
 
 /*
@@ -20,6 +21,30 @@ async function modulo(id: string) {
 	const m = await moduloParaAlta(id);
 	if (!m.ok) error(m.estado, m.error);
 	return m.h;
+}
+
+/*
+ * Las propuestas del formulario y, donde el puerto de serie del módulo ya lo usa otra
+ * trampa del destino (o la máquina, o la consola), uno libre: con muchas trampas en una
+ * IP, lo que choca es lo normal, no la excepción.
+ */
+async function propuestasConPuertos(
+	h: Awaited<ReturnType<typeof modulo>>,
+	destino: string,
+	via: string | undefined,
+	propuestas: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+	const v = validarParametros(h.parametros, propuestas);
+	if (!v.ok) return propuestas;
+	const libres = await puertosLibresEn(h, destino, v.valor, via);
+	return {
+		...propuestas,
+		...Object.fromEntries(
+			Object.entries(libres)
+				.filter(([k]) => !Object.hasOwn(propuestas, k))
+				.map(([k, n]) => [k, String(n)])
+		)
+	};
 }
 
 export const load = async ({ params, url }) => {
@@ -43,12 +68,16 @@ export const load = async ({ params, url }) => {
 			procedencia: h.procedencia ?? null,
 			dePartner: esDePartner(h.id)
 		},
+		requisitos: await requisitosDeFicha(h),
 		donde: forma ? null : await dondePoner(h),
 		forma,
 		/* Los nombres que tocan según el dominio del cliente, listos en el formulario; por encima, lo que fija su plantilla. */
 		propuestas:
 			destino !== null && forma
-				? { ...(await propuestasDeAlta(h, destino)), ...(pieza?.parametros ?? {}) }
+				? await propuestasConPuertos(h, destino, via, {
+						...(await propuestasDeAlta(h, destino)),
+						...(pieza?.parametros ?? {})
+					})
 				: {},
 		/* La plantilla desde la que se pone (?plantilla, ?pieza): la trampa queda en su grupo. */
 		pieza: pieza && {

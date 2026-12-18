@@ -25,7 +25,7 @@ export function proxyPresente(e: Record<string, string | undefined> = env): bool
 	return !!(e.HTTPS_PROXY || e.https_proxy);
 }
 
-/* Lo que se prueba: el nombre (lo que se enseña) y la URL. Sin panel ni Entra, no se prueban. */
+/* Lo que se prueba: el nombre (lo que se enseña) y la URL. Sin panel ni registro, no se prueban. */
 export function destinos(
 	panel: string | null,
 	e: Record<string, string | undefined> = env
@@ -44,7 +44,6 @@ export function destinos(
 	if (panel) anadir(panel, '/');
 	const registro = (e.REGISTRO ?? '').trim();
 	if (/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(registro)) anadir(`https://${registro}`, '/v2/');
-	if (e.ENTRA_TENANT_ID) anadir('https://login.microsoftonline.com', '/common/discovery/keys');
 	return r.slice(0, MAX_DESTINOS);
 }
 

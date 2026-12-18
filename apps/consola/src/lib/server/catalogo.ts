@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { realpathSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { EJECUTORES_CONECTOR } from './ejecutores-conector';
 import { eq } from 'drizzle-orm';
-import { join } from 'node:path';
+import { join, sep, isAbsolute } from 'node:path';
 import { leerHoneycosa, leerRespuesta, traductorDe, validarCatalogo } from '@sugardaddy/contrato';
 import type {
 	CargaManual,
@@ -134,7 +134,11 @@ export function plantillaDeFichero(h: Honeycosa): Uint8Array | null {
 	const siembra = h.siembra as { clase?: string; plantilla?: string };
 	if (siembra.clase !== 'fichero' || typeof siembra.plantilla !== 'string') return null;
 	try {
-		return new Uint8Array(readFileSync(join(raiz(), 'ficheros', h.id, siembra.plantilla)));
+		if (!/^[a-z0-9][a-z0-9-]*$/.test(h.id) || isAbsolute(siembra.plantilla)) return null;
+		const modulo = join(realpathSync(join(raiz(), 'ficheros')), h.id);
+		const ruta = realpathSync(join(modulo, siembra.plantilla));
+		if (!ruta.startsWith(modulo + sep)) return null;
+		return new Uint8Array(readFileSync(ruta));
 	} catch {
 		return null;
 	}
@@ -196,6 +200,12 @@ export function textoDeFicha(texto: string, h: Honeycosa): string {
 		.replace(/\$\{([^}]*)\}/g, (hueco, x: string) => {
 			if (Object.hasOwn(props, x)) return nombre(x);
 			if (x === 'baliza_url') return 'the beacon address';
+			/* Lo que sale de las trampas del nodo (manual.ts, valoresDeContexto). */
+			if (x === 'marca') return 'a marked bait secret';
+			if (x === 'acceso') return 'a bait access key';
+			if (x === 'migas') return 'the other decoys of your node, as hosts with an access each';
+			if (x === 'mundo.equipos') return 'the other decoys of your node, as company hosts';
+			if (x === 'mundo.dominio') return 'your company domain';
 			const [de, campo, ...mas] = x.split('.');
 			if (mas.length) return hueco;
 			if (de === 'destino') return campo === 'direccion' ? 'the target address' : 'the target';
@@ -318,6 +328,7 @@ export function porQueNo(m: { id: string; incluida: boolean; licencia: Cobertura
 	if (m.licencia === 'licencia.sin-registro')
 		return 'Your Cloud license is not in the transparency log';
 	if (m.licencia === 'licencia.caducada') return 'Your Cloud license has expired';
+	if (m.licencia === 'licencia.espera') return 'Waiting for your Cloud license';
 	if (m.licencia === 'licencia.sin') return 'Not in your Cloud license';
 	return null;
 }

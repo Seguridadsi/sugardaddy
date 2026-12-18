@@ -11,6 +11,7 @@ import {
 	viaContenedor
 } from '#lib/server/catalogo.ts';
 import { contarTrampasDe, usoDeModulos } from '#lib/server/consultas.ts';
+import { requisitosDeFicha } from '#lib/server/ficha-requisitos.ts';
 import { madurezDelNodo, vistaDeMadurez } from '#lib/server/madurez.ts';
 
 /*
@@ -30,6 +31,7 @@ export const load = async ({ params }) => {
 		madurezDelNodo()
 	]);
 	return {
+		requisitos: await requisitosDeFicha(m),
 		modulo: {
 			id: m.id,
 			nombre: m.nombre,

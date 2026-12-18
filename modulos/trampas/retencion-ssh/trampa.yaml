@@ -24,7 +24,7 @@ ficha:
     - 64 MB of free memory. With a thousand held connections it uses 21 MB and less than 10 KB/s.
   instalacion:
     automatica: true
-versionModulo: 0.1.0
+versionModulo: 0.1.1
 tipo: contenedor
 procedencia:
   proyecto: Sugardaddy (SeguridadSI)
@@ -32,11 +32,12 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.8@sha256:5a51ba91016a0eeb47dbbc2baf1c2b07c483cf740160dc22ace9d7ec5ec3fefd
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.8@sha256:5a51ba91016a0eeb47dbbc2baf1c2b07c483cf740160dc22ace9d7ec5ec3fefd
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.9@sha256:a955b3db28e20c49460643636b45f1466aceb9e3dc8f1a3e82a85528e1802423
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.9@sha256:a955b3db28e20c49460643636b45f1466aceb9e3dc8f1a3e82a85528e1802423
   puertos:
     - { interno: 2222, expuesto: '${puerto}', protocolo: tcp }
   entorno:
+    SD_ACCESOS_CEBO: ${sd.accesos}
     RETEN_PUERTO: '2222'
     RETEN_MODO: ${modo}
     RETEN_BANNER: ${banner}
@@ -115,12 +116,14 @@ eventos:
     cuando: ts
     ip: src_ip
     puerto: src_port
+    usuario: usuario
   accion:
     campo: evento
     valores:
       conexion: conexion
       rechazos: conexion
       cliente: otra
+      login.cebo: autenticacion
       fin: otra
       callados: otra
     porDefecto: otra
@@ -129,15 +132,20 @@ eventos:
     porValor:
       cliente: baja
       fin: baja
+      login.cebo: critica
       callados: alta
       tope: alta
   conexionEstablecida: true
+  contrasena: password
   sesion: id
   coste: { tiempo: duracion_s, bytes: bytes }
   detalle:
     - evento
     - modo
     - datos
+    - usuario
+    - password
+    - resultado
     - duracion_s
     - bytes
     - recibidos
@@ -155,11 +163,14 @@ eventos:
     - por_tope_dia
     - tope_bytes
     - aviso
-  resumen: [datos, duracion_s, motivo, rechazadas, sin_apuntar]
+  resumen: [datos, usuario, password, duracion_s, motivo, rechazadas, sin_apuntar]
   etiquetas:
     evento: What happens
     modo: Mode
     datos: Client or first command
+    usuario: User
+    password: Password
+    resultado: Result
     duracion_s: Held (s)
     bytes: Bytes sent
     recibidos: Bytes received
@@ -179,6 +190,7 @@ eventos:
     aviso: Alert
     conexion: Connects
     cliente: Identifies itself
+    login.cebo: Sent an access taken from another decoy (the tarpit keeps holding them)
     fin: Released
     rechazos: Rejected due to limit (summary)
     callados: They keep hitting it; theirs comes out summarized

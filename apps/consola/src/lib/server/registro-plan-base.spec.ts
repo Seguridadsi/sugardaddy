@@ -213,7 +213,7 @@ describe.skipIf(!hayBase)('el plan con el registro de Community', async () => {
 
 		await db.delete(s.ajustes).where(eq(s.ajustes.clave, 'licencia'));
 		const q = await plan(SENSOR, true);
-		expect(codigos(q, `${P}-redis`)).toEqual(['licencia.sin']);
+		expect(codigos(q, `${P}-redis`)).toEqual(['licencia.espera']);
 		expect(enElPlan(q, `${P}-cowrie`)).toBe(true);
 	});
 });

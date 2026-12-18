@@ -155,11 +155,23 @@ export function comoProbar(
 	if (manual) {
 		const p = t.manual;
 		if (!p) return { puede: false, motivo: 'It has no saved steps, so it cannot be tested.' };
-		if (!p.marca || !t.senalTrampa)
+		if (!p.marca || !t.senalTrampa) {
+			/*
+			 * Una honeycosa con baliza (los ficheros vigilados de Windows, las de nube) no tiene trampa
+			 * que reciba su señal: el aviso llega por la baliza, y se prueba desde su sección «Beacon»
+			 * (probarBaliza), no por aquí. Decir que su señal «no llega» era falso.
+			 */
+			if (h?.senal.clase === 'baliza')
+				return {
+					puede: false,
+					motivo:
+						'Its alert arrives through its beacon: test it from the Beacon section of this page, which opens the test window.'
+				};
 			return {
 				puede: false,
 				motivo: 'Its signal cannot reach the console yet, so it cannot be tested.'
 			};
+		}
 		if (!p.prueba)
 			return {
 				puede: false,

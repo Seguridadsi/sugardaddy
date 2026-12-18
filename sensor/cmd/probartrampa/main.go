@@ -60,6 +60,9 @@ type Prueba struct {
 	// ${sd.migas} («modulo,ip,puerto;…»). Vacíos: la trampa no marca ni nombra.
 	Marca string `json:"marca"`
 	Migas string `json:"migas"`
+	// Accesos: lo que la consola mandaría en ${sd.accesos} (claves de 64 hex de
+	// las trampas que reparten accesos cebo). Vacío: no acepta ninguno.
+	Accesos string `json:"accesos"`
 	// Segundos que se deja arrancar a la trampa antes de atacarla.
 	Arranque int      `json:"arranque"`
 	Ataques  []Ataque `json:"ataques"`
@@ -89,6 +92,9 @@ type Esperado struct {
 	Detalle map[string]string `json:"detalle"`
 	// Si el evento dice que hubo sesión completa (nil: da igual).
 	Conexion *bool `json:"conexion"`
+	// SoloBanco: el banco lo exige, la prueba real (herramientas/prueba-real) lo salta: en un
+	// nodo real el ritmo del sensor puede omitirlo por diseño. Lo lee planear.ts.
+	SoloBanco bool `json:"soloBanco"`
 }
 
 func main() {
@@ -223,7 +229,7 @@ func probar(rutaM, rutaP, imagen, atacante, socket, motorSeguro, datos, licencia
 		}
 		fmt.Println("modo IP propia: red de banco", redBanco, "con subred", subredBanco)
 	}
-	trampa := plan.TrampaPlan{ID: "prueba-" + m.ID, Nombre: "Prueba", Manifiesto: m, Parametros: p.Parametros, Mundo: p.Mundo, Marca: p.Marca, Migas: p.Migas}
+	trampa := plan.TrampaPlan{ID: "prueba-" + m.ID, Nombre: "Prueba", Manifiesto: m, Parametros: p.Parametros, Mundo: p.Mundo, Marca: p.Marca, Migas: p.Migas, Accesos: p.Accesos}
 	// Un sensor por módulo: dos pruebas a la vez no se retiran las trampas.
 	sensor := "banco-" + m.ID
 	pl := plan.Plan{Sensor: sensor, Trampas: []plan.TrampaPlan{trampa}}

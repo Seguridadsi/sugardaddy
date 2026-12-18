@@ -314,6 +314,12 @@ func config(o Opciones, sensor, licenciaRuta string, s plan.TrampaPlan, conDisco
 				}
 				return ""
 			}
+			if nombre == "sd.accesos" {
+				if esAccesos(s.Accesos) {
+					return s.Accesos
+				}
+				return ""
+			}
 			if nombre == "sd.mundo" {
 				if esMundo(s.Mundo) {
 					return s.Mundo
@@ -1833,6 +1839,27 @@ func esMundo(v string) bool {
 }
 
 // esHex64: una clave de marca bien formada (32 bytes en hex en minúscula).
+// maxAccesos: las claves que lleva ${sd.accesos} como mucho.
+const maxAccesos = 32
+
+// esAccesos: la forma cerrada de ${sd.accesos}, de 1 a maxAccesos claves de 64
+// hex separadas por comas.
+func esAccesos(v string) bool {
+	if v == "" || len(v) > maxAccesos*65 {
+		return false
+	}
+	partes := strings.Split(v, ",")
+	if len(partes) > maxAccesos {
+		return false
+	}
+	for _, p := range partes {
+		if !esHex64(p) {
+			return false
+		}
+	}
+	return true
+}
+
 func esHex64(v string) bool {
 	if len(v) != 64 {
 		return false

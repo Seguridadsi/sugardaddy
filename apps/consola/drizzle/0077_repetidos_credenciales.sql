@@ -28,11 +28,15 @@ CREATE OR REPLACE FUNCTION pg_temp.sd_mascara(v text) RETURNS text LANGUAGE sql 
 			|| CASE WHEN char_length(v) - 3 > 12 THEN '…' ELSE '' END || right(v, 2)
 	END
 $$;--> statement-breakpoint
-CREATE OR REPLACE FUNCTION pg_temp.sd_iguales(a jsonb, b jsonb) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$
+CREATE OR REPLACE FUNCTION pg_temp.sd_iguales(a jsonb, b jsonb, nivel int DEFAULT 0) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
 	k text;
 	i int;
 BEGIN
+	-- Si el detalle desborda el límite, se conserva como repetido para revisarlo.
+	IF nivel > 32 THEN
+		RETURN false;
+	END IF;
 	IF a IS NULL OR b IS NULL THEN
 		RETURN a IS NULL AND b IS NULL;
 	END IF;
@@ -51,7 +55,7 @@ BEGIN
 			RETURN false;
 		END IF;
 		FOR i IN 0 .. jsonb_array_length(a) - 1 LOOP
-			IF NOT pg_temp.sd_iguales(a -> i, b -> i) THEN
+			IF NOT pg_temp.sd_iguales(a -> i, b -> i, nivel + 1) THEN
 				RETURN false;
 			END IF;
 		END LOOP;
@@ -62,7 +66,7 @@ BEGIN
 			RETURN false;
 		END IF;
 		FOR k IN SELECT jsonb_object_keys(a) LOOP
-			IF NOT pg_temp.sd_iguales(a -> k, b -> k) THEN
+			IF NOT pg_temp.sd_iguales(a -> k, b -> k, nivel + 1) THEN
 				RETURN false;
 			END IF;
 		END LOOP;

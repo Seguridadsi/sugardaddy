@@ -2,9 +2,8 @@
 #
 # Sugardaddy Community on Proxmox VE: creates a virtual machine ready for the setup assistant.
 #
-# Run it in the Proxmox host shell (Datacenter → node → Shell), as root:
-#
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Seguridadsi/sugardaddy/main/distribucion/proxmox/sugardaddy-vm.sh)"
+# Before running as root in the Proxmox host shell, verify the SHA-256 against
+# the checksum published separately on Docker Hub (see docker-hub/README.md).
 #
 # What it does, and nothing else:
 #   1. Downloads the official Ubuntu Server 24.04 LTS cloud image and checks its SHA-256.
@@ -141,7 +140,7 @@ bien "VM created"
 
 paso "Starting it"
 # swtpm escribe una docena de líneas al arrancar: solo se enseñan si falla.
-qm start "$VMID" >/tmp/sugardaddy-qm-start.log 2>&1 || { cat /tmp/sugardaddy-qm-start.log; fallo "VM $VMID did not start."; }
+salida="$(qm start "$VMID" 2>&1)" || { echo "$salida"; fallo "VM $VMID did not start."; }
 bien "VM $VMID is starting (the first boot takes 2–5 minutes)"
 
 cat <<FIN

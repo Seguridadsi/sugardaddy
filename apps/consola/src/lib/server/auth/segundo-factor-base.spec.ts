@@ -82,6 +82,21 @@ describe.skipIf(!hayBase)('segundo factor contra base de datos', () => {
 	let codigos: string[] = [];
 	const t0 = Date.parse('2026-11-15T10:00:00Z');
 
+	it('un usuario no puede ocupar todos los pasos ni expulsar otro paso pendiente', async () => {
+		const u = await nuevo('limite');
+		const navegadores = Array.from({ length: 11 }, () => galletas());
+		const destinos = await Promise.all(
+			navegadores.map((c) => sf.despuesDeLaClave(c, u.id, u.identidad, '/'))
+		);
+		expect(destinos.filter((d) => d === '/sign-in')).toHaveLength(1);
+		const primero = navegadores[destinos.indexOf('/sign-in/second-factor')];
+		expect(await sf.leerPaso(primero)).toBeTruthy();
+		expect(await sf.despuesDeLaClave(primero, u.id, u.identidad, '/')).toBe(
+			'/sign-in/second-factor'
+		);
+		for (const c of navegadores) sf.cerrarPaso(c);
+	});
+
 	it('exigido de serie: sin factor, toca darlo de alta antes de la sesión', async () => {
 		expect(await sf.exigido()).toBe(true);
 		ana = await nuevo('ana');

@@ -43,7 +43,7 @@
 	{/if}
 </p>
 
-{#snippet acciones(p: Paso, confirmar: string)}
+{#snippet acciones(p: Paso, confirmar: string, omitir = 'Not now')}
 	{#if p.estado !== 'hecho'}
 		<div class="acciones">
 			{#if p.manual}
@@ -55,7 +55,7 @@
 			{#if p.omitible && p.estado === 'pendiente'}
 				<form method="POST" action="?/omitir" use:enhance>
 					<input type="hidden" name="paso" value={p.id} />
-					<button class="boton" type="submit">Not now</button>
+					<button class="boton" type="submit">{omitir}</button>
 				</form>
 			{/if}
 		</div>
@@ -190,9 +190,14 @@
 							Slack or your SIEM so someone is notified when a honeypot is touched.
 						</p>
 						<div class="acciones">
-							<a class="boton principal" href="/alerts">Set up alerts</a>
+							<a class="boton principal" href="/alerts">Send alerts to {data.correo}</a>
+							<a class="boton" href="/alerts">Choose another destination</a>
 						</div>
-						{@render acciones(p, '')}
+						<p class="ayuda">
+							Email needs your Microsoft 365 or SMTP details: the form opens with your address
+							already filled in.
+						</p>
+						{@render acciones(p, '', 'Continue without alerts')}
 					{/if}
 				{:else if p.id === 'certificado'}
 					<p>

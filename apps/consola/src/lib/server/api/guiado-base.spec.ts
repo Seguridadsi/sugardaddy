@@ -59,6 +59,8 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP guiado', async () => {
 		await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
 	const rutaMcp = await import('../../../routes/api/mcp/+server');
 	const rutaAjustes = await import('../../../routes/settings/api/+page.server');
+	const rutaDespliegues = await import('../../../routes/api/v1/deployments/+server');
+	const rutaValidar = await import('../../../routes/api/v1/deployments/validate/+server');
 
 	const P = 'zz-guiado';
 	const ADMIN = `${P}-admin`;
@@ -538,6 +540,112 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP guiado', async () => {
 		expect(await desplegarDirecto(ctx, { piezas: [pieza('svc')], motivo: 'r' })).toMatchObject({
 			ok: false
 		});
+	}, 30_000);
+
+	it('REST: /deployments/validate no escribe y /deployments despliega con el mismo control que el MCP', async () => {
+		const llamarRest = async (
+			ruta: typeof rutaDespliegues | typeof rutaValidar,
+			token: string | null,
+			cuerpo: unknown,
+			path = '/api/v1/deployments'
+		) => {
+			const request = new Request(`https://nodo.prueba${path}`, {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					...(token ? { authorization: `Bearer ${token}` } : {})
+				},
+				body: JSON.stringify(cuerpo)
+			});
+			const r = await ruta.POST({
+				request,
+				url: new URL(request.url),
+				getClientAddress: () => '198.51.100.21'
+			} as never);
+			return { estado: r.status, datos: await r.json() };
+		};
+		olvidarFrenos();
+		const dep = await crearToken(admin, {
+			nombre: `${P}-rest-dep`,
+			caducaDias: 30,
+			desplegar: true
+		});
+		const lee = await nuevo('rest-lee');
+		if (!dep.ok) throw new Error(dep.error);
+
+		/* Sin token: 401. Con uno de solo lectura: validar sí, desplegar 403. */
+		expect((await llamarRest(rutaDespliegues, null, {})).estado).toBe(401);
+		const v = await llamarRest(
+			rutaValidar,
+			lee.token,
+			{ items: [pieza('rest-v')] },
+			'/api/v1/deployments/validate'
+		);
+		expect(v.estado).toBe(200);
+		expect(v.datos.data).toMatchObject({ valid: true, items: [{ id: `${P}-rest-v` }] });
+		/* Validar no escribe nada. */
+		expect(
+			await db
+				.select()
+				.from(s.trampas)
+				.where(eq(s.trampas.id, `${P}-rest-v`))
+		).toEqual([]);
+		const malo = await llamarRest(
+			rutaValidar,
+			lee.token,
+			{ items: [pieza('rest-m', { module: 'mysql' })] },
+			'/api/v1/deployments/validate'
+		);
+		expect(malo.estado).toBe(422);
+		expect(malo.datos.data.valid).toBe(false);
+		expect(
+			(await llamarRest(rutaDespliegues, lee.token, { items: [pieza('x')], reason: 'r' })).estado
+		).toBe(403);
+
+		/* Cuerpo mal formado o con campos de más: 400, sin desplegar. */
+		expect((await llamarRest(rutaDespliegues, dep.token, { items: [pieza('y')] })).estado).toBe(
+			400
+		);
+		expect(
+			(await llamarRest(rutaDespliegues, dep.token, { items: [pieza('y')], reason: 'r', extra: 1 }))
+				.estado
+		).toBe(400);
+
+		/* Con «deploy»: despliega por el alta normal y lo deja en la auditoría. */
+		const ok = await llamarRest(rutaDespliegues, dep.token, {
+			items: [pieza('rest-d')],
+			reason: 'Cover SSH from a pipeline'
+		});
+		expect(ok.estado).toBe(200);
+		expect(ok.datos.data).toMatchObject({
+			status: 'deployed',
+			items: [{ id: `${P}-rest-d`, result: 'deployed' }]
+		});
+		const [tr] = await db
+			.select()
+			.from(s.trampas)
+			.where(eq(s.trampas.id, `${P}-rest-d`));
+		expect(tr).toMatchObject({ modulo: 'cowrie', sensor: SENSOR, activo: true });
+		const aud = (
+			await db.select().from(s.auditoria).where(eq(s.auditoria.accion, 'API decoys deployed'))
+		).filter((f) => f.detalle.token === dep.id);
+		expect(aud).toHaveLength(1);
+
+		/* Un módulo que el panel no autoriza: 422 y nada desplegado. */
+		const no = await llamarRest(rutaDespliegues, dep.token, {
+			items: [pieza('rest-n', { module: 'mysql' })],
+			reason: 'r'
+		});
+		expect(no.estado).toBe(422);
+		expect(no.datos.error.code).toBe('invalid_draft');
+		/* El freno de siempre: pasadas LIMITE_POR_MINUTO llamadas, 429. */
+		for (let i = 0; i < LIMITE_POR_MINUTO; i++)
+			await llamarRest(rutaDespliegues, dep.token, { items: [pieza(`rest-f${i}`)], reason: 'r' });
+		const parada = await llamarRest(rutaDespliegues, dep.token, {
+			items: [pieza('rest-de-mas')],
+			reason: 'r'
+		});
+		expect(parada.estado).toBe(429);
 	}, 30_000);
 
 	it('el texto del agente se guarda limpio y recortado', () => {

@@ -21,8 +21,6 @@ import {
 } from '#lib/server/auth/segundo-factor.ts';
 import { estadoOidc, guardarOidc, quitarOidc } from '#lib/server/auth/oidc-propio.ts';
 import { ROLES } from '#lib/server/auth/permisos.ts';
-import { configuradoEnEntorno } from '#lib/server/auth/entra.ts';
-import { equipoB2B, estadoB2B, retirarB2B } from '#lib/server/auth/b2b.ts';
 import {
 	configActiva,
 	estadoEntraPropio,
@@ -258,9 +256,7 @@ export const load = async ({ locals, url }) => {
 		/* El perfil bancario: la política de actualización, el soporte y las credenciales (banca.ts). */
 		banca: await estadoBanca(),
 		/* Cómo se entra hoy: el bloque de soporte cambia con ello. */
-		/* A quién dar rol en la aplicación propia: solo mientras se migra. */
-		equipoB2B: (await estadoB2B()) === 'activo' ? await equipoB2B() : [],
-		accesoModo: ((await configActiva())?.modo ?? 'local') as 'propio' | 'seguridadsi' | 'local',
+		accesoModo: ((await configActiva())?.modo ?? 'local') as 'propio' | 'local',
 		comparticion: await comparticion(),
 		compartirDetalle: await compartirDetalle(),
 		latidoMinimo: await latidoMinimo(),
@@ -297,8 +293,6 @@ export const load = async ({ locals, url }) => {
 		},
 		entra: {
 			propio: await estadoEntraPropio(),
-			seguridadsi: configuradoEnEntorno(),
-			b2b: await estadoB2B(),
 			retorno: `${url.origin}/auth/callback`
 		},
 		llaves: (await llaves()).map((l) => ({
@@ -768,14 +762,6 @@ export const actions = {
 		const r = await quitarEntraPropio(u.correo, sesionActual(cookies));
 		if (!r.ok) return fail(400, { entraError: r.error });
 		redirect(303, '/settings#entra');
-	},
-	/* Último paso de la migración: la consola deja de aceptar el Entra de SeguridadSI. */
-	retirarB2B: async ({ locals, cookies }) => {
-		const u = exigir(locals, 'ajustes');
-		const r = await retirarB2B(u.correo, sesionActual(cookies), await estadoEntraPropio());
-		return r.ok
-			? { mensaje: `Done: only your own Entra ID signs in now. ${await operador()} has been told.` }
-			: fail(400, { migrarError: r.error });
 	},
 	/* El código se enseña solo en esta respuesta: no se guarda en claro en ningún sitio. */
 	codigoEmergencia: async ({ locals, cookies }) => {

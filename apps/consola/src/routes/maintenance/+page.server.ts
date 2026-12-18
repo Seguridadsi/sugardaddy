@@ -91,14 +91,18 @@ export const actions = {
 			.getAll(alcance === 'sitios' ? 'sitio' : 'sensor')
 			.map(String)
 			.filter((x) => x && x.length <= 200);
-		const r = await crearMantenimiento(u.correo, {
-			nombre: String(f.get('nombre') ?? ''),
-			alcance,
-			objetivos: alcance === 'nodo' ? [] : objetivos,
-			desde,
-			hasta: new Date(desde.getTime() + horas * 3_600_000),
-			nota: String(f.get('nota') ?? '')
-		});
+		const r = await crearMantenimiento(
+			u.correo,
+			{
+				nombre: String(f.get('nombre') ?? ''),
+				alcance,
+				objetivos: alcance === 'nodo' ? [] : objetivos,
+				desde,
+				hasta: new Date(desde.getTime() + horas * 3_600_000),
+				nota: String(f.get('nota') ?? '')
+			},
+			puede(u.roles, 'ajustes')
+		);
 		return r.ok
 			? {
 					mensaje: empieza

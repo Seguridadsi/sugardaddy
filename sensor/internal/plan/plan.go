@@ -60,6 +60,13 @@ const OrigenOculta = "origen.oculta"
 // contenedor y los sube si la consola lo admite: sin esto, no toca nada.
 const Artefactos = "artefactos"
 
+// Grabaciones: la consola guarda la grabación de la terminal de una sesión (el
+// ttylog de Cowrie) para repetirla tecla a tecla. El sensor solo saca el
+// fichero del contenedor y lo sube si la consola lo admite; la grabación en sí
+// la enciende el parámetro grabarSesion de la trampa (apagado de serie). Ver
+// docs/diseno/grabacion-sesiones.md.
+const Grabaciones = "grabaciones"
+
 // Acepta dice si la consola admite algo nuevo en lo que le manda el sensor.
 func (p *Plan) Acepta(que string) bool {
 	if p == nil {
@@ -101,6 +108,13 @@ type TrampaPlan struct {
 	// Rellena ${sd.mundo}; el sensor solo deja pasar esa forma. Vacío (una
 	// consola anterior): la trampa usa su propio mundo.
 	Mundo string `json:"mundo,omitempty"`
+	// Accesos son las claves (64 hex, separadas por comas, hasta 32) de las
+	// trampas del nodo que reparten accesos cebo (Tmp- de las migas, las
+	// credenciales del portal de agentes, los ficheros cebo). Rellena
+	// ${sd.accesos}: con ellas la trampa de destino comprueba que un acceso salió
+	// de verdad de una trampa del nodo. Vacío (una consola anterior): no acepta
+	// ninguno, y el intento es un inicio de sesión fallido más.
+	Accesos string `json:"accesos,omitempty"`
 }
 
 type Manifiesto struct {

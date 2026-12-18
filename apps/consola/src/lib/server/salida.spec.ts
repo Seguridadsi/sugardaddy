@@ -10,22 +10,17 @@ describe('salida a internet del nodo', () => {
 		expect(proxyPresente({ HTTPS_PROXY: 'http://u:p@proxy:3128' })).toBe(true);
 	});
 
-	it('prueba el panel, el registro y Entra si los usa; nada del cliente', () => {
+	it('prueba el panel y el registro; nada del cliente', () => {
 		expect(
 			destinos('https://sugardaddy-central.azurewebsites.net', {
-				REGISTRO: 'ghcr.io',
-				ENTRA_TENANT_ID: 'x'
+				REGISTRO: 'ghcr.io'
 			})
 		).toEqual([
 			{
 				destino: 'sugardaddy-central.azurewebsites.net',
 				url: 'https://sugardaddy-central.azurewebsites.net/'
 			},
-			{ destino: 'ghcr.io', url: 'https://ghcr.io/v2/' },
-			{
-				destino: 'login.microsoftonline.com',
-				url: 'https://login.microsoftonline.com/common/discovery/keys'
-			}
+			{ destino: 'ghcr.io', url: 'https://ghcr.io/v2/' }
 		]);
 		expect(destinos(null, { REGISTRO: 'mal/escrito' })).toEqual([]);
 	});

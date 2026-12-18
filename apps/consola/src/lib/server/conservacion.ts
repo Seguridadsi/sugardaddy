@@ -29,6 +29,7 @@
  *   primer borrado espera 30 días desde que se fija el plazo, para que el
  *   cliente lo vea en Ajustes y lo cambie si quiere.
  */
+import { lineaJson } from './linea-json';
 import { eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
@@ -204,7 +205,7 @@ export async function borrarAntesDe(limite: Date) {
 					id: s.eventos.id,
 					sensor: s.eventos.sensor,
 					hash: s.eventos.hash,
-					anterior: sql<string | null>`(${s.eventos.linea}::jsonb)->>'hashAnterior'`,
+					anterior: sql<string | null>`${lineaJson(s.eventos.linea)}->>'hashAnterior'`,
 					recibido: s.eventos.recibido
 				})
 				.from(s.eventos)

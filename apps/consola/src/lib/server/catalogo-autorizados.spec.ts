@@ -79,4 +79,11 @@ describe('porQueNo: lo de pago se nombra por su edición, Cloud', () => {
 		);
 		expect(porQueNo({ id: 'mysql', incluida: true, licencia: 'cubierta' })).toBeNull();
 	});
+
+	it('en Cloud, sin ninguna licencia todavía: se espera la licencia, también en lo que en Community es de registro', () => {
+		for (const id of ['mysql', 'smb', 'rdp', 'redis'])
+			expect(porQueNo({ id, incluida: true, licencia: 'licencia.espera' })).toBe(
+				'Waiting for your Cloud license'
+			);
+	});
 });

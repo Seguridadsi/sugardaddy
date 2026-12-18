@@ -327,7 +327,7 @@ export function scriptRotacion(formato: 'ps1' | 'sh', v: DatosScriptRotacion): s
 		`Placement ${v.colocacion}, generated ${v.generado}.`,
 		'It replaces the file only if it is still the one Sugardaddy placed (same SHA-256),',
 		'and changes nothing otherwise. Then click "I have replaced it" in the console.'
-	];
+	].map((linea) => linea.replace(/[\p{Cc}\u2028\u2029]+/gu, ' '));
 	if (formato === 'ps1') {
 		return [
 			...cabecera.map((l) => `# ${l}`),

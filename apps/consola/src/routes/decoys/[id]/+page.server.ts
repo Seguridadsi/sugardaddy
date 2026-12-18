@@ -26,6 +26,7 @@ import {
 	trampaQuitada
 } from '#lib/server/gestion.ts';
 import { fichaDePasos, opcionesDeObjetivo } from '#lib/server/pasos.ts';
+import { opcionesDeProducto } from '#lib/server/fichas-productos.ts';
 import { abrirPrueba, normalizarIp, pruebaDeTrampa } from '#lib/server/pruebas.ts';
 import { fijarPolitica, inventario, leerPolitica } from '#lib/server/colocaciones.ts';
 import { activacionesDe } from '#lib/server/sembradas.ts';
@@ -158,7 +159,10 @@ export const load = async ({ params, getClientAddress }) => {
 					? {
 							parametros: h.parametros,
 							valores: p?.ok ? p.valor : t.parametros,
-							objetivos: opcionesDeObjetivo(h, await trampasDelCliente())
+							objetivos: {
+								...opcionesDeObjetivo(h, await trampasDelCliente()),
+								...(await opcionesDeProducto(h))
+							}
 						}
 					: null
 		};

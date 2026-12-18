@@ -75,12 +75,20 @@ function huecos(texto: string): string[] {
  *    apps/consola/src/lib/server/mundo.ts). Vacía con una consola o un sensor
  *    anteriores, y la trampa se inventa el suyo.
  */
+/*
+ *  - sd.accesos: las claves (64 hex, separadas por comas) de las trampas del
+ *    nodo que reparten accesos cebo (Tmp- de las migas, credenciales del portal
+ *    de agentes, ficheros cebo), para que la trampa de destino compruebe que un
+ *    acceso salió de una de ellas (acceso_cebo.go). Vacía con una consola o un
+ *    sensor anteriores, y no acepta ninguno.
+ */
 export const HUECOS_DEL_SENSOR = [
 	'sd.ipsAnfitrion',
 	'sd.desplazamiento',
 	'sd.marca',
 	'sd.migas',
-	'sd.mundo'
+	'sd.mundo',
+	'sd.accesos'
 ] as const;
 
 function huecosSinParametro(
@@ -300,13 +308,25 @@ const ALFABETOS = {
  * Además ${baliza_url}: la URL de la baliza de esta honeycosa (§2.5), para
  * las de nube que la pegan en un webhook o en un píxel (H28–H31); la acuña
  * la consola al darle de alta, así que solo la llevan esas vías.
+ *
+ * Y, para los ficheros cebo que se dejan en equipos reales, lo de las trampas
+ * de contenedor del nodo (manual.ts, valoresDeContexto): ${marca} (un secreto
+ * marcado de esta trampa y este destino), ${acceso} (uno con la forma del portal
+ * de agentes, para usar en otras trampas), ${migas} y ${mundo.equipos} (las
+ * trampas del nodo como equipos, con un acceso cada una) y ${mundo.dominio}.
+ * Estas cinco pueden ir vacías (un nodo sin trampas de contenedor): no es error.
  */
 const CONTEXTO = [
 	'trampa.id',
 	'trampa.nombre',
 	'destino.nombre',
 	'destino.direccion',
-	'baliza_url'
+	'baliza_url',
+	'marca',
+	'acceso',
+	'migas',
+	'mundo.equipos',
+	'mundo.dominio'
 ] as const;
 type Contexto = (typeof CONTEXTO)[number];
 const CONTEXTO_PS = CONTEXTO.map((c) => c.replace('.', '_'));

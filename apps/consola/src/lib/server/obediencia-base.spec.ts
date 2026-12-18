@@ -25,6 +25,7 @@ const { hashEvento, GENESIS } = await import('@sugardaddy/contrato');
 const { db, schema: s } = hayBase ? await import('./db') : ({} as never);
 const { recibirEventos } = hayBase ? await import('./sensor') : ({} as never);
 const { obedienciaDeAgentes } = hayBase ? await import('./obediencia') : ({} as never);
+const { tacticas } = hayBase ? await import('./tacticas') : ({} as never);
 const { eq, inArray } = await import('drizzle-orm');
 
 const SENSOR = 'zz-ob-sensor';
@@ -89,10 +90,12 @@ describe.skipIf(!hayBase)('obediencia de los agentes de IA en una base de verdad
 				{
 					ip: '198.18.0.33',
 					detalle: { agente: 'Mozilla/5.0 (compatible; GPTBot/1.2)', eventid: 'web.http.get' }
-				}
+				},
+				/* Un carácter nulo del atacante: Postgres no lo admite en jsonb (KEBAPS, 2026-12-12). */
+				{ ip: '198.18.0.34', detalle: { eventid: 'web.login', usuario: 'ad\u0000min' } }
 			])
 		);
-		expect(r).toMatchObject({ ok: true, aceptadas: 6 });
+		expect(r).toMatchObject({ ok: true, aceptadas: 7 });
 	});
 	afterAll(async () => {
 		if (hayBase && !process.env.CONSERVAR) await limpiar();
@@ -112,6 +115,11 @@ describe.skipIf(!hayBase)('obediencia de los agentes de IA en una base de verdad
 		const o = await obedienciaDeAgentes();
 		expect(o.ritmo.reduce((a, r) => a + r.huecos, 0)).toBeGreaterThanOrEqual(2);
 		expect(o.ritmo.map((r) => r.nombre)).not.toContain('OpenAI GPTBot');
+	});
+
+	it('una línea con \\u0000 no tira las consultas que la leen como jsonb', async () => {
+		await expect(obedienciaDeAgentes()).resolves.toBeTruthy();
+		await expect(tacticas('7d')).resolves.toBeTruthy();
 	});
 
 	it('fuera de la ventana no cuenta', async () => {

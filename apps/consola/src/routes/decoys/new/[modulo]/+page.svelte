@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
+	import RequisitosDeFicha from '#lib/components/RequisitosDeFicha.svelte';
 	import { nombreTipoDestino } from '#lib/destinos.ts';
 	import { enFrase, licenciaVisible, nombreTipo } from '#lib/formato.ts';
 	import { identificador } from '#lib/identificador.ts';
@@ -58,6 +59,7 @@
 
 {#if data.donde}
 	<section class="panel bloque">
+		<RequisitosDeFicha requisitos={data.requisitos} {opera} />
 		<h2>Where do you want to deploy it?</h2>
 		{#if data.donde.length}
 			<p class="ayuda">
@@ -132,6 +134,7 @@
 							{/each}
 						</ul>
 					{/if}
+					<RequisitosDeFicha requisitos={data.requisitos} {opera} />
 					<input type="hidden" name="destino" value={f.destino.id} />
 					<input type="hidden" name="via" value={elegida.via} />
 					{#if data.pieza}

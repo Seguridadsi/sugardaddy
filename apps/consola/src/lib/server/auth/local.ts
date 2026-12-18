@@ -21,7 +21,7 @@ import { and, eq, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
 import { ROLES, type Rol } from './permisos';
-import { configuradoEnEntorno, type Identidad } from './entra';
+import type { Identidad } from './entra';
 import { apuntarLocal, olvidarLocal, rolesLocal } from '../revision-accesos';
 import { revocarTokensApiDeOid } from './revocar-tokens';
 
@@ -52,15 +52,15 @@ const CORREO_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@.]{2,}$/;
 export const correoValido = (c: string) => c.trim().length <= 254 && CORREO_RE.test(c.trim());
 
 /*
- * Encendido con LOGIN_LOCAL=1, en Community, y en un nodo Cloud que no trae el
- * Entra de SeguridadSI en el .env: un Cloud nuevo ya no lo trae (entra con login
- * local o con su propio Entra, docs/diseno/identidad-clientes.md §1), y así no se
- * queda sin entrada aunque su instalación no pasara LOGIN_LOCAL. LOGIN_LOCAL=0 lo
- * apaga a propósito.
+ * Encendido con LOGIN_LOCAL=1, en Community y en Cloud (entra con login local o
+ * con su propio Entra, docs/diseno/identidad-clientes.md §1): así no se queda sin
+ * entrada aunque su instalación no pasara LOGIN_LOCAL, ni aunque su .env aún
+ * traiga los ENTRA_* del modelo antiguo (se ignoran). LOGIN_LOCAL=0 lo apaga a
+ * propósito.
  */
 export function loginLocalHabilitado() {
 	if (env.LOGIN_LOCAL === '1' || env.EDICION === 'community') return true;
-	return env.EDICION === 'cloud' && env.LOGIN_LOCAL !== '0' && !configuradoEnEntorno();
+	return env.EDICION === 'cloud' && env.LOGIN_LOCAL !== '0';
 }
 
 /* ---------- hash de contraseñas (scrypt) ---------- */

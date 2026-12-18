@@ -1,0 +1,283 @@
+{
+	"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"metadata": {
+		"_generator": {
+			"name": "bicep",
+			"version": "0.47.16.16243",
+			"templateHash": "17889026913642512490"
+		}
+	},
+	"parameters": {
+		"companyName": {
+			"type": "string",
+			"metadata": {
+				"description": "Your company name, as the console will show it."
+			}
+		},
+		"adminSourceAddress": {
+			"type": "string",
+			"metadata": {
+				"description": "Public IP (or CIDR) allowed to SSH into the machine, e.g. 203.0.113.7. Find yours at https://ifconfig.me"
+			}
+		},
+		"sshPublicKey": {
+			"type": "string",
+			"metadata": {
+				"description": "Your SSH public key (ssh-ed25519 or ssh-rsa)."
+			}
+		},
+		"adminUsername": {
+			"type": "string",
+			"defaultValue": "sugardaddy",
+			"metadata": {
+				"description": "Linux user for SSH."
+			}
+		},
+		"vmName": {
+			"type": "string",
+			"defaultValue": "sugardaddy",
+			"maxLength": 40,
+			"metadata": {
+				"description": "Name of the machine and prefix of its resources. Change it to deploy more than one in the same resource group."
+			}
+		},
+		"vmSize": {
+			"type": "string",
+			"defaultValue": "Standard_B2s",
+			"allowedValues": [
+				"Standard_B2s",
+				"Standard_B2s_v2",
+				"Standard_B2as_v2",
+				"Standard_D2s_v5",
+				"Standard_D2as_v5",
+				"Standard_D2s_v6"
+			],
+			"metadata": {
+				"description": "Machine size (2 vCPUs, 4 GB or more). If one is not available in your region or quota, pick another."
+			}
+		},
+		"location": {
+			"type": "string",
+			"defaultValue": "[resourceGroup().location]"
+		}
+	},
+	"variables": {
+		"$fxv#0": "#!/bin/bash\n# La ejecuta la extensión CustomScript de la VM de Azure (main.bicep): instala la última\n# Community FIRMADA. Si falla, sale con error y el despliegue del portal lo enseña.\n# Lo que imprime se ve en el portal: la contraseña inicial NO sale por aquí, solo al registro.\nset -euo pipefail\nREGISTRO=/var/log/sugardaddy-install.log\ninstall -m 600 /dev/null \"$REGISTRO\"\ntrap 'echo \"Sugardaddy could not be installed. Last lines of $REGISTRO:\" >&4; grep -v -i \"password\\|emergency code\" \"$REGISTRO\" | tail -25 >&4' ERR\nexec 3>&1 4>&2 >>\"$REGISTRO\" 2>&1\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -qq\napt-get install -y -qq git python3 openssl\nrm -rf /opt/sugardaddy-src\ngit clone --filter=blob:none https://github.com/Seguridadsi/sugardaddy.git /opt/sugardaddy-src\ncd /opt/sugardaddy-src\n# El código de la versión firmada, no el último de main: entre subir una versión y firmarla\n# pasan horas, y en ese rato main lleva una versión que aún no tiene imágenes firmadas.\ngit checkout -q \"$(git log -1 --format=%H -- ultima-community.json)\"\nbash despliegue/nodo/imagenes-firmadas.sh || { echo \"The signed Community version could not be verified.\"; false; }\nLOGIN_LOCAL=1 bash despliegue/nodo/instalar.sh /opt/sugardaddy azure-node '__EMPRESA__' '__DOMINIO__'\necho \"Sugardaddy $(cat despliegue/nodo/VERSION) installed: https://__DOMINIO__\" >&3\n",
+		"nombre": "[toLower(parameters('vmName'))]",
+		"etiquetaDns": "[toLower(format('{0}-{1}', take(variables('nombre'), 40), uniqueString(resourceGroup().id, variables('nombre'))))]",
+		"fqdn": "[format('{0}.{1}.cloudapp.azure.com', variables('etiquetaDns'), parameters('location'))]",
+		"empresa": "[replace(replace(parameters('companyName'), '''', ''), '\\', '')]",
+		"instalador": "[replace(replace(variables('$fxv#0'), '__EMPRESA__', variables('empresa')), '__DOMINIO__', variables('fqdn'))]"
+	},
+	"resources": [
+		{
+			"type": "Microsoft.Network/networkSecurityGroups",
+			"apiVersion": "2024-05-01",
+			"name": "[format('{0}-nsg', variables('nombre'))]",
+			"location": "[parameters('location')]",
+			"properties": {
+				"securityRules": [
+					{
+						"name": "ssh-admin",
+						"properties": {
+							"priority": 100,
+							"direction": "Inbound",
+							"access": "Allow",
+							"protocol": "Tcp",
+							"sourceAddressPrefix": "[parameters('adminSourceAddress')]",
+							"sourcePortRange": "*",
+							"destinationAddressPrefix": "*",
+							"destinationPortRange": "22"
+						}
+					},
+					{
+						"name": "ssh-nobody-else",
+						"properties": {
+							"priority": 110,
+							"direction": "Inbound",
+							"access": "Deny",
+							"protocol": "Tcp",
+							"sourceAddressPrefix": "*",
+							"sourcePortRange": "*",
+							"destinationAddressPrefix": "*",
+							"destinationPortRange": "22"
+						}
+					},
+					{
+						"name": "decoys-and-console",
+						"properties": {
+							"priority": 200,
+							"direction": "Inbound",
+							"access": "Allow",
+							"protocol": "*",
+							"sourceAddressPrefix": "*",
+							"sourcePortRange": "*",
+							"destinationAddressPrefix": "*",
+							"destinationPortRange": "*"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "Microsoft.Network/virtualNetworks",
+			"apiVersion": "2024-05-01",
+			"name": "[format('{0}-vnet', variables('nombre'))]",
+			"location": "[parameters('location')]",
+			"properties": {
+				"addressSpace": {
+					"addressPrefixes": ["10.70.0.0/24"]
+				},
+				"subnets": [
+					{
+						"name": "default",
+						"properties": {
+							"addressPrefix": "10.70.0.0/24",
+							"networkSecurityGroup": {
+								"id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', variables('nombre')))]"
+							}
+						}
+					}
+				]
+			},
+			"dependsOn": [
+				"[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', variables('nombre')))]"
+			]
+		},
+		{
+			"type": "Microsoft.Network/publicIPAddresses",
+			"apiVersion": "2024-05-01",
+			"name": "[format('{0}-ip', variables('nombre'))]",
+			"location": "[parameters('location')]",
+			"sku": {
+				"name": "Standard"
+			},
+			"properties": {
+				"publicIPAllocationMethod": "Static",
+				"dnsSettings": {
+					"domainNameLabel": "[variables('etiquetaDns')]"
+				}
+			}
+		},
+		{
+			"type": "Microsoft.Network/networkInterfaces",
+			"apiVersion": "2024-05-01",
+			"name": "[format('{0}-nic', variables('nombre'))]",
+			"location": "[parameters('location')]",
+			"properties": {
+				"ipConfigurations": [
+					{
+						"name": "ipconfig1",
+						"properties": {
+							"subnet": {
+								"id": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', variables('nombre'))), '2024-05-01').subnets[0].id]"
+							},
+							"privateIPAllocationMethod": "Dynamic",
+							"publicIPAddress": {
+								"id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-ip', variables('nombre')))]"
+							}
+						}
+					}
+				]
+			},
+			"dependsOn": [
+				"[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-ip', variables('nombre')))]",
+				"[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', variables('nombre')))]"
+			]
+		},
+		{
+			"type": "Microsoft.Compute/virtualMachines",
+			"apiVersion": "2024-07-01",
+			"name": "[variables('nombre')]",
+			"location": "[parameters('location')]",
+			"properties": {
+				"hardwareProfile": {
+					"vmSize": "[parameters('vmSize')]"
+				},
+				"securityProfile": {
+					"securityType": "TrustedLaunch",
+					"uefiSettings": {
+						"secureBootEnabled": true,
+						"vTpmEnabled": true
+					}
+				},
+				"storageProfile": {
+					"imageReference": {
+						"publisher": "Canonical",
+						"offer": "ubuntu-24_04-lts",
+						"sku": "server",
+						"version": "latest"
+					},
+					"osDisk": {
+						"createOption": "FromImage",
+						"diskSizeGB": 64,
+						"managedDisk": {
+							"storageAccountType": "StandardSSD_LRS"
+						}
+					}
+				},
+				"osProfile": {
+					"computerName": "[variables('nombre')]",
+					"adminUsername": "[parameters('adminUsername')]",
+					"linuxConfiguration": {
+						"disablePasswordAuthentication": true,
+						"ssh": {
+							"publicKeys": [
+								{
+									"path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+									"keyData": "[parameters('sshPublicKey')]"
+								}
+							]
+						}
+					}
+				},
+				"networkProfile": {
+					"networkInterfaces": [
+						{
+							"id": "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('nombre')))]"
+						}
+					]
+				},
+				"diagnosticsProfile": {
+					"bootDiagnostics": {
+						"enabled": true
+					}
+				}
+			},
+			"dependsOn": [
+				"[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('nombre')))]"
+			]
+		},
+		{
+			"type": "Microsoft.Compute/virtualMachines/extensions",
+			"apiVersion": "2024-07-01",
+			"name": "[format('{0}/{1}', variables('nombre'), 'install-sugardaddy')]",
+			"location": "[parameters('location')]",
+			"properties": {
+				"publisher": "Microsoft.Azure.Extensions",
+				"type": "CustomScript",
+				"typeHandlerVersion": "2.1",
+				"autoUpgradeMinorVersion": true,
+				"protectedSettings": {
+					"script": "[base64(format('echo {0} | base64 -d > /root/sugardaddy-instalar.sh && exec bash /root/sugardaddy-instalar.sh', base64(variables('instalador'))))]"
+				}
+			},
+			"dependsOn": ["[resourceId('Microsoft.Compute/virtualMachines', variables('nombre'))]"]
+		}
+	],
+	"outputs": {
+		"consoleUrl": {
+			"type": "string",
+			"value": "[format('https://{0}', variables('fqdn'))]"
+		},
+		"ssh": {
+			"type": "string",
+			"value": "[format('ssh {0}@{1}', parameters('adminUsername'), variables('fqdn'))]"
+		},
+		"firstSignIn": {
+			"type": "string",
+			"value": "[format('ssh {0}@{1} sudo grep -A12 \"SAVE THIS\" /var/log/sugardaddy-install.log', parameters('adminUsername'), variables('fqdn'))]"
+		}
+	}
+}

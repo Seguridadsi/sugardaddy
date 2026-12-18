@@ -8,7 +8,7 @@
 import type { Honeycosa } from '@sugardaddy/contrato';
 
 type PartnerFuera = {
-	motivo: 'caducado' | 'retirado';
+	motivo: 'caducado' | 'retirado' | 'revocado';
 	partner: string;
 	caduca: string;
 	modulos: { id: string; nombre: string }[];

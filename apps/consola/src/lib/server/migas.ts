@@ -63,3 +63,29 @@ export function puertoPublicado(
 	}
 	return null;
 }
+
+/* host:puerto como net.JoinHostPort de Go: una IPv6 va entre corchetes. */
+export function direccionConPuerto(direccion: string, puerto: number): string {
+	return direccion.includes(':') ? `[${direccion}]:${puerto}` : `${direccion}:${puerto}`;
+}
+
+/*
+ * La miga de una trampa de contenedor: su dirección (la de escucha que se le
+ * dio o, si no, la IP de la máquina del sensor; con su propia IP de red no se
+ * sabe aquí) y su primer puerto TCP publicado. null si le falta alguna. Es lo
+ * que cuenta sensor.ts para el plan y migas-nodo.ts para los ficheros cebo.
+ */
+export function migaDeTrampa(o: {
+	id: string;
+	modulo: string;
+	escucha: string | null;
+	ipMaquina: string | null;
+	/* Con su propia IP de red (manifiesto.red). */
+	red: unknown;
+	puertos: { expuesto: number | string; protocolo: string }[] | undefined;
+	parametros: Record<string, unknown>;
+}): (Miga & { id: string }) | null {
+	const direccion = o.red ? null : (o.escucha ?? o.ipMaquina);
+	const puerto = puertoPublicado(o.puertos, o.parametros);
+	return direccion && puerto ? { id: o.id, modulo: o.modulo, direccion, puerto } : null;
+}

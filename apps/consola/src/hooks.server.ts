@@ -5,7 +5,6 @@ import { env } from '#lib/server/entorno.ts';
 import { rutaNueva } from '#lib/rutas-antiguas.ts';
 import { esPublica } from '#lib/rutas-publicas.ts';
 import { RUTA_SESION } from '#lib/sesion-caducada.ts';
-import { configuradoEnEntorno } from '#lib/server/auth/entra.ts';
 import { leer, traeSesion } from '#lib/server/auth/sesion.ts';
 import { altaAutomatica, latir } from '#lib/server/canal.ts';
 import { partnerAlDia } from '#lib/server/catalogo-partner.ts';
@@ -250,8 +249,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 			emergencia: s.emergencia,
 			sesion: s.sesion
 		};
-	else if (!configuradoEnEntorno() && dev) {
-		/* Sin Entra y en desarrollo: un usuario con todos los roles, y la barra lo dice. */
+	else if (dev) {
+		/* En desarrollo, sin sesión: un usuario con todos los roles, y la barra lo dice. */
 		event.locals.usuario = { nombre: 'Development', correo: 'dev@localhost', roles: ['admin'] };
 		event.locals.modoDesarrollo = true;
 	}

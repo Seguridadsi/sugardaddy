@@ -23,7 +23,7 @@ ficha:
     - Open in that machine's firewall the port you choose.
   instalacion:
     automatica: true
-versionModulo: 0.3.0
+versionModulo: 0.3.1
 tipo: contenedor
 procedencia:
   proyecto: Sugardaddy (SeguridadSI)
@@ -31,11 +31,12 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd12@sha256:9969cd54c6d94b045e71ba37e80f073660ffe2c09e79fe261bfb512d72c2756a
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd12@sha256:9969cd54c6d94b045e71ba37e80f073660ffe2c09e79fe261bfb512d72c2756a
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd13@sha256:0cd2ca6284d06c0d04de84b7e60e57f1b82392b7fbd4cf6f164d40aefbc11d38
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd13@sha256:0cd2ca6284d06c0d04de84b7e60e57f1b82392b7fbd4cf6f164d40aefbc11d38
   puertos:
     - { interno: 6379, expuesto: '${puertoRedis}', protocolo: tcp }
   entorno:
+    SD_ACCESOS_CEBO: ${sd.accesos}
     SD_REDIS_LISTEN: ':6379'
     SD_REDIS_LOG: /registros/redis.json
     SD_REDIS_VERSION: ${version}
@@ -108,6 +109,7 @@ eventos:
       redis.session.rechazos: conexion
       redis.session.tope: conexion
       redis.auth: autenticacion
+      redis.login.cebo: autenticacion
       redis.command.input: comando
       redis.command.grave: comando
     porDefecto: otra
@@ -118,6 +120,7 @@ eventos:
       comando: media
     porValor:
       redis.command.grave: critica
+      redis.login.cebo: critica
       redis.session.rechazos: alta
       redis.session.tope: alta
       redis.log.tope: alta
@@ -133,6 +136,7 @@ eventos:
     - args
     - usuario
     - password
+    - resultado
     - grave
     - session
     - duration
@@ -160,6 +164,7 @@ eventos:
     args: Arguments
     usuario: User
     password: Password
+    resultado: Result
     grave: Why it is critical
     session: Session
     duration: Duration (s)
@@ -183,6 +188,7 @@ eventos:
     redis.session.rechazos: Connections rejected (summary)
     redis.session.tope: Connection cut off by memory limit
     redis.auth: Password test
+    redis.login.cebo: Signed in with an access taken from another decoy
     redis.command.input: Command
     redis.command.grave: Dangerous command
     redis.session.closed: Leaves

@@ -7,7 +7,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { horaLarga } from '#lib/fechas-pantalla.ts';
-	import { nombrePais, nombreSeveridad } from '#lib/formato.ts';
+	import { nombreAccion, nombrePais, nombreSeveridad } from '#lib/formato.ts';
 	import MapaEnDirecto from './MapaEnDirecto.svelte';
 	import Barras from '#lib/components/Barras.svelte';
 	import { descargarPng } from '#lib/exportar-png.ts';
@@ -164,7 +164,10 @@
 	/>
 	<Barras
 		titulo="By event type"
-		barras={resumen.porTipo.map((t) => ({ nombre: t.nombre, eventos: t.eventos }))}
+		barras={resumen.porTipo.map((t) => ({
+			nombre: nombreAccion[t.nombre] ?? t.nombre,
+			eventos: t.eventos
+		}))}
 	/>
 </section>
 
@@ -208,7 +211,7 @@
 							<td><span class="sev sev-{e.severidad}">{nombreSeveridad(e.severidad)}</span></td>
 							<td>{e.trampa}</td>
 							<td>
-								{e.accion}
+								{nombreAccion[e.accion] ?? e.accion}
 								{#if e.prueba}<span class="marca">test</span>{/if}
 								{#if e.escaner}<span class="marca">scanner</span>{/if}
 							</td>

@@ -7,7 +7,7 @@ import { configActiva } from '#lib/server/auth/entra-propio.ts';
 import { oidcActivo } from '#lib/server/auth/oidc-propio.ts';
 import { loginLocalHabilitado, verificar } from '#lib/server/auth/local.ts';
 import { despuesDeLaClave } from '#lib/server/auth/segundo-factor.ts';
-import { INACTIVIDAD_MS, MAXIMO_MS } from '#lib/server/auth/sesion.ts';
+import { INACTIVIDAD_MS, MAXIMO_MS, MAXIMO_EXTERNO_MS } from '#lib/server/auth/sesion.ts';
 import { auditar } from '#lib/server/consultas.ts';
 
 const MENSAJES: Record<string, string> = {
@@ -15,11 +15,7 @@ const MENSAJES: Record<string, string> = {
 	rechazado: 'Microsoft did not allow the sign-in.',
 	estado: 'The Microsoft response does not match this sign-in attempt. Try again.',
 	canje: 'Your identity could not be verified. Try again.',
-	sin_grupo:
-		'Your account does not belong to this customer. Ask your organization administrator for access.',
 	sin_rol: 'Your account has no role in Sugardaddy. Ask your organization administrator for one.',
-	demasiados_grupos:
-		'Your account is in too many groups to check access. Contact your support provider.',
 	sin_correo: 'Your account has no email address.',
 	sin_oid: 'The Microsoft token does not identify your account.',
 	sin_mfa:
@@ -67,7 +63,8 @@ export const load = async ({ url, locals }) => {
 		/* Venía con una sesión que ya no vale (hooks.server.ts): se dice cuánto dura una. */
 		caducada: url.searchParams.has('caducada'),
 		minutosInactividad: INACTIVIDAD_MS / 60_000,
-		horasMaximo: MAXIMO_MS / 3_600_000
+		horasMaximo: MAXIMO_MS / 3_600_000,
+		minutosExterno: MAXIMO_EXTERNO_MS / 60_000
 	};
 };
 

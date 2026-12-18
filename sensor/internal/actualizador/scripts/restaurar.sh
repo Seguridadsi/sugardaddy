@@ -281,7 +281,107 @@ dc up -d --wait postgres
 # Pase lo que pase a partir de aquí, el nodo vuelve a quedar en marcha.
 trap 'rm -rf "$TMP"; dc up -d >/dev/null 2>&1 || true' EXIT
 dc stop consola sensor actualizador >/dev/null 2>&1 || true
+# Quién puede entrar y qué sensores valen no vuelve atrás con la copia (auditoría 2026-12-14,
+# 30): si la base de esta máquina es la continuación de la copia (la cabeza de la auditoría de
+# la copia está en su cadena), sus usuarios, factores, llaves y códigos de emergencia, cuentas
+# desactivadas y credenciales de sensores se guardan aparte y se ponen encima de los de la copia.
+# En una máquina nueva o recién instalada no hay de qué: quedan los de la copia.
+CABEZA="$(dc exec -T postgres pg_restore -a -t auditoria_cabeza -f - < "$TMP/c/consola.dump" 2>/dev/null |
+	awk '/^COPY /{d=1; next} d && /^\\\.$/{exit} d{print $2 " " $3; exit}')" || CABEZA=""
+read -r ULTIMO HASH <<< "$CABEZA"
+CONSERVA=""
+if [[ "${ULTIMO:-}" =~ ^[0-9]+$ && "${HASH:-}" =~ ^[0-9a-f]+$ ]] &&
+	[[ "$(dc exec -T postgres psql -U sugardaddy -d consola -tAq -c \
+		"SELECT EXISTS (SELECT 1 FROM auditoria WHERE id = $ULTIMO AND hash = '$HASH')" 2>/dev/null)" == t ]]; then
+	if ! dc exec -T postgres psql -U sugardaddy -d consola -v ON_ERROR_STOP=1 -q <<'SQL'
+DROP SCHEMA IF EXISTS restaurar_previo CASCADE;
+CREATE SCHEMA restaurar_previo;
+DO $$
+DECLARE t text;
+BEGIN
+	FOREACH t IN ARRAY ARRAY['usuarios_locales', 'factores_usuario', 'codigos_recuperacion_mfa',
+		'recuperaciones_clave', 'llaves_emergencia', 'usuarios_acceso', 'sensores',
+		'instaladores_sensor', 'certificados_sensor'] LOOP
+		IF to_regclass('public.' || t) IS NOT NULL THEN
+			EXECUTE format('CREATE TABLE restaurar_previo.%I AS TABLE public.%I', t, t);
+		END IF;
+	END LOOP;
+	CREATE TABLE restaurar_previo.ajustes AS
+		SELECT * FROM ajustes WHERE clave IN ('emergencia_alta', 'emergencia_codigo');
+END $$;
+SQL
+	then
+		echo "The current users, keys and sensor credentials could not be saved. Nothing was restored."
+		exit 1
+	fi
+	CONSERVA=1
+fi
 dc exec -T postgres pg_restore -U sugardaddy -d consola --clean --if-exists --no-owner < "$TMP/c/consola.dump"
+if [[ -n "$CONSERVA" ]] && ! dc exec -T postgres psql -U sugardaddy -d consola -v ON_ERROR_STOP=1 -q <<'SQL'
+BEGIN;
+DO $$
+DECLARE
+	t text;
+	cols text;
+	ambas boolean;
+BEGIN
+	-- Primero se vacían (de las que cuelgan a las que mandan), luego se llenan al revés.
+	FOREACH t IN ARRAY ARRAY['recuperaciones_clave', 'codigos_recuperacion_mfa', 'factores_usuario',
+		'usuarios_locales', 'llaves_emergencia', 'usuarios_acceso', 'instaladores_sensor',
+		'certificados_sensor'] LOOP
+		IF to_regclass('public.' || t) IS NOT NULL AND to_regclass('restaurar_previo.' || t) IS NOT NULL THEN
+			EXECUTE format('DELETE FROM public.%I', t);
+		END IF;
+	END LOOP;
+	-- Los sensores se quedan (la cadena de eventos cuelga de ellos); solo cambian sus credenciales.
+	-- Uno que esta máquina ya no tenía queda retirado y con un token que nadie conoce.
+	IF to_regclass('public.sensores') IS NOT NULL AND to_regclass('restaurar_previo.sensores') IS NOT NULL THEN
+		SELECT string_agg(format('%1$I = q.%1$I', column_name), ', ') INTO cols
+			FROM information_schema.columns a
+			WHERE table_schema = 'public' AND table_name = 'sensores'
+				AND column_name IN ('clave_hash', 'clave_hash_siguiente', 'clave_siguiente_desde', 'retirado')
+				AND EXISTS (SELECT 1 FROM information_schema.columns b WHERE b.table_schema = 'restaurar_previo'
+					AND b.table_name = 'sensores' AND b.column_name = a.column_name);
+		EXECUTE format('UPDATE public.sensores p SET %s FROM restaurar_previo.sensores q WHERE p.id = q.id', cols);
+		UPDATE public.sensores SET clave_hash = md5(random()::text) || md5(random()::text)
+			WHERE id NOT IN (SELECT id FROM restaurar_previo.sensores);
+		IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+			AND table_name = 'sensores' AND column_name = 'retirado') THEN
+			UPDATE public.sensores SET retirado = coalesce(retirado, now())
+				WHERE id NOT IN (SELECT id FROM restaurar_previo.sensores);
+		END IF;
+	END IF;
+	FOREACH t IN ARRAY ARRAY['usuarios_locales', 'factores_usuario', 'codigos_recuperacion_mfa',
+		'recuperaciones_clave', 'llaves_emergencia', 'usuarios_acceso', 'instaladores_sensor',
+		'certificados_sensor'] LOOP
+		ambas := to_regclass('public.' || t) IS NOT NULL AND to_regclass('restaurar_previo.' || t) IS NOT NULL;
+		CONTINUE WHEN NOT ambas;
+		SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO cols
+			FROM information_schema.columns a
+			WHERE table_schema = 'public' AND table_name = t
+				AND EXISTS (SELECT 1 FROM information_schema.columns b WHERE b.table_schema = 'restaurar_previo'
+					AND b.table_name = t AND b.column_name = a.column_name);
+		EXECUTE format('INSERT INTO public.%I (%s) SELECT %s FROM restaurar_previo.%I%s', t, cols, cols, t,
+			CASE WHEN t IN ('instaladores_sensor', 'certificados_sensor')
+				THEN ' WHERE sensor IN (SELECT id FROM public.sensores)' ELSE '' END);
+	END LOOP;
+	DELETE FROM ajustes WHERE clave IN ('emergencia_alta', 'emergencia_codigo');
+	INSERT INTO ajustes (clave, valor) SELECT clave, valor FROM restaurar_previo.ajustes;
+END $$;
+DROP SCHEMA restaurar_previo CASCADE;
+COMMIT;
+SQL
+then
+	echo "The users, keys and sensor credentials of this machine could not be put back over the backup: the console stays stopped."
+	echo "They are kept in the schema restaurar_previo of the database. Fix it and run the restore again."
+	trap 'rm -rf "$TMP"' EXIT
+	exit 1
+fi
+if [[ -n "$CONSERVA" ]]; then
+	echo "Users, second factors, emergency keys, disabled accounts and sensor credentials kept as they were on this machine, not as in the backup."
+else
+	echo "WARNING: users, emergency keys and sensor credentials come from the backup (new machine, or this database does not follow from it). Remove in Settings any access that was removed after the backup was made."
+fi
 # La copia es de antes: devolvería sesiones abiertas y tokens de API que se cerraron o
 # revocaron después. Se cierran todas y se revocan todos; quien los necesite entra otra
 # vez o crea un token nuevo (auditoría del 2026-11-14, §5). Una copia de una versión sin

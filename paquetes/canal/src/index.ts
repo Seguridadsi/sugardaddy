@@ -275,6 +275,13 @@ export type EstadoDeseado = {
 	 */
 	listasAgentes?: { huella: string; emitida: string } | null;
 	/*
+	 * Los productos que el panel emula (fichas-productos.ts): por cada uno, la huella del texto
+	 * firmado de su ficha, su nombre y cuántos CVE lleva. El nodo pide aparte las que cambian y
+	 * la consola los ofrece en la trampa servicio-a-medida. Opcional: los nodos anteriores lo
+	 * ignoran; nulo o ausente, el nodo se queda con las que tiene.
+	 */
+	fichasProductos?: Record<string, { huella: string; nombre: string; cves: number }> | null;
+	/*
 	 * Cuándo caduca la contraseña del token del registro de imágenes de este nodo (un año
 	 * desde su línea de instalación): la consola lo enseña en Settings → Expiries y avisa por
 	 * sus salidas. Nulo: el panel no la sabe (sin token suyo). Opcional: los paneles que aún
@@ -598,6 +605,13 @@ export type Release = {
 	 * (instalador.ts). Los nodos y paneles anteriores lo ignoran.
 	 */
 	instaladorSensor?: InstaladorSensorDeVersion;
+	/*
+	 * Los certificados de partner que SeguridadSI retira antes de que caduquen (clave del
+	 * partner robada, contrato roto): el sha256 en hex del texto de cada delegación
+	 * (huellaCertificadoPartner). La consola y el sensor paran sus trampas y no las
+	 * arrancan. Los nodos anteriores lo ignoran y solo las paran al caducar.
+	 */
+	partnersRetirados?: string[];
 	/*
 	 * Las claves del panel en las que confiarán los nodos de ese panel (panel.ts): así rota
 	 * la clave del estado deseado sin reinstalar, firmado con la de publicación, que no vive
@@ -1354,4 +1368,5 @@ export * from './sello-rele.ts';
 export * from './clon-web.ts';
 export * from './disco-latido.ts';
 export * from './listas-agentes.ts';
+export * from './fichas-productos.ts';
 export * from './detalle-eventos.ts';

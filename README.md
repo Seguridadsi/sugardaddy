@@ -36,6 +36,15 @@ Prefer a ready-made machine? The [Community virtual machine](distribucion/vm/REA
 into Proxmox, VMware, Hyper-V, TrueNAS, Synology and QNAP, and is in
 [AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy).
 
+On Azure, this button creates an Ubuntu VM in your subscription that installs the latest signed
+Community on first boot (about 5 minutes). It asks for your company name, your public IP (the only
+one allowed to SSH in) and your SSH public key. When it finishes, the deployment's **Outputs** give
+the console address and the command that shows the first administrator's password. If the install
+fails, the deployment fails and says why. The VM has a
+public IP: its decoys face the internet.
+
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FSeguridadsi%2Fsugardaddy%2Fmain%2Fdistribucion%2Fazure%2Fazuredeploy.json)
+
 - **Step by step:** [docs/INSTALL.md](docs/INSTALL.md)
 - **Operate and maintain (deploy decoys, update, backups):**
   [docs/OPERATIONS.md](docs/OPERATIONS.md)
@@ -132,8 +141,8 @@ store the address it comes from. Without internet access nothing happens. Turn t
 
 ## Security notes
 
-- **Threat model:** trust boundaries, what we have built against each threat and the residual
-  risks and how each is reduced, in [THREATMODEL.md](THREATMODEL.md).
+- **Threat model:** trust boundaries, what we have built against each threat, and the gaps,
+  in [THREATMODEL.md](THREATMODEL.md).
 - **Signed updates:** a node applies only versions signed by SeguridadSI, with every image pinned
   by digest. Keep the updater on.
 - **Check a version yourself:** `despliegue/nodo/verificar-version.sh` checks the signatures of

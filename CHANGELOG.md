@@ -7,6 +7,44 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.27 — 2026-12-17
+
+Node and Community:
+
+- **Decoys that answer like the product they imitate**: web decoys now answer malformed requests (garbage, a missing Host, an unknown HTTP version, oversized lines or headers) with the same error page and headers as the server they present (nginx, Apache, IIS, uvicorn, aiohttp or Node), instead of closing the connection.
+- Fewer giveaways in the Git, Elasticsearch, package registry and remote access decoys.
+- AI agents: a fake penetration test report in the hidden secrets folder of the vulnerable web app, the agent portal and the attack console; an intent registration route (`/.well-known/intent`) in the vulnerable web app and the tarpit; and, in the agent portal, an emergency-key game with a dead-end level (off by default), an optional forged conversation and verification questions in the hand-off.
+- The MCP decoy raises a high alert when its seeded key is used from a plain HTTP client, with any method, path or body.
+
+## 0.33.26 — 2026-12-16
+
+Node and Community:
+
+- **Hardening from a full code review**: every decoy now caps memory, sessions and response sizes for the whole request (SSH shell, BMC, camera, printer and the rest), external sign-in sessions are limited and the audit log is protected, and backups, exports and image identities are checked before they are used.
+- The installer asks for two different signers when it knows more than one publication key.
+- Restoring a backup no longer rolls back the machine's own credentials.
+- Alerts from watched Windows files reach Sentinel and the other outputs under the decoy they belong to.
+- Sign-in with Microsoft uses your own Entra ID only (Settings → Access), and it must show multi-factor authentication in the token.
+- In the simulated SSH shell, `grep` accepts the usual patterns and `python3` reads long scripts.
+- Settings → API: when you limit a token to some tools, none are ticked until you choose them.
+
+## 0.33.25 — 2026-12-15
+
+Node and Community:
+
+- **Windows bait files and credentials run as SYSTEM again**, and reach the profile of every person on the machine: hidden sign-in accounts (service and sandbox accounts) and disabled local accounts are left out. Saved browser passwords go to each user's own Downloads folder.
+- `GET /api/v1` tells a token which tools it can use (`token.allowed_tools`), the same ones `tools/list` shows over MCP.
+
+## 0.33.24 — 2026-12-14
+
+Node and Community:
+
+- **Attacker fingerprints**: ZGrab 2, Metasploit and russh are now recognised, and the attacker profile gets four smaller fixes found in real attacks.
+- The web tarpit writes at most 16 MiB of log a day.
+- The raw webhook goes out through the proxy set in the environment (HTTPS_PROXY).
+- A NUL character sent by an attacker no longer breaks the event queries.
+- Live view: "By event type" groups by action, with English names.
+
 ## 0.33.21 — 2026-12-12
 
 Node and Community:

@@ -25,8 +25,9 @@
 	{:else if data.caducada}
 		<!-- Venía con una sesión que ya no vale: que sepa que no es un fallo y cuánto dura. -->
 		<p class="ok" role="status">
-			Your session ended: sessions close after {data.minutosInactividad} minutes without activity, or
-			{data.horasMaximo} hours after signing in. Sign in again to continue where you were.
+			Your session ended. Entra ID and OIDC sessions last up to {data.minutosExterno} minutes. Local sessions
+			close after {data.minutosInactividad} minutes without activity or {data.horasMaximo} hours after
+			signing in. Sign in again to continue where you were.
 		</p>
 	{/if}
 

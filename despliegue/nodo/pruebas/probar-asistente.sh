@@ -28,6 +28,7 @@ cat > "$T/instalar-falso.sh" <<'FIN'
 	echo "puerto=${CONSOLA_PUERTO:-}"
 	echo "acceso=${CONSOLA_ACCESO:-}"
 	echo "local=${LOGIN_LOCAL:-}"
+	echo "politica=${ACTUALIZACION_POLITICA:-}|${ACTUALIZACION_RETARDO_HORAS:-}"
 	echo "proxy=${SUGARDADDY_PROXY:-}|${SUGARDADDY_NO_PROXY:-}|${SUGARDADDY_PROXY_CA:-}"
 } > "$LLAMADA"
 echo "Node running. Console at https://falso"
@@ -60,19 +61,25 @@ espera() { # descripción, condición ya evaluada
 tiene() { grep -qF -- "$2" "$1"; echo $?; }
 
 caso "instalación nueva con todos los datos"
-printf '%s\n' /opt/sd-prueba 'Grupo Aldanza' nodo-mad01 consola.aldanza.local 10.0.0.0/24,192.168.1.20 '' y \
+printf '%s\n' /opt/sd-prueba 'Grupo Aldanza' nodo-mad01 consola.aldanza.local 10.0.0.0/24,192.168.1.20 '' n y \
 	| bash "$T/asistente.sh" > "$T/salida" 2>&1
 espera "acaba bien" "$?"
 espera "llama al instalador con los cuatro datos" "$(tiene "$LLAMADA" 'args=/opt/sd-prueba|nodo-mad01|Grupo Aldanza|consola.aldanza.local')"
 espera "pasa la lista de acceso" "$(tiene "$LLAMADA" 'acceso=10.0.0.0/24,192.168.1.20')"
 espera "puerto 443 si está libre" "$(tiene "$LLAMADA" 'puerto=443')"
-espera "enciende la entrada con contraseña si no hay Entra" "$(tiene "$LLAMADA" 'local=1')"
+espera "enciende la entrada con contraseña" "$(tiene "$LLAMADA" 'local=1')"
 espera "enseña el resumen antes de instalar" "$(tiene "$T/salida" 'This is what will be installed:')"
 espera "dice qué viene después" "$(tiene "$T/salida" 'The console then guides you')"
 espera "sin proxy: lo dice y lo quita" "$(tiene "$LLAMADA" 'proxy=none|none|')"
+espera "actualización automática: no fija política" "$(tiene "$LLAMADA" 'politica=|')"
+
+caso "banca: aprobación manual y 72 horas"
+printf '%s\n' /opt/sd-banca 'Caja Rural' nodo-caja consola.caja.local '' '' y y | bash "$T/asistente.sh" > "$T/salida" 2>&1
+espera "acaba bien" "$?"
+espera "pasa la política de banca" "$(tiene "$LLAMADA" 'politica=manual|72')"
 
 caso "detrás de un proxy: se pregunta, se prueba y llega al instalador"
-printf '%s\n' /opt/sd-proxy 'Banco' nodo-banco consola.banco.local 10.0.0.0/24 'proxy.banco.local:3128' 'http://u%40:cl%24ve@proxy.banco.local:3128/' 'intranet.local' '' y y \
+printf '%s\n' /opt/sd-proxy 'Banco' nodo-banco consola.banco.local 10.0.0.0/24 'proxy.banco.local:3128' 'http://u%40:cl%24ve@proxy.banco.local:3128/' 'intranet.local' '' y n y \
 	| bash "$T/asistente.sh" > "$T/salida" 2>&1
 espera "acaba bien" "$?"
 espera "vuelve a preguntar un proxy mal escrito" "$(tiene "$T/salida" 'Write it as http://proxy.example.com:3128')"
@@ -81,42 +88,32 @@ espera "el resumen no enseña la contraseña" "$([[ "$(tiene "$T/salida" 'cl%24v
 espera "avisa si por el proxy no se llega" "$(tiene "$T/salida" 'does not answer')"
 
 caso "valores propuestos: basta con el nombre de la empresa"
-printf '%s\n' '' 'Talleres Pérez & Hijos' '' 10.1.2.3 '' '' y | bash "$T/asistente.sh" > "$T/salida" 2>&1
+printf '%s\n' '' 'Talleres Pérez & Hijos' '' 10.1.2.3 '' '' n y | bash "$T/asistente.sh" > "$T/salida" 2>&1
 espera "acaba bien" "$?"
 espera "carpeta por defecto e identificador sacado del nombre" "$(tiene "$LLAMADA" 'args=/opt/sugardaddy|node-talleres-p-rez-hijos|Talleres Pérez & Hijos|10.1.2.3')"
 espera "sin lista: el acceso se decide al entrar" "$(tiene "$LLAMADA" 'acceso=')"
 
 caso "lo que no vale se vuelve a preguntar"
-printf '%s\n' relativa /opt/sd 'Mi "empresa"' 'Mi empresa' 'Nodo Malo' nodo-ok 'https://consola' consola.local 'no es una ip' 10.0.0.5 '' y \
+printf '%s\n' relativa /opt/sd 'Mi "empresa"' 'Mi empresa' 'Nodo Malo' nodo-ok 'https://consola' consola.local 'no es una ip' 10.0.0.5 '' n y \
 	| bash "$T/asistente.sh" > "$T/salida" 2>&1
 espera "acaba bien" "$?"
 espera "se queda con los valores buenos" "$(tiene "$LLAMADA" 'args=/opt/sd|nodo-ok|Mi empresa|consola.local')"
 espera "y con la IP buena" "$(tiene "$LLAMADA" 'acceso=10.0.0.5')"
 
 caso "cancelar en el resumen no instala nada"
-set +e
-printf '%s\n' /opt/sd 'Mi empresa' nodo-ok consola.local '' '' n | bash "$T/asistente.sh" > "$T/salida" 2>&1
+printf '%s\n' /opt/sd 'Mi empresa' nodo-ok consola.local '' '' n n | bash "$T/asistente.sh" > "$T/salida" 2>&1
 r=$?
-set -e
 espera "sale con error" "$([[ $r != 0 ]]; echo $?)"
 espera "no llama al instalador" "$([[ ! -e "$LLAMADA" ]]; echo $?)"
 espera "dice que no ha cambiado nada" "$(tiene "$T/salida" 'Nothing was changed on this machine')"
 
 caso "una máquina que no es amd64 se dice antes de preguntar"
-set +e
 DOCKER_PLATAFORMA=linux/arm64 bash "$T/asistente.sh" < /dev/null > "$T/salida" 2>&1
 r=$?
-set -e
 espera "sale con error" "$([[ $r != 0 ]]; echo $?)"
 espera "explica el motivo" "$(tiene "$T/salida" 'needs a Linux x86_64 (amd64) machine')"
 espera "no pregunta nada" "$([[ "$(tiene "$T/salida" 'Folder where the node will live')" != 0 ]]; echo $?)"
 espera "no llama al instalador" "$([[ ! -e "$LLAMADA" ]]; echo $?)"
-
-caso "con Entra en el entorno no se enciende la entrada con contraseña"
-printf '%s\n' /opt/sd 'Mi empresa' nodo-ok consola.local '' '' y \
-	| ENTRA_TENANT_ID=11111111-1111-1111-1111-111111111111 bash "$T/asistente.sh" > "$T/salida" 2>&1
-espera "acaba bien" "$?"
-espera "entrada local sin tocar" "$(grep -qx 'local=' "$LLAMADA"; echo $?)"
 
 caso "el puerto 443 ocupado: se pide otro"
 apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq iproute2 python3 >/dev/null 2>&1 || true
@@ -124,7 +121,7 @@ if command -v python3 >/dev/null && command -v ss >/dev/null; then
 	python3 -c 'import socket,time; s=socket.socket(); s.bind(("0.0.0.0",443)); s.listen(); time.sleep(60)' &
 	oyente=$!
 	sleep 1
-	printf '%s\n' /opt/sd 'Mi empresa' nodo-ok consola.local '' '' '' y | bash "$T/asistente.sh" > "$T/salida" 2>&1
+	printf '%s\n' /opt/sd 'Mi empresa' nodo-ok consola.local '' '' '' n y | bash "$T/asistente.sh" > "$T/salida" 2>&1
 	espera "acaba bien" "$?"
 	espera "avisa de que está en uso" "$(tiene "$T/salida" 'Port 443 is already in use')"
 	espera "instala en el 8443 propuesto" "$(tiene "$LLAMADA" 'puerto=8443')"
@@ -149,10 +146,8 @@ espera "con su puerto" "$(tiene "$LLAMADA" 'puerto=8443')"
 
 caso "sin imagenes.env ni forma de construirlas"
 rm "$T/imagenes.env"
-set +e
 bash "$T/asistente.sh" < /dev/null > "$T/salida" 2>&1
 r=$?
-set -e
 espera "sale con error" "$([[ $r != 0 ]]; echo $?)"
 espera "dice qué falta" "$(tiene "$T/salida" 'imagenes.env is missing')"
 

@@ -116,6 +116,21 @@ describe.skipIf(!hayBase)('las sesiones de los usuarios locales', () => {
 	 * reinicio de la consola (una actualización) no la cierra, porque quien la lee
 	 * después solo tiene la cookie y la tabla.
 	 */
+	it('los roles de Entra caducan en una hora aunque se use la sesión', async () => {
+		const c = galletas();
+		await sesion.abrir(c, {
+			oid: `${P}-externo`,
+			correo: `${P}-externo@ejemplo.com`,
+			nombre: 'Externo',
+			roles: ['lector'],
+			soporte: false
+		});
+		const ahora = Date.now();
+		expect(c.opciones.get(sesion.COOKIE_SESION)?.maxAge).toBe(3600);
+		expect(await sesion.leer(c, ahora + 59 * 60_000)).not.toBeNull();
+		expect(await sesion.leer(c, ahora + 61 * 60_000)).toBeNull();
+	});
+
 	it('dura dos horas sin actividad y ocho horas como mucho, y no depende del proceso', async () => {
 		expect(sesion.INACTIVIDAD_MS).toBe(2 * 60 * 60_000);
 		expect(sesion.MAXIMO_MS).toBe(8 * 60 * 60_000);

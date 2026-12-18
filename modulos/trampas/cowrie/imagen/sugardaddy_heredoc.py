@@ -174,20 +174,23 @@ def _palabra(linea: str, i: int) -> int:
 
 def _aqui_cadena(linea: str) -> str:
     """«CMD <<< palabra» pasa a «printf '%s\\n' palabra | CMD» (una por línea)."""
-    fuera = _fuera_de_comillas(linea)
-    for i in range(len(linea) - 3):
-        if linea.startswith("<<<", i) and fuera[i]:
-            j = i + 3
-            while j < len(linea) and linea[j] in " \t":
-                j += 1
-            fin = _palabra(linea, j)
-            palabra = linea[j:fin]
-            if not palabra:
-                return linea
-            quitada = linea[:i] + linea[fin:]
-            inicio = _inicio_de_orden(linea, i)
-            nueva = quitada[:inicio] + "printf '%s\\n' " + palabra + " | " + quitada[inicio:]
-            return _aqui_cadena(nueva)
+    for _ in range(32):
+        fuera = _fuera_de_comillas(linea)
+        for i in range(len(linea) - 3):
+            if linea.startswith("<<<", i) and fuera[i]:
+                j = i + 3
+                while j < len(linea) and linea[j] in " \t":
+                    j += 1
+                fin = _palabra(linea, j)
+                palabra = linea[j:fin]
+                if not palabra:
+                    return linea
+                quitada = linea[:i] + linea[fin:]
+                inicio = _inicio_de_orden(linea, i)
+                linea = quitada[:inicio] + "printf '%s\\n' " + palabra + " | " + quitada[inicio:]
+                break
+        else:
+            break
     return linea
 
 

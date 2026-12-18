@@ -18,7 +18,7 @@
  * dice el latido al panel (mantenimientoParaLatido) funcionan igual. El reloj de
  * hooks.server.ts llama a vigilarMantenimiento cada minuto.
  */
-import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { formatearFecha, nombreZona } from '../fechas';
 import { db, schema as s } from './db';
 import type { ResumenMantenimiento } from './db/schema';
@@ -207,6 +207,7 @@ export type DatosMantenimiento = {
 export async function crearMantenimiento(
 	quien: string,
 	d: DatosMantenimiento,
+	puedeNodo: boolean,
 	ahora = new Date()
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
 	const nombre = d.nombre.trim().slice(0, 80);
@@ -236,18 +237,65 @@ export async function crearMantenimiento(
 	const maximo = await maximoHoras();
 	if (d.hasta.getTime() - d.desde.getTime() > maximo * 3_600_000)
 		return { ok: false, error: `At most ${maximo} hours (Settings tab).` };
-	const [f] = await db
-		.insert(s.ventanasMantenimiento)
-		.values({
-			nombre,
-			alcance: d.alcance,
-			objetivos,
-			desde: d.desde,
-			hasta: d.hasta,
-			nota: d.nota?.trim().slice(0, 500) || null,
-			quien
-		})
-		.returning({ id: s.ventanasMantenimiento.id });
+	const f = await db.transaction(async (tx) => {
+		// También dos altas simultáneas pueden completar la cobertura del nodo.
+		await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ventanas_mantenimiento'))`);
+		if (!puedeNodo) {
+			if (d.alcance === 'nodo') return null;
+			const sensores = await tx
+				.select({ id: s.sensores.id })
+				.from(s.sensores)
+				.where(isNull(s.sensores.retirado));
+			const destinos = await tx
+				.select({ id: s.destinos.id, sensor: s.destinos.sensor })
+				.from(s.destinos);
+			const nuevos = new Set(
+				d.alcance === 'sensores'
+					? objetivos
+					: destinos
+							.filter((x) => objetivos.includes(x.id))
+							.map((x) => x.sensor)
+							.filter(Boolean)
+			);
+			const v = s.ventanasMantenimiento;
+			const desde = new Date(Math.max(+ahora, +d.desde));
+			const otras = await tx
+				.select()
+				.from(v)
+				.where(and(lt(v.desde, d.hasta), gt(v.hasta, desde)));
+			// La cobertura solo puede crecer al inicio de otra ventana.
+			if (sensores.some((x) => nuevos.has(x.id))) {
+				for (const instante of [desde, ...otras.map((x) => x.desde).filter((x) => x > desde)]) {
+					const activas = otras.filter((x) => x.desde <= instante && x.hasta > instante);
+					const cubiertos = cobertura(
+						activas,
+						destinos,
+						[],
+						sensores.map((x) => x.id)
+					).sensores;
+					if (sensores.every((x) => nuevos.has(x.id) || cubiertos.has(x.id))) return null;
+				}
+			}
+		}
+		const [fila] = await tx
+			.insert(s.ventanasMantenimiento)
+			.values({
+				nombre,
+				alcance: d.alcance,
+				objetivos,
+				desde: d.desde,
+				hasta: d.hasta,
+				nota: d.nota?.trim().slice(0, 500) || null,
+				quien
+			})
+			.returning({ id: s.ventanasMantenimiento.id });
+		return fila;
+	});
+	if (!f)
+		return {
+			ok: false,
+			error: 'Only administrators can schedule maintenance covering all active sensors.'
+		};
 	await auditar(quien, 'maintenance window scheduled', {
 		id: f.id,
 		nombre,

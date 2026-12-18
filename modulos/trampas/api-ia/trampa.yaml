@@ -99,7 +99,7 @@ contenedor:
     SD_IA_MAX_BODY_KB: '256'
     SD_IA_MAX_CUERPOS: '16'
     SD_IA_MAX_BLOB_MB: '64'
-    SD_IA_MAX_LOG_BYTES: '67108864'
+    SD_IA_MAX_LOG_BYTES: '16777216'
     SD_IA_RESUMEN_S: '300'
     # Pausa entre trozos de una respuesta en streaming (como un modelo que
     # genera en CPU); de paso retiene un poco al que automatiza.

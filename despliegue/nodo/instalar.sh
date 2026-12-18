@@ -385,6 +385,27 @@ fi
 grep -E '^(SUGARDADDY_VERSION|CONSOLA_IMAGEN|SENSOR_IMAGEN|ACTUALIZADOR_IMAGEN)=' "$AQUI/imagenes.env" > "$DIR/versiones.env.tmp"
 [[ -n "${SUGARDADDY_CONFIGURACION:-}" ]] && echo "SUGARDADDY_CONFIGURACION=$SUGARDADDY_CONFIGURACION" >> "$DIR/versiones.env.tmp"
 mv "$DIR/versiones.env.tmp" "$DIR/versiones.env"
+# Las demás imágenes de la versión firmada (exo, sd-motor…): imagenes.env solo lleva las cuatro de
+# arriba, y sin ellas versiones.env no es el que escribiría el actualizador: el contenedor de
+# exo no tendría imagen y la comprobación de integridad avisaría de una desviación en una
+# instalación limpia. Salen de version-firmada.json (la verifica la primera etapa; el
+# actualizador la vuelve a verificar), solo si es de esta versión y la imagen va por digest.
+if [[ -s "$AQUI/version-firmada.json" ]] && command -v python3 >/dev/null 2>&1; then
+	python3 -I - "$AQUI/version-firmada.json" "$nueva" >> "$DIR/versiones.env" <<'PY' || true
+import json, re, sys
+d = json.load(open(sys.argv[1]))
+r = json.loads(d["release"])
+if r.get("version") != sys.argv[2]:
+    sys.exit(0)
+forma = re.compile(r"^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$")
+for s in sorted(r.get("servicios", {})):
+    if s in ("consola", "sensor") or not re.fullmatch(r"[a-z0-9-]+", s):
+        continue
+    img = r["servicios"][s]
+    if isinstance(img, str) and forma.match(img):
+        print(s.upper().replace("-", "_") + "_IMAGEN=" + img)
+PY
+fi
 
 secreto() { openssl rand -base64 48 | tr -d '\n/+=' | cut -c1-48; }
 # Acceso a la consola por IP (docs/diseno/acceso-consola.md): la IP de la sesión
@@ -448,16 +469,8 @@ REGISTRO_USUARIO=${REGISTRO_USUARIO:-}
 REGISTRO_TOKEN=${REGISTRO_TOKEN:-}
 # Trampas: puertos desplazados para no chocar con servicios reales (p. ej. 2200: SSH falso en el 2222).
 TRAMPAS_DESPLAZAR=${TRAMPAS_DESPLAZAR:-0}
-# Entra ID de SeguridadSI (modelo B2B de antes): solo para los nodos que aún lo
-# tienen. Ningún alta nueva lo trae; el cliente conecta su propio Entra desde
-# Ajustes (docs/diseno/identidad-clientes.md).
-ENTRA_TENANT_ID=${ENTRA_TENANT_ID:-}
-ENTRA_CLIENT_ID=${ENTRA_CLIENT_ID:-}
-ENTRA_CLIENT_SECRET=${ENTRA_CLIENT_SECRET:-}
-ENTRA_GRUPO_CLIENTE=${ENTRA_GRUPO_CLIENTE:-}
-ENTRA_GRUPO_SOPORTE=${ENTRA_GRUPO_SOPORTE:-}
 # Login local (usuario y contraseña del nodo): LOGIN_LOCAL=1 para activarlo (lo
-# trae la línea del panel). En Cloud sin el Entra de SeguridadSI también está
+# trae la línea del panel). En Cloud también está
 # encendido aunque falte; LOGIN_LOCAL=0 lo apaga. Al activarlo, la consola crea
 # un primer administrador y escribe su contraseña de un solo uso en su registro
 # de arranque (sudo docker compose --env-file .env --env-file versiones.env logs consola,

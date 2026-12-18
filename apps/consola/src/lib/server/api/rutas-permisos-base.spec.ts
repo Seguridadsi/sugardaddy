@@ -18,6 +18,8 @@ const METODOS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const SIN_TOKEN = ['/mobile/pairing/claim/', '/[...resto]/'];
 /* Con su propia credencial (sdioc_ + firma): un token de la API (sdapi_) no vale, ni de lectura ni de escritura. */
 const PROPIA = ['/iocs/'];
+/* POST de alcance «read»: valida sin guardar nada (deployments/validate, como draft_deployment del MCP). */
+const POST_DE_LECTURA = ['/deployments/validate/'];
 
 describe.skipIf(!process.env.DATABASE_URL)('API v1: permisos ruta por ruta', async () => {
 	process.env.LOGIN_LOCAL = '1';
@@ -119,7 +121,7 @@ describe.skipIf(!process.env.DATABASE_URL)('API v1: permisos ruta por ruta', asy
 					if (estado !== 401) fallos.push(`${m} ${ruta} -> ${estado} (un token de la API no vale)`);
 					continue;
 				}
-				if (m === 'GET') {
+				if (m === 'GET' || POST_DE_LECTURA.some((p) => ruta.includes(p))) {
 					lecturas++;
 					if (estado === 401 || estado === 403 || estado >= 500)
 						fallos.push(`${m} ${ruta} -> ${estado}`);

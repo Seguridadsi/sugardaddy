@@ -132,6 +132,86 @@ def _corchetes(patron: str, i: int) -> tuple[str, int]:
     return salida + "]", j + 1
 
 
+def _fin_corchete(expr: str, i: int) -> int:
+    """Dónde acaba la clase [...] de Python que empieza en i."""
+    j = i + 1
+    if j < len(expr) and expr[j] == "^":
+        j += 1
+    if j < len(expr) and expr[j] == "]":
+        j += 1
+    while j < len(expr) and expr[j] != "]":
+        j += 2 if expr[j] == "\\" else 1
+    return j + 1
+
+
+def _cuantificador(expr: str, i: int) -> tuple[int, int | None] | None:
+    """El cuantificador que empieza en i: (dónde acaba, máximo; None sin límite)."""
+    if i < len(expr) and expr[i] in "*+?":
+        fin = i + 1 + (i + 1 < len(expr) and expr[i + 1] in "?+")
+        return fin, 1 if expr[i] == "?" else None
+    m = re.match(r"\{(\d*)(,?)(\d*)\}", expr[i:])
+    if not m or not (m.group(1) or m.group(3)):
+        return None  # Python lo toma como un «{» literal
+    if m.group(2) and not m.group(3):
+        return i + m.end(), None
+    maximo = int(m.group(3) or m.group(1))
+    if maximo > 255:
+        raise re.error("unsupported pattern")
+    return i + m.end(), maximo
+
+
+def _complejidad(expr: str) -> int:
+    """Cuántas repeticiones sin límite tiene la expresión. Rechaza lo que hace que la
+    búsqueda crezca de forma exponencial: referencias, grupos especiales, grupos con
+    alternativas o repeticiones dentro que a su vez se repiten, y demasiadas repeticiones."""
+    pila = [[0, 0, False]]  # por grupo: sin límite, cuantificadores, alternativa
+    total = 0
+    i = 0
+    while i < len(expr):
+        c = expr[i]
+        grupo = None
+        if c == "\\":
+            if i + 1 < len(expr) and expr[i + 1].isdigit():
+                raise re.error("unsupported pattern")
+            i += 2
+        elif c == "[":
+            i = _fin_corchete(expr, i)
+        elif c == "(":
+            if expr.startswith("(?", i) and not expr.startswith("(?:", i):
+                raise re.error("unsupported pattern")
+            pila.append([0, 0, False])
+            i += 3 if expr.startswith("(?:", i) else 1
+            continue
+        elif c == ")":
+            if len(pila) == 1:
+                raise re.error("unbalanced parenthesis")
+            grupo = pila.pop()
+            i += 1
+        elif c == "|":
+            pila[-1][2] = True
+            i += 1
+            continue
+        else:
+            i += 1
+        q = _cuantificador(expr, i)
+        sin_limite, cuantos = (grupo[0], grupo[1]) if grupo else (0, 0)
+        if q:
+            i, maximo = q
+            total += 1
+            cuantos += 1
+            if grupo and (maximo is None or maximo > 1):
+                if grupo[2] or grupo[0] or (grupo[1] and (maximo is None or maximo > 16)):
+                    raise re.error("unsupported pattern")
+            sin_limite += maximo is None
+        pila[-1][0] += sin_limite
+        pila[-1][1] += cuantos
+    if len(pila) != 1:
+        raise re.error("missing )")
+    if pila[0][0] > 6 or total > 24:
+        raise re.error("unsupported pattern")
+    return pila[0][0]
+
+
 def _traducir(patron: str, modo: str) -> str:
     """El patrón de grep (BRE por defecto, ERE con -E, PCRE con -P) como
     expresión regular de Python."""
@@ -303,7 +383,15 @@ class Command_grep(HoneyPotCommand):
             patrones.extend(args[0].split("\n"))
             args = args[1:]
         try:
-            trozos = [f"(?:{_traducir(p, self.modo)})" for p in patrones]
+            if sum(len(p) + 1 for p in patrones) > 512:
+                raise re.error("pattern too long")
+            traducidos = [_traducir(p, self.modo) for p in patrones]
+            # El coste de la búsqueda crece como la línea elevada al número de repeticiones
+            # sin límite más uno: cuantas más, más corta la parte de la línea que se mira.
+            k = _complejidad("|".join(traducidos))
+            self.ancho = min(2048, int(1e10 ** (1 / (k + 1))))
+            self.plazo = time.monotonic() + 2.0
+            trozos = [f"(?:{p})" for p in traducidos]
             expr = "|".join(trozos)
             if self.x:
                 expr = f"^(?:{expr})$"
@@ -404,7 +492,9 @@ class Command_grep(HoneyPotCommand):
         pendientes_despues = 0
         salida_directa = not (self.c or self.l or self.L or self.q)
         for idx, linea in enumerate(lineas):
-            coincide = bool(self.regex.search(linea)) != self.v
+            if time.monotonic() > self.plazo:
+                break
+            coincide = bool(self.regex.search(linea[: self.ancho])) != self.v
             if not coincide:
                 if salida_directa and pendientes_despues > 0 and not binario:
                     pendientes_despues -= 1
@@ -428,7 +518,7 @@ class Command_grep(HoneyPotCommand):
                 for k in range(inicio, idx):
                     self._imprimir(prefijo if con else None, k + 1, lineas[k], b"-")
                 if self.o and not self.v:
-                    for m in self.regex.finditer(linea):
+                    for m in self.regex.finditer(linea[: self.ancho]):
                         if m.group(0):
                             self._imprimir(prefijo if con else None, idx + 1, m.group(0), b":")
                 else:
@@ -474,6 +564,7 @@ class Command_grep(HoneyPotCommand):
             if getattr(terminal, "stdinlogOpen", False) and ruta and os.path.exists(ruta):
                 with open(ruta, "rb") as f:
                     datos += f.read()
+            self.plazo = time.monotonic() + 2.0
             self.fuente("(standard input)", datos)
             self.terminar()
         else:
@@ -565,12 +656,14 @@ class Command_find(HoneyPotCommand):
             rutas = ["."]
         self.ahora = time.time()
         try:
+            if len(args) > 128:
+                raise _ErrorFind("find: expression too long")
             self.args_expr = args
             self.pos = 0
             self.arbol = self.o_() if args else ("true",)
             if self.pos < len(args):
                 raise _ErrorFind(f"find: paths must precede expression: `{args[self.pos]}'")
-        except _ErrorFind as err:
+        except (_ErrorFind, RecursionError) as err:
             self.errorWrite(f"{err}\n")
             self.exit(1)
             return
@@ -965,13 +1058,26 @@ def _literal(nodo: ast.AST) -> Any:
             a, b = _literal(nodo.left), _literal(nodo.right)
             if isinstance(nodo.op, ast.Pow) and (not isinstance(b, int) or abs(b) > 64 or not isinstance(a, (int, float))):
                 raise ValueError
-            if isinstance(nodo.op, ast.Mult) and isinstance(a, (str, bytes, list)) and isinstance(b, int) and len(a) * b > 10_000:
+            # No expandir colecciones anidadas ni formatos de ancho arbitrario.
+            if isinstance(a, (list, tuple, dict, set)) or isinstance(b, (list, tuple, dict, set)):
                 raise ValueError
+            if isinstance(nodo.op, ast.Mod) and isinstance(a, (str, bytes)):
+                raise ValueError
+            if isinstance(nodo.op, ast.Mult):
+                for texto, veces in ((a, b), (b, a)):
+                    if isinstance(texto, (str, bytes)) and isinstance(veces, int) and len(texto) * veces > 10_000:
+                        raise ValueError
             op = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.FloorDiv: "//", ast.Mod: "%", ast.Pow: "**"}[type(nodo.op)]
             import operator
 
-            return {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "//": operator.floordiv, "%": operator.mod, "**": operator.pow}[op](a, b)
-        return ast.literal_eval(nodo)
+            valor = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "//": operator.floordiv, "%": operator.mod, "**": operator.pow}[op](a, b)
+        else:
+            valor = ast.literal_eval(nodo)
+        if isinstance(valor, int) and valor.bit_length() > 4096:
+            raise ValueError
+        if isinstance(valor, (str, bytes)) and len(valor) > 10_000:
+            raise ValueError
+        return valor
     except (ValueError, SyntaxError, TypeError, ZeroDivisionError, OverflowError):
         raise ValueError from None
 
@@ -985,7 +1091,19 @@ def _evaluar(codigo: str) -> tuple[str, list[str], str | None]:
     imprime con print() de literales y las órdenes de la shell que lanza
     (os.system, pty.spawn, subprocess…). Devuelve (salida, órdenes, error)."""
     try:
+        if len(codigo) > 65_536:
+            return "", [], None
         arbol = ast.parse(codigo)
+        # Los nodos ya están acotados por los 64 KB del código; lo que se limita es la
+        # profundidad, para que las funciones recursivas de abajo no se pasen de la pila.
+        pendientes = [(arbol, 0)]
+        while pendientes:
+            nodo, profundidad = pendientes.pop()
+            if profundidad > 48:
+                return "", [], None
+            pendientes.extend((hijo, profundidad + 1) for hijo in ast.iter_child_nodes(nodo))
+    except (RecursionError, ValueError):
+        return "", [], None
     except SyntaxError as err:
         linea = (err.text or codigo).rstrip("\n")
         return "", [], (
@@ -1057,7 +1175,7 @@ class Command_python3(HoneyPotCommand):
                 self.exit(2)
                 return
             try:
-                self.correr(self.fs.file_contents(ruta).decode("utf8", "replace"))
+                self.correr(self.fs.file_contents(ruta)[:65_537].decode("utf8", "replace"))
             except Exception:  # noqa: BLE001
                 self.exit()
             return

@@ -20,7 +20,7 @@ import type { ResultadoPieza } from '../db/schema';
 import { auditar } from '../consultas';
 import { Freno } from '../auth/freno';
 import { aplicarPiezas, paraAlta } from './aplicar';
-import { armarBorrador, type PiezaBorrador, type PiezaPedida } from './guiado';
+import { armarBorrador, piezaApi, type PiezaBorrador, type PiezaPedida } from './guiado';
 import { MAX_MOTIVO, textoDeAgente } from './peticiones';
 import type { ContextoApi } from './tokens';
 
@@ -62,4 +62,26 @@ export async function desplegarDirecto(
 		resultado
 	});
 	return { ok: true, piezas: b.piezas, resultado };
+}
+
+/* Lo que se cuenta del despliegue, igual por el MCP y por la API REST. */
+export function resumenDespliegue(r: { piezas: PiezaBorrador[]; resultado: ResultadoPieza[] }) {
+	const mal = r.resultado.filter((x) => x.resultado === 'fallida').length;
+	return {
+		status: mal ? (mal === r.resultado.length ? 'failed' : 'partial') : 'deployed',
+		items: r.piezas.map((p) => {
+			const x = r.resultado.find((y) => y.id === p.id);
+			return {
+				...piezaApi(p),
+				result:
+					x?.resultado === 'creada'
+						? 'deployed'
+						: x?.resultado === 'con-pasos'
+							? 'needs_manual_steps'
+							: 'failed',
+				...(x?.errores?.length ? { errors: x.errores } : {})
+			};
+		}),
+		note: 'Follow the decoys with get_decoy or in Honeypots: the sensor starts them on its next sync.'
+	};
 }

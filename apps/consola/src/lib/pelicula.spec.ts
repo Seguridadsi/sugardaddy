@@ -101,6 +101,18 @@ describe('la película del ataque', () => {
 		]);
 	});
 
+	it('la joya de WebDAV y del NAS (cualquier <trampa>.joya) va en las mismas fases', () => {
+		for (const t of ['webdav', 'nas']) {
+			const j = (resultado: string) =>
+				faseDe(ev(t, 'comando', { eventid: `${t}.joya`, resultado }));
+			expect([j('access'), j('exfiltration'), j('ransomware')]).toEqual([
+				'recogida',
+				'exfiltracion',
+				'impacto'
+			]);
+		}
+	});
+
 	it('cuenta la profundidad de la cadena y los secretos marcados', () => {
 		const p = pelicula([
 			{

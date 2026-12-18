@@ -96,9 +96,11 @@ describe.skipIf(!process.env.DATABASE_URL)('vista Live', async () => {
 		expect(r.criticos).toBeGreaterThanOrEqual(1);
 		/* Tres de los nuestros (1, 2 y 6) de una sola IP; el país depende de la base de DB-IP. */
 		expect(r.ips).toBeGreaterThanOrEqual(1);
-		/* Las barras: nuestra trampa y nuestro tipo, con los tres eventos. */
+		/* Las barras: nuestra trampa con los tres eventos, y por tipo de evento (la acción), uno de cada. */
 		expect(r.porTrampa.find((t) => t.nombre === `${P}-trampa`)?.eventos).toBe(3);
-		expect(r.porTipo.find((t) => t.nombre === 'ssh')?.eventos).toBeGreaterThanOrEqual(3);
+		for (const accion of ['a1', 'a2', 'a6'])
+			expect(r.porTipo.find((t) => t.nombre === accion)?.eventos).toBe(1);
+		expect(r.porTipo.find((t) => t.nombre === 'ssh')).toBeUndefined();
 	});
 
 	it('el país del sensor sale de su IP pública aunque esté en una red interna', async () => {

@@ -30,7 +30,7 @@
 		soporte: Soporte;
 		operador: string;
 		/* Cómo se entra hoy en esta consola. */
-		modo: 'propio' | 'seguridadsi' | 'local';
+		modo: 'propio' | 'local';
 		/* La aplicación del Entra propio, si está activo. */
 		clientId: string | null;
 		/* La dirección de esta consola: adonde lleva la invitación. */

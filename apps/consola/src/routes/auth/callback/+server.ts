@@ -1,14 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { redirect } from '@sveltejs/kit';
 import { canjear, volverSeguro } from '@sugardaddy/entra';
-import { env } from '#lib/server/entorno.ts';
 import { puede } from '#lib/permisos.ts';
-import {
-	COOKIE_OIDC,
-	identidadPropia,
-	type PuertaInvitado,
-	type PuertaSoporte
-} from '#lib/server/auth/entra.ts';
+import { COOKIE_OIDC, identidadPropia, type PuertaInvitado } from '#lib/server/auth/entra.ts';
 import {
 	activarEntraPropio,
 	activarExigenciaMfa,
@@ -39,8 +33,10 @@ export const GET = async ({ url, cookies, request, locals }) => {
 		redirect(303, probar ? `/settings?entra=${motivo}#entra` : `/sign-in?error=${motivo}`);
 	}
 
-	if (url.searchParams.get('error')) {
-		await auditar('anonymous', 'sign-in denied', { motivo: url.searchParams.get('error') });
+	const errorOidc = url.searchParams.get('error');
+	if (errorOidc) {
+		const motivo = /^[a-zA-Z0-9_.-]{1,80}$/.test(errorOidc) ? errorOidc : 'oidc_error';
+		await auditar('anonymous', 'sign-in denied', { motivo });
 		fuera('rechazado');
 	}
 	/* En tiempo constante (auditoría 2026-11-24, AUTH-04). */
@@ -95,14 +91,11 @@ export const GET = async ({ url, cookies, request, locals }) => {
 	if (!activa) redirect(303, '/sign-in');
 
 	/*
-	 * La puerta de soporte solo existe mientras el cliente la tenga abierta. Con su
-	 * Entra, es la persona que la pidió, invitada en su tenant; con el de SeguridadSI
-	 * (B2B, antes de migrar), el grupo de soporte.
+	 * La puerta de soporte solo existe mientras el cliente la tenga abierta: es la
+	 * persona que la pidió, invitada en su tenant.
 	 */
 	const sop = await soporte();
 	const abierta = sop.estado === 'abierto' && sop.rol ? sop.rol : null;
-	const grupo: PuertaSoporte =
-		abierta && env.ENTRA_GRUPO_SOPORTE ? { grupo: env.ENTRA_GRUPO_SOPORTE, rol: abierta } : null;
 	const invitado: PuertaInvitado =
 		abierta && sop.solicitud
 			? { correo: sop.solicitud.por, tenant: sop.solicitud.tenant ?? null, rol: abierta }
@@ -110,11 +103,7 @@ export const GET = async ({ url, cookies, request, locals }) => {
 
 	let r;
 	try {
-		r = await canjearCodigo(
-			activa,
-			{ codigo, redirectUri, verificador, nonce },
-			{ grupo, invitado }
-		);
+		r = await canjearCodigo(activa, { codigo, redirectUri, verificador, nonce }, invitado);
 	} catch (e) {
 		console.error('[auth] exchange failed', e);
 		await auditar('anonymous', 'sign-in denied', { motivo: 'canje' });

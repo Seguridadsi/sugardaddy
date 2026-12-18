@@ -301,8 +301,10 @@ eventos:
       # Dejar actuar: lo que hace con la joya, o la preparación de un ransomware.
       cowrie.sugardaddy.joya: comando
     porDefecto: otra
+    # cowrie.log.closed ya no se ignora: solo sale con la grabación encendida
+    # (grabarSesion) y es el evento al que el sensor cuelga el ttylog para
+    # subirlo (docs/diseno/grabacion-sesiones.md).
     ignorar:
-      - cowrie.log.closed
       - cowrie.client.size
       - cowrie.session.params
   severidad:
@@ -317,6 +319,8 @@ eventos:
       cowrie.client.version: baja
       cowrie.client.kex: baja
       cowrie.session.closed: baja
+      # La grabación de la sesión se ha cerrado (solo con grabarSesion).
+      cowrie.log.closed: baja
       # Usar la trampa de trampolín hacia otra máquina, y lo que manda por ahí.
       cowrie.direct-tcpip.request: critica
       cowrie.direct-tcpip.data: critica
@@ -384,6 +388,10 @@ eventos:
     - ips_sin_contar
     - eventos
     - periodo_s
+    # La grabación (cowrie.log.closed): dónde la dejó la trampa y si repite la
+    # entrada de una sesión anterior (entonces no se sube: el fichero es aquel).
+    - ttylog
+    - duplicate
   sesion: session
   contrasena: password
   resumen:
@@ -419,6 +427,8 @@ eventos:
     dst_ip: Target
     dst_port: Destination port
     data: Sends
+    ttylog: Recording
+    duplicate: Same input as an earlier session
     ja4: TLS fingerprint (JA4)
     motivo: Reason
     declarado: What the agent said (model, task)
@@ -452,6 +462,7 @@ eventos:
     eventos: What was silenced
     periodo_s: Period (s)
     cowrie.session.connect: Connection
+    cowrie.log.closed: Session recording saved
     cowrie.client.version: SSH client
     cowrie.client.kex: Cipher negotiation
     cowrie.login.success: Signs in

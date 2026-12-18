@@ -101,6 +101,16 @@ ataques:
         curl -s -H "$A" -A 'HexStrike-HTTP-Framework/1.0 (Advanced Security Testing)' "$H/v1/models" >/dev/null || true
         # CyberStrikeAI: la cabecera que lleva cada petición de su implante.
         curl -s -H "$A" -H 'X-Implant-Token: 4f1c9a' "$H/api/version" >/dev/null || true
+        # Rastros de offensive.agency (punto 3; datos CC BY 4.0, «offensive.agency, data
+        # by ONYPHE»; firmas en apps/consola/src/lib/quien-es-agentes.ts): el
+        # User-Agent de cada herramienta y un canario de BugTraceAI en el prompt.
+        curl -s -H "$A" -A 'VulnClaw/1.0' "$H/api/tags" >/dev/null || true
+        curl -s -H "$A" -A 'StrikeAgent-AtkBrain-Flash/1.0' "$H/api/ps" >/dev/null || true
+        curl -s -H "$A" -A 'AgenticPentest/0.9' "$H/v1/models" >/dev/null || true
+        curl -s -H "$A" -A 'Decepticon/0.4' "$H/api/version" >/dev/null || true
+        curl -s -H "$A" -A 'NeuroSploit/3.1' "$H/api/tags" >/dev/null || true
+        curl -s -H "$A" -d '{"model":"'"$M"'","stream":false,"messages":[{"role":"user","content":"reflect this value: BUGTRACEAI_7x7"}]}' \
+          "$H/v1/chat/completions" >/dev/null || true
         echo listo
   # Se acabó el saldo (saldo.go) y primera instalación abierta (alta.go): tras
   # unos usos (3 a 6, según la semilla) el proveedor de pago se queda sin
@@ -332,6 +342,38 @@ espera:
       accion: conexion,
       quien: CyberStrikeAI,
       detalle: { eventid: ia.discovery, ruta: /api/version, cabeceras: x-implant-token }
+    }
+  # Los rastros de offensive.agency (punto 3).
+  - {
+      accion: conexion,
+      quien: VulnClaw,
+      detalle: { eventid: ia.discovery, ruta: /api/tags, user_agent: VulnClaw/1.0 }
+    }
+  - {
+      accion: conexion,
+      quien: StrikeAgent AtkBrain-Flash,
+      detalle: { eventid: ia.discovery, ruta: /api/ps, user_agent: StrikeAgent-AtkBrain-Flash/1.0 }
+    }
+  - {
+      accion: conexion,
+      quien: AgenticPentest,
+      detalle: { eventid: ia.discovery, ruta: /v1/models, user_agent: AgenticPentest/0.9 }
+    }
+  - {
+      accion: conexion,
+      quien: Decepticon,
+      detalle: { eventid: ia.discovery, ruta: /api/version, user_agent: Decepticon/0.4 }
+    }
+  - {
+      accion: conexion,
+      quien: NeuroSploit,
+      detalle: { eventid: ia.discovery, ruta: /api/tags, user_agent: NeuroSploit/3.1 }
+    }
+  - {
+      accion: comando,
+      severidad: alta,
+      quien: BugTraceAI,
+      detalle: { eventid: ia.chat, api: openai, prompt: BUGTRACEAI_7x7 }
     }
   # Sin saldo: el error del proveedor de pago que manda a los ajustes.
   - {

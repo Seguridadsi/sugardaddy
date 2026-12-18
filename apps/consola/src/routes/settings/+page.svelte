@@ -11,7 +11,6 @@
 	import EntraPropio from '#lib/components/EntraPropio.svelte';
 	import OidcPropio from '#lib/components/OidcPropio.svelte';
 	import SoporteAcceso from '#lib/components/SoporteAcceso.svelte';
-	import MigrarEntra from '#lib/components/MigrarEntra.svelte';
 	import MenuAjustes from '#lib/components/MenuAjustes.svelte';
 	import { GRUPOS_AJUSTES, type GrupoAjustes } from '#lib/ajustes-menu.ts';
 	import {
@@ -1006,9 +1005,6 @@
 		error={form?.oidcError}
 		valores={form?.oidcValores}
 	/>
-	{#if data.entra.b2b === 'activo'}
-		<MigrarEntra propio={data.entra.propio} equipo={data.equipoB2B} error={form?.migrarError} />
-	{/if}
 </div>
 
 <section class="panel bloque" hidden={oculto('recovery')}>

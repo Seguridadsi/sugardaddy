@@ -9,10 +9,11 @@
 import { motivo, validarParametros } from '@sugardaddy/contrato';
 import type { Honeycosa } from '@sugardaddy/contrato';
 import { SIN_IDENTIFICADOR, identificador } from '#lib/identificador.ts';
-import { darDeAlta, type FalloAlta } from './alta';
+import { darDeAlta, puertosLibresEn, type FalloAlta } from './alta';
 import { coberturaLicencia } from './candado';
 import { trampasAutorizadas } from './catalogo';
 import { existeTrampa } from './consultas';
+import { propuestasDeAlta } from './identidad';
 
 export type ModuloParaAlta =
 	{ ok: true; h: Honeycosa } | { ok: false; estado: 403 | 404; error: string };
@@ -76,9 +77,15 @@ export async function comprobarPedido(
 		errores.push('Identifier: a honeypot with that name already exists');
 	if (!nombre) errores.push('Display name: required');
 	if (!p.destino) errores.push('Target: choose where to deploy it');
-	const v = validarParametros(h.parametros, p.valores);
+	const valores = await conDefectos(h, p);
+	const v = validarParametros(h.parametros, valores);
 	if (!v.ok) errores.push(...v.errores);
 	if (!v.ok || errores.length) return { ok: false, id, errores };
+	/* El puerto que no se indicó y que choca en ese destino: uno libre, no el del módulo. */
+	if (p.destino) {
+		const libres = await puertosLibresEn(h, p.destino, v.valor, p.via, p.escucha.trim() || null);
+		for (const [k, n] of Object.entries(libres)) if (!Object.hasOwn(p.valores, k)) v.valor[k] = n;
+	}
 	return {
 		ok: true,
 		valor: {
@@ -91,6 +98,40 @@ export async function comprobarPedido(
 			...(p.plantilla ? { plantilla: p.plantilla } : {})
 		}
 	};
+}
+
+/*
+ * Lo que el formulario manda siempre y un guion o la API no: los parámetros que
+ * el módulo propone por su cuenta (x-aleatorio: la semilla de WireGuard, el
+ * usuario y el token canario; y los nombres del dominio del cliente) y los
+ * textos opcionales sin valor por defecto, que valen vacíos. Solo lo que no
+ * se indicó: lo que el cliente escribe, tal cual.
+ */
+export async function conDefectos(h: Honeycosa, p: PedidoAlta): Promise<Record<string, string>> {
+	const valores = { ...p.valores };
+	const props = h.parametros.properties as Record<
+		string,
+		{ type?: string; default?: unknown; pattern?: string; minLength?: number; enum?: unknown[] }
+	>;
+	const propuestas = p.destino ? await propuestasDeAlta(h, p.destino) : {};
+	for (const [k, def] of Object.entries(props)) {
+		if (Object.hasOwn(valores, k)) continue;
+		if (Object.hasOwn(propuestas, k)) valores[k] = propuestas[k];
+		else if (def.type === 'string' && def.default === undefined && admiteVacio(def))
+			valores[k] = '';
+	}
+	return valores;
+}
+
+/* Si el texto vacío cumple el parámetro (patrón, longitud mínima y opciones). */
+function admiteVacio(def: { pattern?: string; minLength?: number; enum?: unknown[] }): boolean {
+	if ((def.minLength ?? 0) > 0) return false;
+	if (def.enum && !def.enum.includes('')) return false;
+	try {
+		return def.pattern === undefined || new RegExp(def.pattern, 'u').test('');
+	} catch {
+		return false;
+	}
 }
 
 /* Comprobar y guardar con el elector: lo mismo que pulsar «Deploy» en el formulario. */

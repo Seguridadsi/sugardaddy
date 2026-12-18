@@ -13,7 +13,7 @@
 import { and, eq, like, ne, sql } from 'drizzle-orm';
 import { honeycosas } from './catalogo';
 import { db, schema as s } from './db';
-import { identidad } from './identidad';
+import { semillaDelNodo } from './identidad';
 import { credencialDe, usaCredencialDelMundo, type Acceso } from './mundo';
 
 type Bd = Pick<typeof db, 'select'>;
@@ -30,8 +30,8 @@ export async function prepararCadena(sensor: string) {
 		JSON.stringify(catalogo.get(f.modulo) ?? {}).includes('${sd.mundo}')
 	);
 	if (!repartido) return async () => null;
-	const { semilla } = await identidad();
-	const sem = semilla ?? `sensor:${sensor}`;
+	/* La misma que reparte el plan (sensor.ts): la de la instalación. */
+	const sem = await semillaDelNodo();
 	const accesos = new Map<string, { acceso: Acceso; cebo: boolean }>();
 	for (const f of filas) {
 		const parametros = (f.parametros ?? {}) as Record<string, unknown>;

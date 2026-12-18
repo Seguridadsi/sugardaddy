@@ -102,6 +102,8 @@ export const DESCRIPCION: Record<Herramienta, string> = {
 const RUTAS: [RegExp, Herramienta][] = [
 	[/^\/sensors$/, 'list_sensors'],
 	[/^\/sensors\/[^/]+$/, 'sensor_health'],
+	[/^\/deployments$/, 'deploy_decoys'],
+	[/^\/deployments\/validate$/, 'draft_deployment'],
 	[/^\/decoys$/, 'list_artifacts'],
 	[/^\/decoys\/[^/]+$/, 'get_decoy'],
 	[/^\/stats$/, 'event_stats'],

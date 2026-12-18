@@ -300,8 +300,7 @@ also reach you wherever you work. [Talk to SeguridadSI](https://www.seguridadsi.
 
 Everything can be **built from the repository's source**, without depending on any
 registry or any SeguridadSI infrastructure. To check what we publish, use the signed
-provenance below (see Risk-05 in the
-[threat model](https://github.com/Seguridadsi/sugardaddy/blob/main/THREATMODEL.md)). The node's three images
+provenance below. The node's three images
 are built by `despliegue/nodo/construir-imagenes-local.sh` (the assistant only does it when
 the signed images cannot be used). The SSH
 decoy is also built from its source (`modulos/trampas/cowrie/imagen/`). The

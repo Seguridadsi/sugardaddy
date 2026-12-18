@@ -37,11 +37,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
 		});
 		afterAll(limpiar);
 
-		const entra = async (token: string) => {
+		const entra = async (token: string, headers: Record<string, string> = {}) => {
 			try {
 				const x = await sensorDe(
 					new Request('http://consola/api/sensor/plan', {
-						headers: { authorization: `Bearer ${token}` }
+						headers: { ...headers, authorization: `Bearer ${token}` }
 					})
 				);
 				return x.id;
@@ -54,6 +54,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
 			const nuevo = (await prepararToken(QUIEN, SENSOR))!;
 			expect(await entra(VIEJO)).toBe(SENSOR);
 			expect(await entra(VIEJO)).toBe(SENSOR);
+			const [f] = await db.select().from(s.sensores).where(eq(s.sensores.id, SENSOR));
+			expect(f.claveHash).toBe(hash(VIEJO));
+			expect(f.claveHashSiguiente).toBe(hash(nuevo));
+		});
+
+		it('un certificado rechazado deja intactos los dos tokens', async () => {
+			await db.update(s.sensores).set({ remoto: true }).where(eq(s.sensores.id, SENSOR));
+			const nuevo = (await prepararToken(QUIEN, SENSOR))!;
+			expect(
+				await entra(nuevo, { 'x-sugardaddy-mtls': '1', 'x-sugardaddy-certificado': 'a'.repeat(64) })
+			).toBe(401);
 			const [f] = await db.select().from(s.sensores).where(eq(s.sensores.id, SENSOR));
 			expect(f.claveHash).toBe(hash(VIEJO));
 			expect(f.claveHashSiguiente).toBe(hash(nuevo));

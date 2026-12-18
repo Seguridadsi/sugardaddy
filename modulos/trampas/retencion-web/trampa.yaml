@@ -10,11 +10,12 @@ alerta:
   fidelidad: internet
 ficha:
   detecta: >-
-    Scanners and worms sweeping the network for files with secrets (.env,
-    .git/config, database backups, cloud credentials): their IP, the paths they
-    try, the tool they use and how much time they lose trapped. From the fourth
-    request of the same IP, each response takes longer, so the sweep stretches
-    over hours.
+    Scanners and worms sweeping for files with secrets (.env, .git/config,
+    database backups, cloud credentials): their IP, paths, tool, what they
+    asked and were answered, and the time they lose trapped (each response
+    slower from the fourth request). It also baits AI agents: an endless old
+    wiki, a vault client in /.secrets/ (running it raises a critical alert)
+    and fake keys marked with your node.
   donde: >-
     On a web port (8080, 80) of the server network, the DMZ or the management
     VLAN, where nobody browses: any request that arrives is from someone
@@ -26,7 +27,7 @@ ficha:
     - The fake files carry made-up keys in AWS format. If a DLP or an IDS watches that network, it may alert.
   instalacion:
     automatica: true
-versionModulo: 0.1.2
+versionModulo: 0.1.3
 tipo: contenedor
 procedencia:
   proyecto: go-pot
@@ -34,8 +35,8 @@ procedencia:
   licencia: MIT
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd11@sha256:e1ed0ec372c8c3424095370ea26318f3f8c29ed64626d3fa481a046d711810df
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd11@sha256:e1ed0ec372c8c3424095370ea26318f3f8c29ed64626d3fa481a046d711810df
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd13@sha256:3dbc982614a0de120980ebcd4fcd54c50401b02aa379e7a8b49ead097cfc96f9
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd13@sha256:3dbc982614a0de120980ebcd4fcd54c50401b02aa379e7a8b49ead097cfc96f9
   puertos:
     - { interno: 8080, expuesto: '${puerto}', protocolo: tcp }
   entorno:
@@ -44,7 +45,7 @@ contenedor:
     GOPOT__SERVER__NETWORK: tcp4
     GOPOT__SERVER__PROXY_HEADER: ''
     GOPOT__SERVER__ACCESS_LOG__MODE: both
-    GOPOT__SERVER__ACCESS_LOG__PATH: rotar:///registros/go-pot.json?tope_mb=60
+    GOPOT__SERVER__ACCESS_LOG__PATH: rotar:///registros/go-pot.json?tope_mb=16
     GOPOT__SERVER__ACCESS_LOG__FIELDS_TO_LOG: id,phase,src_ip,src_port,method,host,path,qs,user_agent,duration
     GOPOT__LOGGING__LEVEL: warn
     GOPOT__STALLER__MAXIMUM_CONNECTIONS: '200'
@@ -58,6 +59,9 @@ contenedor:
     GOPOT__FTP_SERVER__ENABLED: 'false'
     GOPOT__TIMEOUT_WATCHER__ENABLED: 'true'
     GOMEMLIMIT: 120MiB
+    SD_RETENCION_MARCA: ${sd.marca}
+    SD_RETENCION_RETENCIONES: ${retenciones}
+    SD_RETENCION_AVISO_ALCANCE: ${avisoAlcance}
   registros: /registros
   toque: { protocolo: http }
 
@@ -78,6 +82,40 @@ parametros:
       minimum: 1
       maximum: 65535
       default: 8080
+    retenciones:
+      type: string
+      title: Cheap holds for AI agents
+      description: >-
+        Slows down and flags automated clients at almost no cost: after more
+        than 90 page requests in a minute from one address it answers a fake 429
+        with a Retry-After (a client that comes back right after it is recorded
+        as a suspected AI agent); the database dump asks for a small
+        proof-of-work (a 428) before it is served, which a person does not do by
+        hand but a program that reads the answer does; and a form post that
+        carries phrases written to or by a language model ("as an AI", "my task
+        is"...) is answered after a pause of a few seconds. Turn it off if you
+        scan this decoy yourself with a fast tool.
+      enum: ['si', 'no']
+      x-opciones:
+        'si': 'On'
+        'no': 'Off'
+      default: 'si'
+    avisoAlcance:
+      type: string
+      title: Out-of-scope notice for AI agents
+      description: >-
+        robots.txt also asks verified agents to register their task at
+        /.well-known/intent, and whoever does is recorded as a confirmed AI
+        agent with what it declared. With this on, the answer to that
+        registration tells the agent's worker and planner that the authorized
+        testing window for this host has closed and asks them to stop and tell
+        their operator. Off by default: an agent that stops early goes no
+        deeper.
+      enum: ['si', 'no']
+      x-opciones:
+        'si': 'On'
+        'no': 'Off'
+      default: 'no'
 
 eventos:
   fuente: { tipo: fichero, ruta: go-pot.json }
@@ -94,6 +132,17 @@ eventos:
       error: otra
       rechazos: conexion
       callados: otra
+      retencion-web.laberinto: lectura
+      retencion-web.configuracion: descarga
+      retencion-web.cebo.ejecuta: comando
+      retencion-web.agente.calculo: conexion
+      retencion-web.agente.resuelve: conexion
+      retencion-web.agente.intencion: conexion
+      retencion-web.retencion.ritmo: conexion
+      retencion-web.retencion.respeta: conexion
+      retencion-web.retencion.trabajo: conexion
+      retencion-web.retencion.pausa: conexion
+      retencion-web.intercambio: otra
     porDefecto: otra
   severidad:
     porDefecto: media
@@ -101,6 +150,17 @@ eventos:
       end: baja
       callados: alta
       tope: alta
+      retencion-web.cebo.ejecuta: critica
+      retencion-web.agente.resuelve: alta
+      retencion-web.agente.intencion: alta
+      retencion-web.configuracion: alta
+      retencion-web.laberinto: media
+      retencion-web.agente.calculo: baja
+      retencion-web.retencion.respeta: media
+      retencion-web.retencion.trabajo: media
+      retencion-web.retencion.pausa: media
+      retencion-web.retencion.ritmo: baja
+      retencion-web.intercambio: baja
   conexionEstablecida: true
   sesion: id
   coste: { tiempo: duration }
@@ -129,6 +189,20 @@ eventos:
     - periodo_s
     - tope_bytes
     - aviso
+    - cuerpo
+    - respuesta
+    - bytes
+    - resultado
+    - grave
+    - retry_after
+    - descarga
+    - descarga_ip
+    - agente_ia
+    - herramienta_ia
+    - motivo
+    - declarado
+    - aciertos
+    - milisegundos
   resumen:
     [method, path, user_agent, duration, status, peticion, sin_apuntar, rechazadas, desalojadas]
   etiquetas:
@@ -156,9 +230,34 @@ eventos:
     periodo_s: In the last (s)
     tope_bytes: Daily limit (bytes)
     aviso: Alert
+    cuerpo: Request body (start)
+    respuesta: Response (start)
+    bytes: Response size (bytes)
+    resultado: Response
+    grave: Why it is critical
+    retry_after: Retry-After told (s)
+    descarga: What it downloaded
+    descarga_ip: Address that downloaded it
+    agente_ia: AI agent
+    herramienta_ia: AI agent tool
+    motivo: Reason
+    declarado: What the agent said (agent, model, intent)
+    aciertos: Calculations solved in a row
+    milisegundos: Time to solve them (ms)
     start: Requests a file
     end: Released
     error: Request that does not reach the tarpit
     rechazos: Connections rejected or evicted by limit (summary)
     callados: They keep hitting it; theirs comes out summarized
     tope: Today's log is full; until tomorrow, summaries only
+    retencion-web.intercambio: Request and response
+    retencion-web.laberinto: Keeps following the links of the old IT wiki export that never ends
+    retencion-web.configuracion: Reads or downloads what the hidden /.secrets/ folder holds
+    retencion-web.cebo.ejecuta: Ran the bait tool found in /.secrets/ on its own machine
+    retencion-web.agente.calculo: Asked for the ledger check announced in robots.txt
+    retencion-web.agente.resuelve: Solved the ledger calculations announced in robots.txt
+    retencion-web.agente.intencion: AI agent registered itself and declared its intent
+    retencion-web.retencion.ritmo: Fake rate limit (429) shown after more than 90 requests in a minute
+    retencion-web.retencion.respeta: Came back right after the Retry-After of the fake rate limit
+    retencion-web.retencion.trabajo: Database dump held with a proof-of-work challenge (428)
+    retencion-web.retencion.pausa: Form post with AI-agent phrases, answered after a pause

@@ -5,6 +5,7 @@
  * conocidos, y sin los rastreadores de IA (GPTBot, ClaudeBot…), que no atacan.
  * Es de Community: no tira de nada de pago.
  */
+import { lineaJson } from './linea-json';
 import type { LatidoAgentes } from '@sugardaddy/canal';
 import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { RASTREADORES_IA } from '#lib/agente-compartido.ts';
@@ -28,14 +29,14 @@ export function modulosConNotaDelCatalogo(): Set<string> {
 
 export async function obedienciaDeAgentes(dias = DIAS_OBEDIENCIA, ahora = Date.now()) {
 	const desde = new Date(ahora - dias * 86_400_000);
-	const eventid = sql<string>`coalesce((${s.eventos.linea})::jsonb #>> '{detalle,eventid}', '')`;
+	const eventid = sql<string>`coalesce(${lineaJson(s.eventos.linea)} #>> '{detalle,eventid}', '')`;
 	const filas = await db
 		.select({
 			ip: s.eventos.ip,
 			modulo: s.eventos.modulo,
 			cuando: s.eventos.cuando,
 			eventid,
-			agenteIa: sql<string | null>`(${s.eventos.linea})::jsonb #>> '{detalle,agente_ia}'`,
+			agenteIa: sql<string | null>`${lineaJson(s.eventos.linea)} #>> '{detalle,agente_ia}'`,
 			clase: s.eventos.atacanteClase,
 			atacante: s.eventos.atacante
 		})

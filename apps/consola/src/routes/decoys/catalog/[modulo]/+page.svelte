@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import LogoTrampa from '#lib/components/LogoTrampa.svelte';
+	import RequisitosDeFicha from '#lib/components/RequisitosDeFicha.svelte';
 	import { licenciaVisible, nombreTipo } from '#lib/formato.ts';
 	import { iconoTrampa } from '#lib/logos.ts';
 	import { puede } from '#lib/permisos.ts';
@@ -45,6 +46,7 @@
 	<div class="principal">
 		{#if m.ficha}
 			<section class="panel bloque">
+				<RequisitosDeFicha requisitos={data.requisitos} {opera} />
 				<h2>What it detects</h2>
 				<p>{m.ficha.detecta}</p>
 				<h2>Where to deploy it</h2>

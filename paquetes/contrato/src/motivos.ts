@@ -15,6 +15,7 @@ export type CodigoMotivo =
 	| 'modulo.sin-vias'
 	| 'modulo.via-desaparecida'
 	| 'licencia.sin'
+	| 'licencia.espera'
 	| 'licencia.caducada'
 	| 'licencia.revocada'
 	| 'licencia.sin-registro'
@@ -22,6 +23,7 @@ export type CodigoMotivo =
 	| 'registro.caducado'
 	| 'partner.caducado'
 	| 'partner.retirado'
+	| 'partner.revocado'
 	| 'parametros.invalidos'
 	| 'ejecutor.desconocido'
 	| 'destino.inactivo'
@@ -79,6 +81,11 @@ export const MOTIVOS: Readonly<Record<CodigoMotivo, { texto: string; remedio?: s
 		},
 		/* Trampas de pago cuyo candado (la licencia) no las deja arrancar (docs/diseno/licencias-de-pago.md). */
 		'licencia.sin': { texto: 'This Cloud honeypot is not included in your license.' },
+		/* Cloud sin ninguna licencia todavía: SeguridadSI la emite tras el primer latido del nodo. */
+		'licencia.espera': {
+			texto:
+				'Waiting for your Cloud license: SeguridadSI issues it after this node first reports in, and it arrives here on its own. Nothing is wrong with this honeypot.'
+		},
 		'licencia.caducada': {
 			texto: 'Your Cloud license has expired: new Cloud honeypots wait until it is renewed.'
 		},
@@ -102,6 +109,10 @@ export const MOTIVOS: Readonly<Record<CodigoMotivo, { texto: string; remedio?: s
 		'partner.retirado': {
 			texto:
 				'Partner {partner} no longer distributes its honeypots to this node: they are stopped. Contact your partner.'
+		},
+		'partner.revocado': {
+			texto:
+				'SeguridadSI has revoked the decoy certificate of partner {partner}: its honeypots are stopped. Contact your partner.'
 		},
 		'parametros.invalidos': { texto: '{errores}' },
 		'ejecutor.desconocido': {

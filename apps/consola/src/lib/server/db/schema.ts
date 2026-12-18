@@ -1403,7 +1403,8 @@ export const artefactos = pgTable(
 		evento: uuid('evento')
 			.notNull()
 			.references(() => eventos.id, { onDelete: 'cascade' }),
-		tipo: text('tipo', { enum: ['descarga', 'escritura'] }).notNull(),
+		/* ttylog: la grabación de la terminal de una sesión (grabacion-sesiones.md). */
+		tipo: text('tipo', { enum: ['descarga', 'escritura', 'ttylog'] }).notNull(),
 		nombre: text('nombre'),
 		sha256: text('sha256'),
 		bytes: bigint('bytes', { mode: 'number' }),

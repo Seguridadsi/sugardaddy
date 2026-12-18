@@ -31,8 +31,7 @@ import {
 import { db, schema as s } from '../db';
 import { auditar } from '../consultas';
 import { cifrar, descifrar, estadoClave, final } from '../secretos';
-import { retiradaB2B } from './b2b';
-import { configuradoEnEntorno, type Identidad } from './entra';
+import type { Identidad } from './entra';
 import { ROLES, type Rol } from './permisos';
 import { loginLocalHabilitado } from './local';
 
@@ -257,8 +256,7 @@ export async function quitarOidc(
 	if (!g) return { ok: true };
 	const [entra] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'entra_propio'));
 	const entraActivo = !!(entra?.valor as { activo?: boolean } | undefined)?.activo;
-	const b2b = configuradoEnEntorno() && !(await retiradaB2B());
-	if (g.activo && !loginLocalHabilitado() && !entraActivo && !b2b)
+	if (g.activo && !loginLocalHabilitado() && !entraActivo)
 		return {
 			ok: false,
 			error:

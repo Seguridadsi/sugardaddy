@@ -48,5 +48,19 @@ if [[ -z "$linea_umask" || -z "$linea_env" || $linea_umask -ge $linea_env || $li
 	mal "el umask 077 de instalar.sh no está antes de crear el primer .env.tmp (umask: ${linea_umask:-ninguno}, primer .env.tmp: ${linea_primer_tmp:-?})"
 fi
 
+# 3. versiones.env de una instalación limpia lleva también las imágenes de la versión firmada que
+#    imagenes.env no trae (EXO_IMAGEN…), y nada que no sea de esta versión o no vaya por digest.
+py="$(sed -n "/<<'PY' || true\$/,/^PY\$/p" "$SCRIPT" | sed '1d;$d')"
+[[ -n "$py" ]] || mal "instalar.sh no completa versiones.env con las imágenes de la versión firmada"
+H="$(printf 'a%.0s' {1..64})"
+cat > "$T/firmada.json" <<JSON
+{"release": "{\"version\":\"1.2.3\",\"servicios\":{\"consola\":\"r.azurecr.io/c@sha256:$H\",\"sensor\":\"r.azurecr.io/s@sha256:$H\",\"sd-motor\":\"r.azurecr.io/s@sha256:$H\",\"exo\":\"r.azurecr.io/sugardaddy-exo@sha256:$H\",\"malo\":\"r.azurecr.io/m:latest\"}}"}
+JSON
+salida="$(python3 -I -c "$py" "$T/firmada.json" 1.2.3)"
+grep -qx "EXO_IMAGEN=r.azurecr.io/sugardaddy-exo@sha256:$H" <<< "$salida" || mal "falta EXO_IMAGEN: $salida"
+grep -qx "SD_MOTOR_IMAGEN=r.azurecr.io/s@sha256:$H" <<< "$salida" || mal "falta SD_MOTOR_IMAGEN: $salida"
+grep -qE '^(CONSOLA|SENSOR|MALO)_IMAGEN' <<< "$salida" && mal "sobran imágenes: $salida"
+[[ -z "$(python3 -I -c "$py" "$T/firmada.json" 9.9.9)" ]] || mal "se escriben imágenes de otra versión"
+
 [[ $MAL == 0 ]] && echo "TODO BIEN"
 exit $MAL

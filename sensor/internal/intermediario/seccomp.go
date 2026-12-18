@@ -18,7 +18,9 @@ import (
 // observada si el perfil común las deja.
 var llamadasSiempre = []string{
 	"brk", "clock_gettime", "clock_nanosleep", "close", "exit", "exit_group", "futex",
-	"getpid", "gettid", "madvise", "mmap", "mprotect", "munmap", "nanosleep", "restart_syscall",
+	"getpid", "gettid", "madvise", "mmap", "mprotect", "munmap", "nanosleep",
+	"renameat", // os.Rename al rotar el registro de madrugada, fuera del banco
+	"restart_syscall",
 	"rt_sigaction", "rt_sigprocmask", "rt_sigreturn", "sched_yield", "sigaltstack", "tgkill",
 }
 

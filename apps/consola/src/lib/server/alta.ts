@@ -16,6 +16,7 @@ import {
 	elegir,
 	motivo,
 	proyectarParaSensor,
+	puertosLibres,
 	puertosPublicados,
 	tipoEvento,
 	validarParametros,
@@ -54,6 +55,7 @@ import {
 	type Tx
 } from './destinos';
 import { DONDE_MANUAL, generarPasos, objetivosDe, opcionesDeObjetivo } from './pasos';
+import { opcionesDeProducto } from './fichas-productos';
 import { abrirColocacion, actualizarPendiente, ubicacionDe } from './colocaciones';
 import { colocarPorConector } from './conector-ficheros';
 import { sellarPasos } from './sello-pasos';
@@ -282,10 +284,37 @@ export async function formaEn(h: Honeycosa, destino: string, preferida?: string)
 		bloqueo: via ? bloqueoDeAlta(via.ejecutor, d) : null,
 		manifiesto,
 		pasos: via?.ejecutor === 'manual@1' ? pasosDeVia(h, via) : null,
-		objetivos: opcionesDeObjetivo(h, contexto.trampas),
+		objetivos: { ...opcionesDeObjetivo(h, contexto.trampas), ...(await opcionesDeProducto(h)) },
 		/* Las direcciones de esa máquina entre las que elegir dónde escucha; vacía si no se elige. */
 		direcciones: via ? direccionesParaElegir(via, d) : []
 	};
+}
+
+/*
+ * Para los puertos que el cliente puede cambiar y que hoy chocan en ese
+ * destino (otra trampa, la máquina o la consola), uno libre que valga
+ * (puertosLibres del contrato). Con ~20 trampas en una IP, el defecto de
+ * cada módulo choca enseguida: la consola propone en vez de dejar adivinar.
+ * Vacío si no hay choque, si la vía no es de contenedor o no hay destino.
+ */
+export async function puertosLibresEn(
+	h: Honeycosa,
+	destino: string,
+	parametros: Record<string, unknown>,
+	preferida?: string,
+	escucha?: string | null
+): Promise<Record<string, number>> {
+	const f = await leerDestino(db, destino);
+	if (!f) return {};
+	const d = destinoDelElector(f.destino, f.sensor);
+	const contexto = await contextoEn(db, d.id, {
+		...(preferida ? { preferida } : {}),
+		...(escucha === undefined ? {} : { escucha })
+	});
+	const e = elegir({ honeycosa: h, destino: d, parametros: { modo: 'sondeo' }, contexto });
+	const via = e.elegida ? viaDe(h, e.elegida.via) : preferida ? viaDe(h, preferida) : undefined;
+	if (via?.ejecutor !== 'contenedor@1') return {};
+	return puertosLibres(via.carga as CargaContenedor, parametros, d, contexto);
 }
 
 /*

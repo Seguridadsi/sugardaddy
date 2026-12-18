@@ -39,7 +39,7 @@ func TestPerfilPropioSoloEstrecha(t *testing.T) {
 	if p.DefaultAction != "SCMP_ACT_ERRNO" {
 		t.Fatal(p.DefaultAction)
 	}
-	for _, n := range []string{"read", "write", "epoll_pwait", "exit_group", "futex", "clone"} {
+	for _, n := range []string{"read", "write", "epoll_pwait", "exit_group", "futex", "renameat", "clone"} {
 		if por[n] != "SCMP_ACT_ALLOW" {
 			t.Errorf("%s tendría que pasar (%q)", n, por[n])
 		}

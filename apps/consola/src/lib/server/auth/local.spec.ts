@@ -104,25 +104,26 @@ describe('interruptor del login local', () => {
 		expect(loginLocalHabilitado()).toBe(true);
 	});
 
-	it('un nodo Cloud sin el Entra de SeguridadSI lo tiene encendido aunque falte LOGIN_LOCAL', () => {
+	it('un nodo Cloud lo tiene encendido aunque falte LOGIN_LOCAL', () => {
 		env.EDICION = 'cloud';
 		expect(loginLocalHabilitado()).toBe(true);
 		env.LOGIN_LOCAL = '0';
 		expect(loginLocalHabilitado()).toBe(false);
+	});
+
+	it('en Cloud con ENTRA_* del modelo antiguo en el entorno y sin LOGIN_LOCAL sigue encendido', () => {
+		env.EDICION = 'cloud';
 		delete env.LOGIN_LOCAL;
-		Object.assign(env, {
+		const antiguos = {
 			ENTRA_TENANT_ID: 't',
 			ENTRA_CLIENT_ID: 'c',
-			ENTRA_CLIENT_SECRET: 's',
-			ENTRA_GRUPO_CLIENTE: 'g'
-		});
-		expect(loginLocalHabilitado()).toBe(false);
-		for (const k of [
-			'ENTRA_TENANT_ID',
-			'ENTRA_CLIENT_ID',
-			'ENTRA_CLIENT_SECRET',
-			'ENTRA_GRUPO_CLIENTE'
-		])
-			delete env[k];
+			ENTRA_CLIENT_SECRET: 's'
+		};
+		Object.assign(env, antiguos);
+		try {
+			expect(loginLocalHabilitado()).toBe(true);
+		} finally {
+			for (const k of Object.keys(antiguos)) delete env[k];
+		}
 	});
 });
