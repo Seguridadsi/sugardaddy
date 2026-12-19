@@ -39,6 +39,10 @@ type Plan struct {
 	// internet: contesta con la IP desde la que le llega la petición (ver
 	// cmd/sensor/ip_publica.go). Vacía, o una consola anterior: no pregunta.
 	IPPublicaEn string `json:"ipPublicaEn,omitempty"`
+	// Simulacion: el ejercicio de simulación de adversarios en curso (solo Cloud,
+	// docs/diseno/simulador.md). nil, o una consola anterior: ninguno, y el sensor
+	// retira el simulador que hubiera.
+	Simulacion *Simulacion `json:"simulacion,omitempty"`
 	// Senuelos es el nombre de Trampas en las consolas anteriores a la 0.8.0.
 	Senuelos    []TrampaPlan `json:"senuelos"`
 	Descartados []struct {
@@ -222,4 +226,81 @@ type SegunCampo struct {
 type SegunCampoBool struct {
 	Campo   string          `json:"campo"`
 	Valores map[string]bool `json:"valores"`
+}
+
+// Simulacion es un ejercicio contra las trampas del propio nodo (docs/diseno/simulador.md).
+// La consola dice qué prueba (del catálogo firmado), contra qué trampas del plan y hasta
+// cuándo; el sensor saca él mismo los destinos de su plan, y sd-motor solo crea el
+// simulador con la orden de activación firmada fuera del panel.
+type Simulacion struct {
+	// Ejercicio: su id en la consola (uuid).
+	Ejercicio string `json:"ejercicio"`
+	// Marca: 16 hex al azar, por ejercicio. Va en lo que manda el simulador (usuario,
+	// agente, versión del cliente SSH) y con ella el sensor reconoce sus eventos.
+	Marca string `json:"marca"`
+	// Hasta: RFC 3339. Como mucho 4 horas: después el simulador no existe.
+	Hasta     string               `json:"hasta"`
+	Prueba    Prueba               `json:"prueba"`
+	Objetivos []ObjetivoSimulacion `json:"objetivos"`
+	// Alcance: la fase 4. Con él, el ejercicio ataca equipos reales del cliente dentro del
+	// alcance autorizado (rangos y puertos aprobados), con cuentas de prueba; Objetivos no se
+	// usa. Vacío: fase 3 (solo las trampas del propio nodo, por Objetivos).
+	Alcance *AlcanceSimulacion `json:"alcance,omitempty"`
+	// Orden: la orden de activación firmada con la clave `delegaciones`, tal cual
+	// ({orden, firma, firmas}). El sensor no la verifica: la pasa a sd-motor.
+	Orden json.RawMessage `json:"orden,omitempty"`
+	// ClaveRegistro: con ella el simulador marca los secretos en su registro exacto
+	// (SD_CLAVE_REGISTRO, 64 hex). Sin ella, el simulador no tapa nada que no sepa tapar solo.
+	ClaveRegistro string `json:"claveRegistro,omitempty"`
+}
+
+// ObjetivoSimulacion: una trampa del plan y, si se dice, su puerto interno (del manifiesto).
+type ObjetivoSimulacion struct {
+	Trampa  string `json:"trampa"`
+	Interno int    `json:"interno,omitempty"`
+}
+
+// AlcanceSimulacion: el alcance autorizado de un ejercicio de fase 4 (docs/diseno/
+// simulacion-adversarios.md). Rangos y Puertos son lo aprobado (van al cortafuegos del
+// simulador y validan los destinos); Destinos son los «IPv4:puerto» concretos que se atacan,
+// todos dentro de Rangos y Puertos; Cuentas son cuentas de prueba (nunca reales).
+type AlcanceSimulacion struct {
+	Rangos   []string           `json:"rangos"`
+	Puertos  []int              `json:"puertos"`
+	Destinos []string           `json:"destinos"`
+	Cuentas  []CuentaSimulacion `json:"cuentas,omitempty"`
+}
+
+// CuentaSimulacion: una cuenta de prueba. ClaveCifrada solo la llevan las formas que la
+// necesitan: la consola la cifra para este sensor (simulacion.DescifrarClave) y nunca viaja ni
+// se guarda en claro en el plan.
+type CuentaSimulacion struct {
+	Usuario      string `json:"usuario"`
+	Dominio      string `json:"dominio"`
+	ClaveCifrada string `json:"claveCifrada,omitempty"`
+}
+
+// Prueba es lo que el sensor recibe de un módulo «prueba» (paquetes/contrato,
+// prueba.schema.json): solo datos. La forma es una de la lista cerrada que implementa la
+// imagen sd-simulador; ningún comando sale del módulo. Su huella va en el catálogo firmado.
+type Prueba struct {
+	ID         string           `json:"id"`
+	Tipo       string           `json:"tipo"`
+	Version    int              `json:"version"`
+	Tecnica    string           `json:"tecnica"`
+	Objetivo   string           `json:"objetivo"`
+	Forma      string           `json:"forma"`
+	Parametros ParametrosPrueba `json:"parametros"`
+}
+
+// ParametrosPrueba: los de todas las formas; cada forma usa los suyos (acotados en el
+// esquema y otra vez en sd-motor y en la imagen).
+type ParametrosPrueba struct {
+	Intentos int    `json:"intentos,omitempty"`
+	PausaMs  int    `json:"pausaMs,omitempty"`
+	Ruta     string `json:"ruta,omitempty"`
+	Metodo   string `json:"metodo,omitempty"`
+	// Fase 4: el dominio del directorio (LDAP, Kerberos) y, para kerberoasting, los SPN.
+	Dominio string   `json:"dominio,omitempty"`
+	Spns    []string `json:"spns,omitempty"`
 }

@@ -324,3 +324,56 @@ export interface ManifiestoRespuesta {
 	secretos?: { id: Slug; descripcion: string; obligatorio?: boolean }[];
 	parametros: EsquemaParametros;
 }
+
+/*
+ * Módulo «prueba» (simulación de adversarios, docs/diseno/simulador.md): solo
+ * datos. La forma es una de la lista cerrada que implementa la imagen
+ * sd-simulador; el módulo no trae órdenes ni guiones.
+ */
+export type FormaPrueba =
+	| 'descubrir-puertos'
+	| 'login-ssh'
+	| 'peticion-http'
+	// Fase 4: técnicas de red contra equipos del cliente dentro del alcance autorizado.
+	| 'escaneo-puertos'
+	| 'enumerar-ldap'
+	| 'rociar-ldap'
+	| 'enumerar-smb'
+	| 'asrep-roasting'
+	| 'rociar-kerberos'
+	| 'kerberoasting';
+/* trampa-propia: fase 3 (las trampas del nodo). alcance-autorizado: fase 4 (red del cliente). */
+export type ObjetivoPrueba = 'trampa-propia' | 'alcance-autorizado';
+export type EtapaPrueba =
+	'prevencion' | 'registro' | 'deteccion-local' | 'alerta-importada' | 'incidente' | 'confirmacion';
+export interface ParametrosPrueba {
+	intentos?: number;
+	pausaMs?: number;
+	ruta?: string;
+	metodo?: 'GET' | 'HEAD';
+	// Fase 4: el dominio del directorio (LDAP, Kerberos) y, para kerberoasting, los SPN.
+	dominio?: string;
+	spns?: string[];
+}
+export interface ManifiestoPrueba {
+	version: 1;
+	id: Slug;
+	tipo: 'prueba';
+	nombre: string;
+	descripcion: string;
+	tecnica: { id: string; nombre: string; tactica: Slug };
+	objetivo: ObjetivoPrueba;
+	forma: FormaPrueba;
+	parametros: ParametrosPrueba;
+	expectativas: { etapa: EtapaPrueba; plazoMin?: number }[];
+}
+/* Lo que recibe el sensor (plan.Prueba en Go): de su huella sale la entrada del catálogo firmado. */
+export interface PruebaSensor {
+	id: Slug;
+	tipo: 'prueba';
+	version: 1;
+	tecnica: string;
+	objetivo: ObjetivoPrueba;
+	forma: FormaPrueba;
+	parametros: ParametrosPrueba;
+}

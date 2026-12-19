@@ -1,0 +1,1 @@
+CREATE INDEX "cuarentena_sensor_duplicado" ON "cuarentena" USING btree ("sensor","duplicado");

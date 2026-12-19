@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/despliegue"
 	"github.com/kinomakino/sugardaddy/sensor/internal/evento"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 	"github.com/kinomakino/sugardaddy/sensor/internal/toque"
@@ -131,21 +132,18 @@ func valido(o plan.Toque) bool {
 // consola cómo ha ido cada uno. Se apunta antes de conectar: el evento puede
 // escribirse antes de que vuelva el Dial.
 //
-// Solo a trampas del plan desplegado, como mucho toquesPorPlan, y sin contar a la consola
-// el texto del error, solo si se conectó, se rechazó o no contestó: una consola tomada no
-// usa el sensor de escáner de puertos de la red en que está (C62, ZS-12).
-func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan.TrampaPlan, informar func(context.Context, string, bool, string) error) *sync.WaitGroup {
+// Solo a trampas del plan desplegado, a su dirección y su puerto (despliegue.DestinoDeToque),
+// como mucho toquesPorPlan, y sin contar a la consola el texto del error ni la dirección,
+// solo si se conectó, se rechazó o no contestó: una consola tomada no usa el sensor de
+// escáner de puertos de la red en que está (C62, ZS-12).
+func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan.TrampaPlan, opc despliegue.Opciones, informar func(context.Context, string, bool, string) error) *sync.WaitGroup {
 	var todos sync.WaitGroup
 	turno := make(chan struct{}, toquesALaVez)
-	// La forma del toque sale del manifiesto que el sensor tiene en su plan, no
-	// de la orden: la consola solo dice a qué trampa y a qué puerto.
-	enPlan := map[string]*plan.ToqueManifiesto{}
+	// La forma del toque, la dirección y el puerto salen del plan del sensor, no
+	// de la orden: la consola solo dice a qué trampa y cuál de sus direcciones.
+	enPlan := map[string]plan.TrampaPlan{}
 	for _, sp := range trampas {
-		var f *plan.ToqueManifiesto
-		if sp.Manifiesto.Contenedor != nil {
-			f = sp.Manifiesto.Contenedor.Toque
-		}
-		enPlan[sp.ID] = f
+		enPlan[sp.ID] = sp
 	}
 	hechos := 0
 	for _, o := range ordenes {
@@ -153,7 +151,7 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan
 			slog.Warn("malformed touch", "id", o.ID, "trampa", o.Trampa)
 			continue
 		}
-		forma, esta := enPlan[o.Trampa]
+		sp, esta := enPlan[o.Trampa]
 		if !esta {
 			slog.Warn("touch to a decoy that is not in the plan: not done", "id", o.ID, "trampa", o.Trampa)
 			continue
@@ -167,19 +165,27 @@ func (t *toques) tocar(ctx context.Context, ordenes []plan.Toque, trampas []plan
 			defer todos.Done()
 			turno <- struct{}{}
 			defer func() { <-turno }()
-			a := t.apuntar(o, time.Now())
-			err := toque.Tocar(ctx, forma, o.Direccion, o.Puerto, func(p int) { t.conPuerto(a, p) })
-			detalle := ""
-			if err != nil {
-				detalle = motivoToque(err)
+			ok, detalle := false, motivoAjeno
+			if ip, puerto, esSuya := despliegue.DestinoDeToque(ctx, opc, sp, o.Direccion, o.Puerto); !esSuya {
+				slog.Warn("touch to an address or port that is not its decoy's: not done", "id", o.ID, "trampa", o.Trampa)
+			} else {
+				a := t.apuntar(o, time.Now())
+				err := toque.Tocar(ctx, sp.Manifiesto.Contenedor.Toque, ip, puerto, func(p int) { t.conPuerto(a, p) })
+				ok, detalle = err == nil, ""
+				if err != nil {
+					detalle = motivoToque(err)
+				}
 			}
-			if err := informar(ctx, o.ID, err == nil, detalle); err != nil {
+			if err := informar(ctx, o.ID, ok, detalle); err != nil {
 				slog.Warn("could not count how a touch went", "id", o.ID, "err", err)
 			}
 		}()
 	}
 	return &todos
 }
+
+// motivoAjeno: la orden no casa con la trampa del plan. Sin la dirección.
+const motivoAjeno = "not done: that address and port are not this decoy's"
 
 // motivoToque: por qué no se conectó, sin direcciones ni el texto del sistema.
 func motivoToque(err error) string {

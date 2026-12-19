@@ -31,6 +31,18 @@ describe.skipIf(!hayBase)('sondeos de las trampas que imitan un producto', () =>
 		if (hayBase) await limpiar();
 	});
 
+	it('sin trampas que imiten un producto, la marca avanza igual (no se queda en 1970)', async () => {
+		await limpiar();
+		const hayOtras = await db
+			.select({ id: s.trampas.id })
+			.from(s.trampas)
+			.where(eq(s.trampas.modulo, 'servicio-a-medida'));
+		if (hayOtras.length) return;
+		const a = await sondeosPendientes();
+		expect(a.sondeos).toEqual([]);
+		expect(Date.now() - new Date(a.hasta).getTime()).toBeLessThan(10 * 60_000);
+	});
+
 	it('agrupa lo que su ficha no conocía y avanza la marca', async () => {
 		await limpiar();
 		await db
@@ -60,6 +72,8 @@ describe.skipIf(!hayBase)('sondeos de las trampas que imitan un producto', () =>
 				linea,
 				hash: `${P}${n++}`,
 				cuando: new Date(),
+				/* Más viejo que el margen: lo de los últimos minutos entra la próxima vez. */
+				recibido: new Date(Date.now() - 10 * 60_000),
 				trampa: `${P}-${t}`,
 				modulo: 'servicio-a-medida',
 				tipo: 'red',

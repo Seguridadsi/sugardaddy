@@ -318,6 +318,20 @@ func TrampaDeIP(ip string) (string, bool) {
 	return id, ok
 }
 
+// ipPropiaDe: la IP propia ya elegida para la trampa ("" si aún no tiene),
+// sin elegir ninguna: para tocarla (DestinoDeToque), no para desplegarla.
+func ipPropiaDe(o Opciones, id string) string {
+	if o.RedPropia == nil {
+		return ""
+	}
+	if o.RedPropia.Puente != "" {
+		return o.RedPropia.IPFija
+	}
+	muIP.Lock()
+	defer muIP.Unlock()
+	return ipsPropias.por[id]
+}
+
 // IPsPropias: las IP propias elegidas hasta ahora (id → ip), para que quien
 // vigila el ARP sepa cuáles son de este sensor.
 func IPsPropias() map[string]string {

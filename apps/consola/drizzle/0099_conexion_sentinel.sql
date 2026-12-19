@@ -1,0 +1,1 @@
+ALTER TABLE "destinos" ADD COLUMN "conexion_sentinel" jsonb;

@@ -137,7 +137,7 @@ export const TABLAS_EXPORT: readonly TablaExport[] = [
 		seccion: 'configuration',
 		nombre: 'targets',
 		orden: 't.id',
-		quitar: ['conexion', 'conexion_intune']
+		quitar: ['conexion', 'conexion_intune', 'conexion_sentinel']
 	},
 	{ tabla: 'trampas', seccion: 'configuration', nombre: 'decoys', orden: 't.id' },
 	{

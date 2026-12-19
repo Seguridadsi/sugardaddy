@@ -192,17 +192,44 @@ export async function fichaDe(producto: unknown): Promise<string> {
  */
 const MARCA_SONDEOS = 'sondeos-producto-marca';
 const MAX_EVENTOS_SONDEOS = 50_000;
+const MARGEN_SONDEOS_MS = 5 * 60_000;
 
 export async function sondeosPendientes(): Promise<{ sondeos: SondeoProducto[]; hasta: string }> {
-	const [{ db, schema: s }, { and, eq, sql }, { noApartadoDeInteligencia }, { lineaJson }] =
-		await Promise.all([
-			import('./db'),
-			import('drizzle-orm'),
-			import('./inteligencia'),
-			import('./linea-json')
-		]);
+	const [
+		{ db, schema: s },
+		{ and, eq, inArray, sql },
+		{ noApartadoDeInteligencia },
+		{ lineaJson }
+	] = await Promise.all([
+		import('./db'),
+		import('drizzle-orm'),
+		import('./inteligencia'),
+		import('./linea-json')
+	]);
 	const [m] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, MARCA_SONDEOS));
 	const desde = (m?.valor as { hasta?: string } | undefined)?.hasta ?? new Date(0).toISOString();
+	/*
+	 * Se mira hasta hace unos minutos, no hasta ahora: lo que aún se esté guardando entra la
+	 * próxima vez, y la marca puede avanzar aunque no salga nada. Antes, sin ningún sondeo, la
+	 * marca se quedaba en 1970 y cada latido recorría todos los eventos abriendo el JSON de
+	 * cada línea: en un nodo con 4,7 millones, la base a tope de disco y la consola a 10 s
+	 * por pantalla (0.33.27).
+	 */
+	const corte = new Date(Date.now() - MARGEN_SONDEOS_MS);
+	const marca = corte > new Date(desde) ? corte.toISOString() : desde;
+	/* Solo las trampas que imitan un producto, por su índice; si no hay ninguna, nada que leer. */
+	const imitan = (
+		await db
+			.select({ id: s.trampas.id })
+			.from(s.trampas)
+			.where(
+				and(
+					eq(s.trampas.modulo, 'servicio-a-medida'),
+					sql`coalesce(${s.trampas.parametros} ->> 'producto', '') <> ''`
+				)
+			)
+	).map((t) => t.id);
+	if (!imitan.length) return { sondeos: [], hasta: marca };
 	const detalle = (k: string) => sql<string>`${lineaJson(s.eventos.linea)} -> 'detalle' ->> ${k}`;
 	const filas = await db
 		.select({
@@ -216,7 +243,9 @@ export async function sondeosPendientes(): Promise<{ sondeos: SondeoProducto[]; 
 		.innerJoin(s.trampas, eq(s.trampas.id, s.eventos.trampa))
 		.where(
 			and(
+				inArray(s.eventos.trampa, imitan),
 				sql`${s.eventos.recibido} > ${desde}::timestamptz`,
+				sql`${s.eventos.recibido} <= ${marca}::timestamptz`,
 				eq(s.eventos.modulo, 'servicio-a-medida'),
 				eq(s.eventos.prueba, false),
 				sql`coalesce(${s.trampas.parametros} ->> 'producto', '') <> ''`,
@@ -249,7 +278,10 @@ export async function sondeosPendientes(): Promise<{ sondeos: SondeoProducto[]; 
 		.sort((a, b) => b.ips - a.ips || b.veces - a.veces)
 		.slice(0, MAX_SONDEOS_SUBIDA);
 	/* Con el tope de filas, lo mirado llega hasta la última leída: lo demás, la próxima vez. */
-	return { sondeos, hasta: filas.at(-1)?.recibido ?? desde };
+	return {
+		sondeos,
+		hasta: filas.length === MAX_EVENTOS_SONDEOS ? filas.at(-1)!.recibido : marca
+	};
 }
 
 export async function marcarSondeos(hasta: string) {

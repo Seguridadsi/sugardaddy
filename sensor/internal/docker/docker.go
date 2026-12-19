@@ -907,6 +907,16 @@ func (c *Cliente) CrearTrampa(ctx context.Context, nombre string, config map[str
 	return r.ID, err
 }
 
+// CrearCon crea un contenedor con una cabecera para sd-motor (el simulador lleva la suya,
+// simulacion.Cabecera). Docker la ignora.
+func (c *Cliente) CrearCon(ctx context.Context, nombre string, config map[string]any, cabecera, valor string) (string, error) {
+	var r struct {
+		ID string `json:"Id"`
+	}
+	err := c.llamarCon(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(nombre), config, &r, map[string]string{cabecera: valor})
+	return r.ID, err
+}
+
 // Aislamiento pregunta a sd-motor con qué aísla las trampas (motor.aislamiento).
 // Contra Docker directamente no existe: error.
 func (c *Cliente) Aislamiento(ctx context.Context) (map[string]any, error) {

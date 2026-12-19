@@ -27,6 +27,8 @@ export const ICONOS_MENU = {
 		'M7 19h10'
 	],
 	eventos: ['M3 12h4l3 8 4-16 3 8h4'],
+	/* Un escudo con su visto: comprobar que la defensa ve lo que debe (Validation). */
+	validacion: ['M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z', 'M9 12l2 2 4-4'],
 	/* Una antena que emite: lo que entra ahora. */
 	directo: [
 		circulo(12, 12, 2),

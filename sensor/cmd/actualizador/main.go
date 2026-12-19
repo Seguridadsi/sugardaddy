@@ -15,6 +15,8 @@
 //	actualizador cortafuegos    el auxiliar del acceso a la consola por IP (docs/diseno/acceso-consola.md)
 //	actualizador cortafuegos-trampas
 //	                            el auxiliar que impide a las trampas llegar a la máquina por su pasarela (SEN-5)
+//	actualizador cortafuegos-simulador
+//	                            el auxiliar que limita la red del simulador de adversarios (lo lanza sd-motor)
 //	actualizador cortafuegos-anfitrion
 //	                            el auxiliar del cortafuegos estricto de la máquina, nftables (docs/diseno/cortafuegos-anfitrion.md)
 //	actualizador anfitrion      el auxiliar que mira la máquina (SSH, Docker), pone las reglas de auditd y,
@@ -43,6 +45,7 @@ import (
 	"log/slog"
 	"net/http"
 	stdhttp "net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -72,6 +75,8 @@ func main() {
 			os.Exit(cortafuegosAuxiliar())
 		case "cortafuegos-trampas":
 			os.Exit(cortafuegosTrampas())
+		case "cortafuegos-simulador":
+			os.Exit(cortafuegosSimulador())
 		case "cortafuegos-anfitrion":
 			os.Exit(cortafuegosAnfitrion())
 		case "anfitrion":
@@ -901,6 +906,45 @@ func cortafuegosTrampas() int {
 	ctx, cancelar := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancelar()
 	r := cortafuegos.AplicarTrampas(ctx, cortafuegos.Exec)
+	b, _ := json.Marshal(r)
+	fmt.Println(string(b))
+	if r.Estado != cortafuegos.Aplicada {
+		return 1
+	}
+	return 0
+}
+
+// cortafuegosSimulador pone (o, con SIM_QUITAR=1, quita) la tabla nftables que limita la
+// red del simulador de adversarios a los puertos de SIM_PUERTOS y a los rangos de
+// SIM_ALCANCE (fase 4, separados por comas). Lo lanza sd-motor.
+func cortafuegosSimulador() int {
+	ctx, cancelar := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancelar()
+	var r cortafuegos.Resultado
+	if os.Getenv("SIM_QUITAR") == "1" {
+		r = cortafuegos.QuitarSimulador(ctx, cortafuegos.Exec)
+	} else {
+		var puertos []int
+		for _, x := range strings.Split(os.Getenv("SIM_PUERTOS"), ",") {
+			n, _ := strconv.Atoi(x)
+			puertos = append(puertos, n)
+		}
+		var alcance []netip.Prefix
+		var err error
+		for _, x := range strings.Split(os.Getenv("SIM_ALCANCE"), ",") {
+			if x == "" {
+				continue
+			}
+			p, e := netip.ParsePrefix(x)
+			err = errors.Join(err, e)
+			alcance = append(alcance, p)
+		}
+		if err != nil {
+			r = cortafuegos.Resultado{Estado: cortafuegos.ConError, Detalle: "SIM_ALCANCE: " + err.Error()}
+		} else {
+			r = cortafuegos.AplicarSimulador(ctx, cortafuegos.Exec, puertos, alcance)
+		}
+	}
 	b, _ := json.Marshal(r)
 	fmt.Println(string(b))
 	if r.Estado != cortafuegos.Aplicada {

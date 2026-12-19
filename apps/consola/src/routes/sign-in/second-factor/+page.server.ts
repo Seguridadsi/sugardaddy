@@ -51,13 +51,23 @@ export const load = async ({ cookies, url, locals }) => {
 	};
 };
 
+/*
+ * Un segundo envío del mismo código (doble clic, Intro mientras el primero aún carga) ya
+ * no encuentra el paso: el primero lo cerró y abrió la sesión. Decía «Sign-in has
+ * expired» con la sesión ya abierta; ahora entra.
+ */
+function yaDentro(locals: App.Locals) {
+	if (locals.usuario) redirect(303, '/');
+}
+
 /* Sin paso (caducó o se acabaron los intentos): de vuelta a la contraseña. */
 function sinPaso() {
 	return fail(400, { error: 'Sign-in has expired. Sign in again.', fin: true });
 }
 
 export const actions = {
-	codigo: async ({ request, cookies }) => {
+	codigo: async ({ request, cookies, locals }) => {
+		yaDentro(locals);
 		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'verificar') return sinPaso();
 		const r = await verificarCodigo(
@@ -69,7 +79,8 @@ export const actions = {
 		cerrarPaso(cookies);
 		redirect(303, await despuesDelFactor(cookies, p.id, p.identidad, p.volverA, r.factor));
 	},
-	recuperacion: async ({ request, cookies }) => {
+	recuperacion: async ({ request, cookies, locals }) => {
+		yaDentro(locals);
 		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'verificar') return sinPaso();
 		const r = await verificarRecuperacion(
@@ -91,7 +102,8 @@ export const actions = {
 		return { codigos: r.codigos };
 	},
 	/* Ya guardó sus códigos: a lo siguiente. */
-	seguir: async ({ cookies }) => {
+	seguir: async ({ cookies, locals }) => {
+		yaDentro(locals);
 		const p = await leerPaso(cookies);
 		if (!p || p.modo !== 'alta' || !p.hecho) return sinPaso();
 		cerrarPaso(cookies);

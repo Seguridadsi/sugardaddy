@@ -53,13 +53,18 @@ export type CortafuegosNube = { proveedor: 'azure'; nsg: string };
  * - intune (destinos.conexion_intune, docs/diseno/intune.md): Graph con
  *   DeviceManagementScripts.ReadWrite.All y Group.Read.All, para repartir trampas por
  *   Intune a los equipos Windows (lib/server/conectores/intune-graph.ts). limpiezaDias es
- *   cuánto corre el script de limpieza antes de borrarlo (7 si no se dice).
- * El secreto va cifrado con la clave del nodo (secretos.ts, contexto «conexion:<destino>» o
- * «conexion-intune:<destino>»), nunca en claro. «estado» es lo que vio la última prueba: de
+ *   cuánto corre el script de limpieza antes de borrarlo (7 si no se dice);
+ * - sentinel (destinos.conexion_sentinel, docs/diseno/sentinel-lectura.md, Cloud, módulo
+ *   simulacion): LECTURA del Log Analytics de su Microsoft Sentinel, con un rol de solo
+ *   lectura sobre el workspace (lib/server/conectores/sentinel-lectura-api.ts). espacio es el
+ *   id de recurso de Azure del workspace; espacioId, su «Workspace ID» (customerId), que
+ *   apunta la prueba.
+ * El secreto va cifrado con la clave del nodo (secretos.ts, contexto «conexion:<destino>»,
+ * «conexion-intune:<destino>» o «conexion-sentinel:<destino>»), nunca en claro. «estado» es lo que vio la última prueba: de
  * él salen los hechos conexion.graph.estado y conexion.intune.estado del destino.
  */
 export type ConexionDestino = {
-	tipo: 'graph' | 'intune';
+	tipo: 'graph' | 'intune' | 'sentinel';
 	tenant: string;
 	aplicacion: string;
 	secreto: string;
@@ -67,6 +72,8 @@ export type ConexionDestino = {
 	error?: string;
 	comprobada?: string;
 	limpiezaDias?: number;
+	espacio?: string;
+	espacioId?: string;
 };
 
 export const sensores = pgTable('sensores', {
@@ -216,6 +223,8 @@ export const destinos = pgTable(
 		conexion: jsonb('conexion').$type<ConexionDestino>(),
 		/* La de Intune (tipo intune), aparte: otra aplicación, otro secreto. Nula si no la tiene. */
 		conexionIntune: jsonb('conexion_intune').$type<ConexionDestino>(),
+		/* La de lectura de Sentinel (tipo sentinel), aparte de las dos: solo lee, otra aplicación. */
+		conexionSentinel: jsonb('conexion_sentinel').$type<ConexionDestino>(),
 		activo: boolean('activo').notNull().default(true),
 		creado: creado()
 	},
@@ -895,6 +904,12 @@ export const cuarentena = pgTable(
 	(t) => [
 		uniqueIndex('cuarentena_hash').on(t.hash),
 		index('cuarentena_sensor').on(t.sensor),
+		/*
+		 * Inicio y Sensores cuentan la cuarentena por sensor (gestion.ts): sin este índice,
+		 * cada carga recorría la tabla entera. En KEBAPS, 240 000 filas y 560 MB: 4,5 s;
+		 * con él, 0,2 s (lectura solo del índice).
+		 */
+		index('cuarentena_sensor_duplicado').on(t.sensor, t.duplicado),
 		index('cuarentena_recibido').on(t.recibido)
 	]
 );
@@ -2510,4 +2525,348 @@ export const infraestructuraAtacante = pgTable(
 		index('infraestructura_atacante_host').on(t.host),
 		index('infraestructura_atacante_huella').on(t.huella)
 	]
+);
+
+/*
+ * Validación (simulación de adversarios, fase 1: docs/diseno/simulacion-adversarios.md).
+ * Lo que Purple Team guardaba en el navegador. Los valores de estado se quedan en
+ * inglés ('Confirmed', 'Open'…) porque son el vocabulario de la exportación al SOC
+ * (purpleteam.soc-export) y de lo que traigan los conectores. Solo con el módulo
+ * de licencia «simulacion»; en Community las tablas quedan vacías. Los jsonb no llevan
+ * tipo aquí porque sus tipos (lib/validacion) no van en Community: los pone repositorio.ts.
+ */
+export const validacionCampanas = pgTable('validacion_campanas', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	nombre: text('nombre').notNull(),
+	quien: text('quien').notNull(),
+	creado: creado()
+});
+
+/*
+ * Un ejercicio y sus repeticiones (anterior → el que repite). «plan» es la copia de la
+ * ficha y el perfil del entorno al crearlo (catalogo.ts preparar); sin plan es el
+ * ejercicio DNS de serie. «inicio» en UTC sin zona, AAAA-MM-DDTHH:MM, como la pantalla.
+ * Las etapas que declara el analista (prevención, incidente, confirmación) van en
+ * «etapas»: son tres como mucho y siempre se leen con el ejercicio.
+ */
+export const validacionEjercicios = pgTable(
+	'validacion_ejercicios',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		campana: uuid('campana').references(() => validacionCampanas.id),
+		anterior: uuid('anterior').references((): AnyPgColumn => validacionEjercicios.id),
+		version: text('version').notNull(),
+		entorno: text('entorno').notNull(),
+		equipo: text('equipo').notNull(),
+		inicio: text('inicio').notNull(),
+		plan: jsonb('plan'),
+		cambio: text('cambio'),
+		etapas: jsonb('etapas')
+			.notNull()
+			.default(sql`'{}'::jsonb`),
+		quien: text('quien').notNull(),
+		creado: creado()
+	},
+	(t) => [
+		index('validacion_ejercicios_campana').on(t.campana),
+		uniqueIndex('validacion_ejercicios_anterior').on(t.anterior)
+	]
+);
+
+/*
+ * La evidencia de cada fila del ejercicio. Una fila sin evidencia está «Pending» y no se
+ * guarda. «origen» es el conector que la trajo (entrada.ts); «importada», un fichero local.
+ */
+export const validacionEvidencias = pgTable(
+	'validacion_evidencias',
+	{
+		ejercicio: uuid('ejercicio')
+			.notNull()
+			.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+		indice: smallint('indice').notNull(),
+		estado: text('estado').notNull(),
+		referencia: text('referencia').notNull(),
+		hora: text('hora').notNull(),
+		importada: boolean('importada').notNull().default(false),
+		origen: text('origen'),
+		faltan: jsonb('faltan').$type<string[]>(),
+		quien: text('quien').notNull(),
+		cuando: timestamp('cuando', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.ejercicio, t.indice] })]
+);
+
+/* Un fallo de una fila con su responsable, hasta que una repetición lo cierra o se acepta. */
+export const validacionHallazgos = pgTable(
+	'validacion_hallazgos',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		ejercicio: uuid('ejercicio')
+			.notNull()
+			.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+		fila: smallint('fila').notNull(),
+		objeto: text('objeto').notNull(),
+		causa: text('causa').notNull(),
+		recomendacion: text('recomendacion').notNull(),
+		responsable: text('responsable').notNull(),
+		fecha: text('fecha').notNull(),
+		estado: text('estado').notNull(),
+		repeticion: uuid('repeticion').references(() => validacionEjercicios.id),
+		motivo: text('motivo'),
+		creado: creado()
+	},
+	(t) => [uniqueIndex('validacion_hallazgos_fila').on(t.ejercicio, t.fila)]
+);
+
+/* El perfil de entorno de una ficha del catálogo: uno por ficha y entorno. */
+export const validacionPerfiles = pgTable(
+	'validacion_perfiles',
+	{
+		ficha: text('ficha').notNull(),
+		entorno: text('entorno').notNull(),
+		perfil: jsonb('perfil').notNull(),
+		cambiado: timestamp('cambiado', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.ficha, t.entorno] })]
+);
+
+/* Las ejecuciones del registro CSV de Invoke-AtomicRedTeam, sin IP, usuario ni proceso. */
+export const validacionAtomic = pgTable(
+	'validacion_atomic',
+	{
+		campana: uuid('campana')
+			.notNull()
+			.references(() => validacionCampanas.id, { onDelete: 'cascade' }),
+		hora: text('hora').notNull(),
+		tecnica: text('tecnica').notNull(),
+		numero: text('numero').notNull(),
+		nombre: text('nombre').notNull(),
+		equipo: text('equipo').notNull(),
+		guid: text('guid').notNull(),
+		salida: text('salida').notNull(),
+		creado: creado()
+	},
+	(t) => [primaryKey({ columns: [t.campana, t.guid, t.equipo, t.hora] })]
+);
+
+/* Una operación de CALDERA leída de su informe o registro de eventos (caldera.ts). */
+export const validacionCaldera = pgTable(
+	'validacion_caldera',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		campana: uuid('campana')
+			.notNull()
+			.references(() => validacionCampanas.id, { onDelete: 'cascade' }),
+		operacion: jsonb('operacion').notNull(),
+		creado: creado()
+	},
+	(t) => [index('validacion_caldera_campana').on(t.campana)]
+);
+
+/*
+ * Registro exacto de la simulación (docs/diseno/simulacion-registro.md): cada acción de cada
+ * técnica de un ejercicio, para entregar al SOC. Solo crece y va encadenado con hash por
+ * ejercicio; n, hash_anterior, hash y recibido los pone la base (trigger
+ * simulacion_registro_encadenar, migración 0100), no la aplicación. «accion» es Accion de
+ * lib/validacion/registro.ts sin secretos.
+ */
+export const simulacionRegistro = pgTable(
+	'simulacion_registro',
+	{
+		ejercicio: uuid('ejercicio').notNull(),
+		n: integer('n').notNull(),
+		accionId: uuid('accion_id').notNull(),
+		recibido: timestamp('recibido', { withTimezone: true }).notNull().defaultNow(),
+		accion: jsonb('accion').notNull(),
+		hashAnterior: text('hash_anterior').notNull().default(''),
+		hash: text('hash').notNull().default('')
+	},
+	(t) => [
+		primaryKey({ columns: [t.ejercicio, t.n] }),
+		uniqueIndex('simulacion_registro_accion').on(t.ejercicio, t.accionId)
+	]
+);
+
+/* El alcance autorizado de la fase 4 (lib/validacion/alcance-simulacion.ts lo comprueba). Aquí
+ * y no allí, porque la edición Community quita lib/validacion y el esquema se queda. */
+export type CuentaAlcance = { usuario: string; dominio: string; claveCifrada?: string };
+export type AlcanceSimulacion = {
+	rangos: string[];
+	puertos: number[];
+	destinos: string[];
+	cuentas: CuentaAlcance[];
+	tecnicas: string[];
+};
+
+/*
+ * El lanzamiento del simulador para un ejercicio de Validation (docs/diseno/simulador.md y
+ * simulacion-adversarios.md, Seguridad): uno por ejercicio. Pasa por ensayado (lo que haría,
+ * sin hacerlo) → pedido (un administrador con MFA) → lanzado (lo confirma OTRO con MFA y se
+ * lanza en ese momento) → parado o terminado. «huella» ata la aprobación al ensayo: si el
+ * alcance cambia entre medias, no se lanza. «simulacion» es el id del ejercicio de
+ * simulacion.ts (el que llevan los eventos y la marca de Sentinel).
+ */
+export type EnsayoSimulacion = {
+	prueba: string;
+	nombre: string;
+	tecnica: { id: string; nombre: string };
+	forma: string;
+	sensor: string;
+	trampas: { id: string; nombre: string; donde: string }[];
+	minutos: number;
+	expectativas: { etapa: string; plazoMin?: number }[];
+	/* Fase 4: el alcance aprobado; las contraseñas, solo cifradas con la clave del nodo. */
+	alcance?: AlcanceSimulacion;
+};
+export type LecturaSimulacion = { cuando: string; error?: string; n?: number };
+export const validacionLanzamientos = pgTable('validacion_lanzamientos', {
+	ejercicio: uuid('ejercicio')
+		.primaryKey()
+		.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+	estado: text('estado').notNull(),
+	ensayo: jsonb('ensayo').$type<EnsayoSimulacion>().notNull(),
+	huella: text('huella').notNull(),
+	ensayado: timestamp('ensayado', { withTimezone: true }).notNull(),
+	ensayadoPor: text('ensayado_por').notNull(),
+	pedidaOid: text('pedida_oid'),
+	pedidaPor: text('pedida_por'),
+	pedida: timestamp('pedida', { withTimezone: true }),
+	decididaPor: text('decidida_por'),
+	decidida: timestamp('decidida', { withTimezone: true }),
+	simulacion: uuid('simulacion'),
+	marca: text('marca'),
+	desde: timestamp('desde', { withTimezone: true }),
+	hasta: timestamp('hasta', { withTimezone: true }),
+	ip: text('ip'),
+	lecturas: jsonb('lecturas')
+		.$type<{ sentinel?: LecturaSimulacion; defender?: LecturaSimulacion }>()
+		.notNull()
+		.default(sql`'{}'::jsonb`),
+	/*
+	 * Los productos de detección que tenía el cliente al lanzarlo (SondeoDetectores de
+	 * lib/validacion/detectores.ts, que no va en la Community): null si no se había mirado.
+	 */
+	detectores: jsonb('detectores').$type<{ cuando: string } & Record<string, unknown>>()
+});
+
+/*
+ * Lo que trajeron Sentinel y Defender de la ventana de un lanzamiento: una fila por referencia.
+ * «tipo»: registro (telemetría), alerta o incidente. «base»: por qué casó (ip, marca, cuenta…).
+ */
+export const validacionEvidenciasAuto = pgTable(
+	'validacion_evidencias_auto',
+	{
+		ejercicio: uuid('ejercicio')
+			.notNull()
+			.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+		origen: text('origen').notNull(),
+		referencia: text('referencia').notNull(),
+		tipo: text('tipo').notNull(),
+		nombre: text('nombre').notNull(),
+		hora: text('hora').notNull(),
+		base: jsonb('base').$type<string[]>().notNull(),
+		creado: creado()
+	},
+	(t) => [primaryKey({ columns: [t.ejercicio, t.origen, t.referencia] })]
+);
+
+/*
+ * Una serie semanal de Validation (fase 6, validacion/programacion.ts): repite cada semana un
+ * ejercicio ya lanzado con el mismo alcance. Lleva su propia aprobación doble (pide un
+ * administrador con segundo factor y aprueba OTRO): pedida → activa → parada, o rechazada o
+ * caducada. «ultimo» es el último ejercicio de la cadena (anterior → repetición); «comparado», el
+ * último que ya se comparó con su anterior para avisar si detectó menos.
+ */
+export const validacionSemanales = pgTable(
+	'validacion_semanales',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		origen: uuid('origen')
+			.notNull()
+			.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+		ultimo: uuid('ultimo')
+			.notNull()
+			.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+		estado: text('estado').notNull(),
+		ensayo: jsonb('ensayo').$type<EnsayoSimulacion>().notNull(),
+		huella: text('huella').notNull(),
+		pedidaOid: text('pedida_oid').notNull(),
+		pedidaPor: text('pedida_por').notNull(),
+		pedida: timestamp('pedida', { withTimezone: true }).notNull(),
+		decididaPor: text('decidida_por'),
+		decidida: timestamp('decidida', { withTimezone: true }),
+		proximo: timestamp('proximo', { withTimezone: true }),
+		comparado: uuid('comparado'),
+		creado: creado()
+	},
+	(t) => [index('validacion_semanales_estado').on(t.estado)]
+);
+
+/*
+ * Pruebas de Atomic en un equipo del cliente por Intune (simulación, fase 5:
+ * docs/diseno/simulacion-intune.md). Los grupos de Entra donde se pueden lanzar: los pide un
+ * administrador y los aprueba OTRO, los dos con el segundo factor reciente, con motivo y
+ * caducidad. Uno vivo (pendiente o aprobado) por destino y grupo.
+ */
+export const simulacionGruposIntune = pgTable(
+	'simulacion_grupos_intune',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		destino: text('destino')
+			.notNull()
+			.references(() => destinos.id, { onDelete: 'cascade' }),
+		grupo: text('grupo').notNull(),
+		grupoNombre: text('grupo_nombre').notNull(),
+		motivo: text('motivo').notNull(),
+		estado: text('estado', {
+			enum: ['pendiente', 'aprobado', 'rechazado', 'caducado', 'retirado']
+		}).notNull(),
+		pedidaOid: text('pedida_oid').notNull(),
+		pedidaPor: text('pedida_por').notNull(),
+		pedida: timestamp('pedida', { withTimezone: true }).notNull(),
+		decididaPor: text('decidida_por'),
+		decidida: timestamp('decidida', { withTimezone: true }),
+		caduca: timestamp('caduca', { withTimezone: true })
+	},
+	(t) => [
+		uniqueIndex('simulacion_grupos_intune_vivo')
+			.on(t.destino, t.grupo)
+			.where(sql`${t.estado} in ('pendiente', 'aprobado')`)
+	]
+);
+
+/*
+ * Cada prueba lanzada en un equipo: el script de Intune que la lleva (primero el de ejecutar,
+ * después el de limpiar en el mismo script) y lo que Intune dice del equipo. «limpiar_antes»:
+ * si nadie la limpia, la consola lanza la limpieza sola a esa hora.
+ */
+export const simulacionIntune = pgTable(
+	'simulacion_intune',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		ejercicio: uuid('ejercicio')
+			.notNull()
+			.references(() => validacionEjercicios.id, { onDelete: 'cascade' }),
+		grupo: uuid('grupo')
+			.notNull()
+			.references(() => simulacionGruposIntune.id, { onDelete: 'cascade' }),
+		prueba: text('prueba').notNull(),
+		huella: text('huella').notNull(),
+		equipo: text('equipo').notNull(),
+		marca: text('marca').notNull().unique(),
+		script: text('script'),
+		estado: text('estado', {
+			enum: ['lanzada', 'ejecutada', 'fallida', 'limpiando', 'limpia', 'sin-confirmar']
+		}).notNull(),
+		lanzadaPor: text('lanzada_por').notNull(),
+		lanzada: timestamp('lanzada', { withTimezone: true }).notNull(),
+		ejecutada: timestamp('ejecutada', { withTimezone: true }),
+		resultado: text('resultado'),
+		limpiarAntes: timestamp('limpiar_antes', { withTimezone: true }).notNull(),
+		limpiezaPor: text('limpieza_por'),
+		limpieza: timestamp('limpieza', { withTimezone: true }),
+		limpiada: timestamp('limpiada', { withTimezone: true }),
+		error: text('error')
+	},
+	(t) => [index('simulacion_intune_ejercicio').on(t.ejercicio)]
 );

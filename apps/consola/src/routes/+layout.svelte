@@ -45,6 +45,9 @@
 					{ href: '/live', texto: 'Live', icono: 'directo' },
 					{ href: '/events', texto: 'Events', icono: 'eventos' },
 					{ href: '/attack', texto: 'ATT&CK tactics', icono: 'tacticas' },
+					...(data.validacion
+						? [{ href: '/validation', texto: 'Validation', icono: 'validacion' }]
+						: []),
 					{ href: '/passwords', texto: 'Captured passwords', icono: 'contrasenas' }
 				]
 			},

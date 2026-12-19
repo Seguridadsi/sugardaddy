@@ -25,10 +25,30 @@
 		...(data.m365 ? [{ id: 'm365', texto: 'Microsoft 365' }] : []),
 		/* La de Intune (intune@1): otra aplicación de Entra, en su propia pestaña. */
 		...(data.intune ? [{ id: 'intune', texto: 'Intune' }] : []),
+		/* La de lectura de Sentinel (simulación de adversarios): otra aplicación, solo lee. */
+		...(data.sentinel ? [{ id: 'sentinel', texto: 'Sentinel (read)' }] : []),
 		{ id: 'settings', texto: 'Settings' },
 		...(data.alcance ? [{ id: 'alerts', texto: 'Alerts' }] : [])
 	]);
 	const pestana = $derived(pestanaDe(page.url, PESTANAS) as string);
+	/* El rol más estrecho para la lectura de Sentinel: solo las tablas que se miran. */
+	const ROL_LECTURA = `az role definition create --role-definition '{
+  "Name": "Sugardaddy Sentinel reader",
+  "Description": "Read Sentinel alerts, incidents and the source tables of adversary simulation exercises.",
+  "Actions": [
+    "Microsoft.OperationalInsights/workspaces/read",
+    "Microsoft.OperationalInsights/workspaces/query/read",
+    "Microsoft.OperationalInsights/workspaces/query/SecurityAlert/read",
+    "Microsoft.OperationalInsights/workspaces/query/SecurityIncident/read",
+    "Microsoft.OperationalInsights/workspaces/query/DeviceNetworkEvents/read",
+    "Microsoft.OperationalInsights/workspaces/query/IdentityLogonEvents/read",
+    "Microsoft.OperationalInsights/workspaces/query/SigninLogs/read",
+    "Microsoft.OperationalInsights/workspaces/query/CommonSecurityLog/read"
+  ],
+  "AssignableScopes": ["/subscriptions/<subscription ID>"]
+}'
+az role assignment create --assignee <application ID> \\
+  --role "Sugardaddy Sentinel reader" --scope <workspace resource ID>`;
 	const d = $derived(data.destino);
 	const roles = $derived(page.data.usuario?.roles ?? []);
 	const opera = $derived(puede(roles, 'desplegar'));
@@ -422,6 +442,128 @@ Grant-PnPAzureADAppSitePermission -AppId &lt;application ID&gt; -DisplayName "Su
 				Intune runs a platform script once per device (in the user's context, when a user signs in),
 				usually within a few hours, and again whenever its content changes. The devices need the
 				Intune management extension, which Intune installs with the first script.
+			</p>
+		</section>
+	</div>
+{/if}
+
+{#if data.sentinel}
+	{@const c = data.sentinel.conexion}
+	<!-- Lectura de Sentinel para la simulación de adversarios (docs/diseno/sentinel-lectura.md). -->
+	<div class="cortafuegos" hidden={pestana !== 'sentinel'}>
+		<section class="panel bloque">
+			<h2>Microsoft Sentinel connection (read)</h2>
+			<p class="ayuda">
+				With it, Sugardaddy checks what your Microsoft Sentinel saw during each adversary simulation
+				exercise: alerts, incidents and source logs that carry the simulator's address or the
+				exercise's marks, in the exercise window. It only reads. It uses its own Entra application,
+				separate from the one that sends events to Sentinel, with a reader role on the Log Analytics
+				workspace and no Microsoft Graph permission.
+			</p>
+			{#if c}
+				<p class="ayuda">
+					Application <span class="mono">{c.aplicacion}</span> in tenant
+					<span class="mono">{c.tenant}</span>, workspace
+					<span class="mono">{c.espacioId ?? c.espacio}</span>.
+					{#if c.estado === 'activa'}<b class="ok-texto">Working</b
+						>{:else if c.estado === 'fallo'}<b class="mal-texto">Not working</b>{:else}<b
+							>Not tested</b
+						>{/if}{#if c.comprobada}, tested {haceCuanto(c.comprobada)}{/if}.
+				</p>
+				{#if c.error}<p class="errores" role="alert">{c.error}</p>{/if}
+			{:else}
+				<p class="ayuda">Not set up yet.</p>
+			{/if}
+			{#if form?.accion === 'sentinel' && 'error' in form && form.error}
+				<p class="errores" role="alert">{form.error}</p>
+			{:else if form?.accion === 'sentinel' && 'mensaje' in form}
+				<p class="hecho" role="status">{form.mensaje}</p>
+			{/if}
+			{#if form?.accion === 'sentinel' && 'avisos' in form && form.avisos?.length}
+				<ul class="errores" role="alert">
+					{#each form.avisos as a (a)}<li>{a}</li>{/each}
+				</ul>
+			{/if}
+			{#if admin}
+				<form method="POST" action="?/sentinel&tab=sentinel" use:enhance>
+					<label for="sentinel-tenant">Tenant ID</label>
+					<input
+						id="sentinel-tenant"
+						name="tenant"
+						class="mono"
+						autocomplete="off"
+						required
+						value={c?.tenant ?? ''}
+					/>
+					<label for="sentinel-app">Application (client) ID</label>
+					<input
+						id="sentinel-app"
+						name="aplicacion"
+						class="mono"
+						autocomplete="off"
+						required
+						value={c?.aplicacion ?? ''}
+					/>
+					<label for="sentinel-secreto">Client secret</label>
+					<input
+						id="sentinel-secreto"
+						name="secreto"
+						type="password"
+						class="mono"
+						autocomplete="off"
+						placeholder={c?.conSecreto ? 'Saved: leave empty to keep it' : 'The secret value'}
+					/>
+					<label for="sentinel-espacio">Log Analytics workspace resource ID</label>
+					<input
+						id="sentinel-espacio"
+						name="espacio"
+						class="mono"
+						autocomplete="off"
+						required
+						placeholder="/subscriptions/…/resourceGroups/…/providers/Microsoft.OperationalInsights/workspaces/…"
+						value={c?.espacio ?? ''}
+					/>
+					<button class="boton principal">Save and test</button>
+				</form>
+				{#if c}
+					<form method="POST" action="?/sentinel&tab=sentinel" use:enhance>
+						<input type="hidden" name="quitar" value="si" />
+						<button class="boton peligro">Remove the connection</button>
+					</form>
+				{/if}
+			{/if}
+		</section>
+
+		<section class="panel bloque">
+			<h2>How to set it up</h2>
+			<ol class="guia">
+				<li>
+					In the Entra admin center, go to <b>App registrations → New registration</b>. Name it, for
+					example, "Sugardaddy Sentinel reader"; single tenant; no redirect URI. Do not reuse the
+					application that sends events to Sentinel: that one writes and must not read, and this one
+					reads and must not write. Give it no API permissions.
+				</li>
+				<li>
+					In <b>Certificates &amp; secrets → New client secret</b>, create a secret and copy its
+					value (shown once).
+				</li>
+				<li>
+					On the Log Analytics workspace of your Sentinel, assign the application a reader role. The
+					narrowest one reads only the tables Sugardaddy checks. Create it with Azure CLI:
+					<pre class="mono">{ROL_LECTURA}</pre>
+					The built-in<b>Log Analytics Reader</b> on the workspace also works, but it reads every table.
+					Do not use Contributor or Microsoft Sentinel Contributor: the test warns about them.
+				</li>
+				<li>
+					Paste the tenant ID, the application ID, the secret and the workspace resource ID (<b
+						>Log Analytics workspace → Properties → Resource ID</b
+					>) above.
+				</li>
+			</ol>
+			<p class="ayuda">
+				Sugardaddy reads Sentinel at most once a minute per target, only for exercises of the last
+				30 days and up to 200 rows per exercise. Alerts can take a while to appear: it keeps looking
+				for an hour after the exercise ends.
 			</p>
 		</section>
 	</div>

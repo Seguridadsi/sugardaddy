@@ -46,6 +46,7 @@ import (
 	"github.com/kinomakino/sugardaddy/sensor/internal/relevo"
 	medirsalud "github.com/kinomakino/sugardaddy/sensor/internal/salud"
 	"github.com/kinomakino/sugardaddy/sensor/internal/seguidor"
+	"github.com/kinomakino/sugardaddy/sensor/internal/simulacion"
 )
 
 var version = "dev"
@@ -163,6 +164,7 @@ func main() {
 	// La versión firmada instalada, que deja el actualizador: su catálogo dice lo único
 	// que se puede arrancar (SEN-3). Vacía o sin el fichero: sin catálogo, como antes.
 	firmado := flag.String("firmado", "", "signed version left by the updater, whose catalog limits the decoys (empty: no catalog)")
+	imagenSimulador := flag.String("imagen-simulador", "", "test bench only, without -firmado: the adversary simulator image (with -firmado it is the signed version's)")
 	flag.Parse()
 
 	token := os.Getenv("SUGARDADDY_TOKEN")
@@ -231,6 +233,18 @@ func main() {
 		partner:   lectorPartner(*firmado, *datos),
 		retiradas: carpetaRetiradas(*firmado),
 	}
+	// El simulador de adversarios (docs/diseno/simulador.md): su imagen es la de la versión
+	// firmada; sin ella, la de -imagen-simulador (banco).
+	s.simulacion = &simulacion.Gestor{Docker: d, Datos: *datos, Token: func() string { return c.Token }, Imagen: func() string {
+		if *firmado == "" {
+			return *imagenSimulador
+		}
+		c, err := s.catalogo.Leer()
+		if err != nil {
+			return ""
+		}
+		return c.Servicio(simulacion.Servicio)
+	}}
 	// Con sd-motor, los discos los monta el servicio sd-discos del anfitrión, al que
 	// se llega por sd-motor: ni auxiliar privilegiado ni imagen del actualizador.
 	if *sdMotor != "" {
@@ -343,6 +357,10 @@ type sensor struct {
 	muestras saludSensor
 	consola  *consola.Cliente
 	toques   toques
+	// simulacion: el simulador de adversarios del ejercicio en curso, si lo hay.
+	simulacion *simulacion.Gestor
+	// errSimulacion: lo último que pasó al ponerlo como dice el plan ("" bien), para la consola.
+	errSimulacion string
 	// Por dónde sale a internet, preguntado a quien dice el plan (ip_publica.go).
 	ipPublica ipPublica
 	docker    *docker.Cliente
@@ -520,7 +538,7 @@ func (s *sensor) actualizarPlan(ctx context.Context) {
 	// Hay plan: el sensor habla con su consola aunque desplegar tarde.
 	s.ultimoPlan.Store(time.Now().Unix())
 	// Antes de desplegar, que puede tardar: quien prueba está esperando.
-	s.toques.tocar(ctx, p.Toques, p.Trampas, s.consola.InformarToque)
+	s.toques.tocar(ctx, p.Toques, p.Trampas, s.opc, s.consola.InformarToque)
 	s.ipPublica.preguntar(ctx, p.IPPublicaEn)
 	s.olvidarParadasRetiradas(p)
 	// Un puerto que la máquina ya tiene en una dirección local (el resolvedor
@@ -552,6 +570,19 @@ func (s *sensor) actualizarPlan(ctx context.Context) {
 	}
 	s.describirMotor(ctx, p.Sensor, err)
 	s.sondearAnfitrion(ctx, p.Sensor, estados)
+	// Con las trampas ya en marcha: el simulador solo llama a sus puertos publicados.
+	s.errSimulacion = ""
+	if s.simulacion != nil {
+		s.simulacion.Sensor = p.Sensor
+		// Antes de Vuelta, que puede quitar el simulador: su registro exacto, a la consola.
+		if err := s.simulacion.Registro(ctx, s.consola.InformarRegistroSimulacion); err != nil {
+			slog.Warn("adversary simulation log", "err", err)
+		}
+		if err := s.simulacion.Vuelta(ctx, p.Simulacion); err != nil {
+			slog.Warn("adversary simulation", "err", err)
+			s.errSimulacion = err.Error()
+		}
+	}
 	if estados == nil {
 		// Nunca null: la consola lo rechazaría y no sabría nada del sensor.
 		estados = []despliegue.Estado{}
@@ -671,6 +702,15 @@ func (s *sensor) hechos() map[string]any {
 		"sensor.toques": map[string]any{"valor": true},
 		// Sabe publicar una trampa en una sola de las direcciones de su máquina.
 		"sensor.escuchaPorTrampa": map[string]any{"valor": true},
+	}
+	// Si sabe hacer simulación de adversarios (Community: no) y cómo fue el último ejercicio.
+	h["sensor.simulacion"] = map[string]any{"valor": simulacion.Disponible}
+	if s.errSimulacion != "" {
+		h["sensor.simulacion"] = map[string]any{"valor": simulacion.Disponible, "motivo": s.errSimulacion}
+	}
+	if ej, ip := s.simulacion.EnCurso(); ip != "" {
+		h["sensor.simulacion.ejercicio"] = map[string]any{"valor": ej}
+		h["sensor.simulacion.ip"] = map[string]any{"valor": ip}
 	}
 	if o := motor.HechoOrigen(s.conocido, s.estado.OrigenReal, s.estado.OrigenOculto); o != nil {
 		h["red.ipOrigenReal"] = o
@@ -825,6 +865,10 @@ func (s *sensor) origen(e *evento.Evento) {
 		momento = ahora
 	}
 	if s.toques.marcar(e, momento) {
+		return
+	}
+	// Lo del simulador sale de su red: no dice nada de lo que ven las trampas de fuera.
+	if s.simulacion.Marcar(e) {
 		return
 	}
 	if e.Origen.IP == "" {

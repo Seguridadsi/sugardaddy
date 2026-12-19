@@ -687,6 +687,62 @@
       "when": 1797336472330,
       "tag": "0097_minimo_auditoria",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797624742482,
+      "tag": "0098_validacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797625049057,
+      "tag": "0099_conexion_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797665198064,
+      "tag": "0100_simulacion_registro",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797668849720,
+      "tag": "0101_cuarentena_sensor_duplicado",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797668966599,
+      "tag": "0102_simulacion_lanzamientos",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797669309645,
+      "tag": "0103_validacion_semanales",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797672284924,
+      "tag": "0104_simulacion_intune",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797701451819,
+      "tag": "0105_validacion_detectores",
+      "breakpoints": true
     }
   ]
 }

@@ -34,6 +34,7 @@ const QUE_HACE: Record<string, string> = {
 	'incidentes-resumen': 'bring incident summaries up to date with their latest events',
 	colocaciones: 'place, rotate and remove decoys through connectors',
 	pentest: 'open and close pentest windows',
+	validacion: 'end adversary simulations and read their evidence from Sentinel and Defender',
 	resumen: 'send the weekly summary',
 	mantenimiento: 'open and close maintenance windows',
 	soporte: 'close support access when it expires',

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 	import CodigosRecuperacion from '#lib/components/CodigosRecuperacion.svelte';
 
@@ -10,6 +10,15 @@
 	let codigosPasskey = $state<string[] | null>(null);
 	let conRecuperacion = $state(false);
 	let nombrePasskey = $state('');
+	/* Mientras se comprueba, sin segundo envío: el primero cierra el paso y el segundo daba «expirada». */
+	let enviando = $state(false);
+	const unaVez: SubmitFunction = () => {
+		enviando = true;
+		return async ({ update }) => {
+			await update();
+			enviando = false;
+		};
+	};
 
 	const codigos = $derived(codigosPasskey ?? (form && 'codigos' in form ? form.codigos : null));
 	const recuperacion = $derived(conRecuperacion || !!(form && 'recuperacion' in form));
@@ -65,8 +74,8 @@
 	{:else if codigos}
 		<h1>Two-factor authentication is set up</h1>
 		<CodigosRecuperacion {codigos} />
-		<form method="POST" action="?/seguir">
-			<button class="boton principal">I have saved them, continue</button>
+		<form method="POST" action="?/seguir" use:enhance={unaVez}>
+			<button class="boton principal" disabled={enviando}>I have saved them, continue</button>
 		</form>
 	{:else if data.modo === 'verificar'}
 		<h1>Two-factor authentication</h1>
@@ -82,7 +91,7 @@
 				{#if data.apps > 0}<p class="o">or</p>{/if}
 			{/if}
 			{#if data.apps > 0}
-				<form method="POST" action="?/codigo" use:enhance>
+				<form method="POST" action="?/codigo" use:enhance={unaVez}>
 					<label class="campo">
 						<span>Code from your authenticator app</span>
 						<input
@@ -94,7 +103,7 @@
 							required
 						/>
 					</label>
-					<button class="boton principal">Verify</button>
+					<button class="boton principal" disabled={enviando}>Verify</button>
 				</form>
 			{/if}
 			{#if data.codigos > 0}
@@ -103,7 +112,7 @@
 				</button>
 			{/if}
 		{:else}
-			<form method="POST" action="?/recuperacion" use:enhance>
+			<form method="POST" action="?/recuperacion" use:enhance={unaVez}>
 				<label class="campo">
 					<span>Recovery code (XXXXX-XXXXX)</span>
 					<input
@@ -114,7 +123,7 @@
 						required
 					/>
 				</label>
-				<button class="boton principal">Sign in with the code</button>
+				<button class="boton principal" disabled={enviando}>Sign in with the code</button>
 			</form>
 			<button type="button" class="enlace" onclick={() => (conRecuperacion = false)}> Back </button>
 		{/if}
@@ -150,7 +159,7 @@
 			</p>
 			<img class="qr" src={data.totp.qr} alt="QR code for your authenticator app" />
 			<p class="ayuda">Can't scan it? Enter this key: <code>{data.totp.secreto}</code></p>
-			<form method="POST" action="?/alta" use:enhance>
+			<form method="POST" action="?/alta" use:enhance={unaVez}>
 				<label class="campo">
 					<span>Name (optional)</span>
 					<input name="nombre" maxlength="60" placeholder="My phone" />
@@ -166,7 +175,7 @@
 						required
 					/>
 				</label>
-				<button class="boton principal">Verify and continue</button>
+				<button class="boton principal" disabled={enviando}>Verify and continue</button>
 			</form>
 		{/if}
 	{/if}

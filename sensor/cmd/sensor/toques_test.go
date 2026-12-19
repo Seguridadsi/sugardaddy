@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/despliegue"
 	"github.com/kinomakino/sugardaddy/sensor/internal/evento"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 )
@@ -127,7 +128,7 @@ func TestTocarConectaApuntaElPuertoEInforma(t *testing.T) {
 
 	var ts toques
 	informar, informes := recogerInformes()
-	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, conPuertos("ftp", puerto), despliegue.Opciones{}, informar).Wait()
 
 	got := informes()
 	if len(got) != 1 || !got[0].ok || got[0].id != "t1" {
@@ -149,7 +150,7 @@ func TestTocarUnPuertoCerradoLoCuenta(t *testing.T) {
 
 	var ts toques
 	informar, informes := recogerInformes()
-	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, conPuertos("ftp", puerto), despliegue.Opciones{}, informar).Wait()
 	got := informes()
 	if len(got) != 1 || got[0].ok || got[0].detalle == "" {
 		t.Fatalf("informes = %+v", got)
@@ -164,7 +165,7 @@ func TestTocarDescartaOrdenesMalFormadas(t *testing.T) {
 		{ID: "t2", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: 70000, Codigo: "x"},
 		{ID: "t3", Trampa: "ftp", Direccion: "", Puerto: 21, Codigo: "x"},
 		{ID: "t4", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: 21, Codigo: ""},
-	}, enPlan("ftp"), informar).Wait()
+	}, enPlan("ftp"), despliegue.Opciones{}, informar).Wait()
 	if got := informes(); len(got) != 0 {
 		t.Fatalf("informes = %+v", got)
 	}
@@ -200,16 +201,72 @@ func TestTocarSoloTrampasDelPlan(t *testing.T) {
 	puerto := l.Addr().(*net.TCPAddr).Port
 	var ts toques
 	informar, informes := recogerInformes()
-	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ajena", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t1", Trampa: "ajena", Direccion: "127.0.0.1", Puerto: puerto, Codigo: "abc12345"}}, enPlan("ftp"), despliegue.Opciones{}, informar).Wait()
 	if got := informes(); len(got) != 0 || len(aceptadas) != 0 {
 		t.Fatalf("toque a una trampa fuera del plan: %+v, %d conexiones", got, len(aceptadas))
 	}
 	l2, _ := net.Listen("tcp", "127.0.0.1:0")
 	cerrado := l2.Addr().(*net.TCPAddr).Port
 	l2.Close()
-	ts.tocar(context.Background(), []plan.Toque{{ID: "t2", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: cerrado, Codigo: "abc12345"}}, enPlan("ftp"), informar).Wait()
+	ts.tocar(context.Background(), []plan.Toque{{ID: "t2", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: cerrado, Codigo: "abc12345"}}, conPuertos("ftp", cerrado), despliegue.Opciones{}, informar).Wait()
 	got := informes()
 	if len(got) != 1 || got[0].ok || strings.Contains(got[0].detalle, "127.0.0.1") || strings.Contains(got[0].detalle, "dial") {
 		t.Fatalf("informe sin el texto del error: %+v", got)
 	}
+}
+
+// C62 (fase 0 de la simulación de adversarios): la consola dice a qué trampa,
+// pero la dirección y el puerto tienen que ser los de esa trampa en el plan.
+// Un toque a otro puerto (aquí, uno que escucha en la misma máquina) no abre
+// conexión y se cuenta como no hecho, sin la dirección.
+func TestTocarSoloLaDireccionYElPuertoDeLaTrampa(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	aceptadas := make(chan struct{}, 4)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			aceptadas <- struct{}{}
+			c.Close()
+		}
+	}()
+	ajeno := l.Addr().(*net.TCPAddr).Port
+	var ts toques
+	informar, informes := recogerInformes()
+	ts.tocar(context.Background(), []plan.Toque{
+		{ID: "t1", Trampa: "ftp", Direccion: "127.0.0.1", Puerto: ajeno, Codigo: "abc12345"},
+		{ID: "t2", Trampa: "ftp", Direccion: "192.0.2.10", Puerto: 2121, Codigo: "abc12345"},
+	}, conPuertos("ftp", 2121), despliegue.Opciones{}, informar).Wait()
+	got := informes()
+	if len(aceptadas) != 0 {
+		t.Fatalf("se ha tocado un puerto que no es de la trampa: %+v", got)
+	}
+	if len(got) != 2 {
+		t.Fatalf("informes = %+v", got)
+	}
+	for _, i := range got {
+		if i.ok || i.detalle != motivoAjeno || strings.Contains(i.detalle, "127.0.0.1") || strings.Contains(i.detalle, "192.0.2.10") {
+			t.Fatalf("informe = %+v", i)
+		}
+	}
+}
+
+// conPuertos: una trampa del plan que publica esos puertos TCP.
+func conPuertos(id string, puertos ...int) []plan.TrampaPlan {
+	tp := plan.TrampaPlan{ID: id, Manifiesto: plan.Manifiesto{Contenedor: &plan.Contenedor{}}}
+	for _, p := range puertos {
+		tp.Manifiesto.Contenedor.Puertos = append(tp.Manifiesto.Contenedor.Puertos, struct {
+			Interno   int    `json:"interno"`
+			Expuesto  any    `json:"expuesto"`
+			Protocolo string `json:"protocolo"`
+			Si        string `json:"si"`
+		}{Interno: 21, Expuesto: float64(p), Protocolo: "tcp"})
+	}
+	return []plan.TrampaPlan{tp}
 }

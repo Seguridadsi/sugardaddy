@@ -9,7 +9,7 @@
 #   --yes           do not ask for confirmation (unattended)
 #   --keep-backups  leave <folder>/copias in place
 #
-# It removes: the node's containers, decoys, probes and helpers; their networks and
+# It removes: the node's containers, decoys, probes, helpers and simulator; their networks and
 # volumes (ALL the node's data: events, settings, users); the node's images; the
 # decoy disks; the node's firewall rules (chains SD-CONSOLA and SD-TRAMPAS, and the
 # strict host firewall's nftables table); the AppArmor profile; the
@@ -71,7 +71,7 @@ HAY_SYSTEMD=""
 [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null && HAY_SYSTEMD=1
 
 # What there is, gathered before anything changes.
-ETIQUETAS=(sugardaddy.trampa sugardaddy.sonda sugardaddy.captura sugardaddy.auxiliar sugardaddy.sensor sugardaddy.servicio sugardaddy.senuelo)
+ETIQUETAS=(sugardaddy.trampa sugardaddy.sonda sugardaddy.captura sugardaddy.auxiliar sugardaddy.sensor sugardaddy.servicio sugardaddy.senuelo sugardaddy.simulador)
 CONTENEDORES=() REDES=() VOLUMENES=() IMAGENES=()
 # The compose projects: «sugardaddy» for a node, «sugardaddy-sensor» for a remote sensor
 # (its volumes were left behind when only the first one was looked for). Not the folder's

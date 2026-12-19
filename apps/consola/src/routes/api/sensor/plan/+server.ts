@@ -40,7 +40,7 @@ export const GET = async ({ request }) => {
 	const cuerpo = JSON.stringify({
 		sensor: sensor.id,
 		ultimoHash: sensor.ultimoHash,
-		...(await plan(sensor.id, registro, version ?? undefined)),
+		...(await plan(sensor.id, registro, version ?? undefined, sensor.claveHash)),
 		...(toques.length ? { toques } : {}),
 		/* Dónde pregunta por su IP pública (ip-publica-sensor.ts); un sensor anterior lo ignora. */
 		ipPublicaEn: PREGUNTAR_IP_EN,

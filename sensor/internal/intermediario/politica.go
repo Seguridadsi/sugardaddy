@@ -34,13 +34,16 @@ import (
 // paquete despliegue y con motor.etiquetaSonda; la prueba de este paquete lo
 // comprueba contra un plan real.
 const (
-	EtiquetaTrampa   = "sugardaddy.trampa"
-	EtiquetaAntigua  = "sugardaddy.senuelo"
-	EtiquetaSensor   = "sugardaddy.sensor"
-	EtiquetaSonda    = "sugardaddy.sonda"
-	EtiquetaCaptura  = "sugardaddy.captura"
-	rutaLicencia     = "/sugardaddy/licencia.json"
-	prefijoRedTrampa = "sugardaddy-trampas-"
+	EtiquetaTrampa  = "sugardaddy.trampa"
+	EtiquetaAntigua = "sugardaddy.senuelo"
+	EtiquetaSensor  = "sugardaddy.sensor"
+	EtiquetaSonda   = "sugardaddy.sonda"
+	EtiquetaCaptura = "sugardaddy.captura"
+	// El simulador de adversarios (simulacion.Etiqueta) y su ejercicio.
+	EtiquetaSimulador = "sugardaddy.simulador"
+	EtiquetaEjercicio = "sugardaddy.ejercicio"
+	rutaLicencia      = "/sugardaddy/licencia.json"
+	prefijoRedTrampa  = "sugardaddy-trampas-"
 	// La red con salida a internet no la usa ninguna trampa (SEN-3): tampoco se crea.
 	redConSalida = "sugardaddy-trampas-salida-aisladas"
 	// Las redes de banco de probartrampa (modo IP propia en el banco).
@@ -111,6 +114,10 @@ type Reglas struct {
 	// Propietario: el usuario del sensor (-propietario). Lo que crea el sensor para
 	// montarse en una trampa pasa de él a root, con su grupo (camino.go). 0: no se cambia.
 	Propietario int
+	// Simulador decide lo propio del simulador de adversarios (simulacion.Motor.Validar:
+	// orden firmada, licencia, imagen, prueba y destinos), con la cabecera CabeceraSimulacion.
+	// nil: este nodo no lo crea (Community).
+	Simulador func(cfg map[string]any, carga string) error
 }
 
 // RedPropiaMotor: la interfaz física del segmento y el rango reservado de IP propias.
@@ -153,6 +160,7 @@ const (
 	TipoTrampa Tipo = iota
 	TipoSonda
 	TipoCaptura
+	TipoSimulador
 )
 
 // Peticion es una creación de contenedor ya decodificada.
@@ -160,6 +168,8 @@ type Peticion struct {
 	Nombre     string
 	Config     map[string]any
 	Manifiesto *plan.Manifiesto
+	// Simulacion: la cabecera CabeceraSimulacion, tal cual (solo la del simulador).
+	Simulacion string
 }
 
 // TipoDe clasifica una creación por sus etiquetas. Lo que no lleva ninguna de
@@ -177,8 +187,11 @@ func TipoDe(cfg map[string]any) (Tipo, error) {
 	if et[EtiquetaCaptura] != "" {
 		n, t = n+1, TipoCaptura
 	}
+	if et[EtiquetaSimulador] != "" {
+		n, t = n+1, TipoSimulador
+	}
 	if n != 1 {
-		return 0, rechazar("only a decoy, a probe or a capture companion can be created")
+		return 0, rechazar("only a decoy, a probe, a capture companion or the simulator can be created")
 	}
 	return t, nil
 }
@@ -217,6 +230,8 @@ func (r Reglas) Validar(p Peticion) (Tipo, error) {
 		return t, r.trampa(p)
 	case TipoSonda:
 		return t, r.sonda(p)
+	case TipoSimulador:
+		return t, r.simulador(p)
 	default:
 		return t, r.captura(p)
 	}
@@ -808,6 +823,19 @@ func ValidarRed(cuerpo map[string]any, propia *RedPropiaMotor) error {
 		}
 	}
 	nombre := str(cuerpo["Name"])
+	if nombre == RedSimulador {
+		opts, _ := cuerpo["Options"].(map[string]any)
+		if d := str(cuerpo["Driver"]); d != "" && d != "bridge" {
+			return rechazar("the simulator network is a bridge")
+		}
+		if a, _ := cuerpo["Attachable"].(bool); a {
+			return rechazar("the simulator network is not attachable")
+		}
+		if v6, _ := cuerpo["EnableIPv6"].(bool); v6 || ipamConConfig(cuerpo["IPAM"]) {
+			return rechazar("the simulator network has no IPv6 and gets its subnet from Docker")
+		}
+		return redSimulador(opts)
+	}
 	if !redDeTrampa(nombre) {
 		return rechazar("network %q is not a decoy network", nombre)
 	}
@@ -921,7 +949,7 @@ func VolumenNuestro(nombre string) bool {
 
 // EtiquetasNuestras: un contenedor es del sensor si lleva alguna de sus etiquetas.
 func EtiquetasNuestras(e map[string]string) bool {
-	for _, k := range []string{EtiquetaTrampa, EtiquetaAntigua, EtiquetaSonda, EtiquetaCaptura} {
+	for _, k := range []string{EtiquetaTrampa, EtiquetaAntigua, EtiquetaSonda, EtiquetaCaptura, EtiquetaSimulador} {
 		if e[k] != "" {
 			return true
 		}

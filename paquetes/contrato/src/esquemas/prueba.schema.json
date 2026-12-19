@@ -1,0 +1,194 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://sugardaddy.seguridadsi.com/esquemas/prueba.schema.json",
+	"title": "Módulo de prueba (simulación de adversarios)",
+	"description": "Una técnica que el simulador del nodo lanza contra sus propias trampas. Solo datos: la forma es una de la lista cerrada que implementa la imagen sd-simulador, y los parámetros están acotados. Nada de órdenes ni guiones (docs/diseno/simulador.md).",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"version",
+		"id",
+		"tipo",
+		"nombre",
+		"descripcion",
+		"tecnica",
+		"objetivo",
+		"forma",
+		"parametros",
+		"expectativas"
+	],
+	"properties": {
+		"version": { "const": 1 },
+		"id": { "$ref": "evento.schema.json#/$defs/slug" },
+		"tipo": { "const": "prueba" },
+		"nombre": { "type": "string", "minLength": 1, "maxLength": 80 },
+		"descripcion": { "type": "string", "minLength": 1, "maxLength": 500 },
+		"tecnica": {
+			"description": "La técnica de MITRE ATT&CK que ejercita.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "nombre", "tactica"],
+			"properties": {
+				"id": { "type": "string", "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$" },
+				"nombre": { "type": "string", "minLength": 1, "maxLength": 80 },
+				"tactica": { "$ref": "evento.schema.json#/$defs/slug" }
+			}
+		},
+		"objetivo": {
+			"description": "trampa-propia: las trampas del propio nodo (fase 3). alcance-autorizado: equipos del cliente dentro del alcance aprobado (fase 4).",
+			"enum": ["trampa-propia", "alcance-autorizado"]
+		},
+		"forma": {
+			"description": "Lo que hace el simulador. Cada forma está programada en la imagen; un módulo solo elige una. Las de red (escaneo-puertos, enumerar-ldap, rociar-ldap, enumerar-smb, asrep-roasting, rociar-kerberos, kerberoasting) son de la fase 4.",
+			"enum": [
+				"descubrir-puertos",
+				"login-ssh",
+				"peticion-http",
+				"escaneo-puertos",
+				"enumerar-ldap",
+				"rociar-ldap",
+				"enumerar-smb",
+				"asrep-roasting",
+				"rociar-kerberos",
+				"kerberoasting"
+			]
+		},
+		"parametros": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"intentos": {
+					"description": "Vueltas, inicios de sesión o peticiones por destino. En el rociado, inicios por cuenta.",
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 5
+				},
+				"pausaMs": {
+					"description": "Pausa entre intentos.",
+					"type": "integer",
+					"minimum": 200,
+					"maximum": 60000
+				},
+				"ruta": { "type": "string", "pattern": "^/[A-Za-z0-9/._~-]{0,120}$" },
+				"metodo": { "enum": ["GET", "HEAD"] },
+				"dominio": {
+					"description": "Fase 4: el dominio del directorio (LDAP, Kerberos).",
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 255
+				},
+				"spns": {
+					"description": "Fase 4: los SPN para kerberoasting.",
+					"type": "array",
+					"items": { "type": "string", "minLength": 1, "maxLength": 255 },
+					"minItems": 1,
+					"maxItems": 32
+				}
+			}
+		},
+		"ficha": {
+			"description": "Fase 4: lo que el selector de la consola enseña y filtra y no sale del resto del manifiesto. Lo que ve el cliente, en inglés.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"plataformas": { "type": "array", "items": { "enum": ["windows", "linux", "red"] } },
+				"destinos": {
+					"type": "array",
+					"items": { "enum": ["dc", "servidor", "puesto", "trampa"] }
+				},
+				"detectores": { "type": "array", "items": { "enum": ["mdi", "mde", "sentinel"] } },
+				"necesita": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"alerta": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"limpieza": { "type": "boolean" }
+			}
+		},
+		"expectativas": {
+			"description": "Hasta qué etapa se espera verlo y en cuánto tiempo (docs/diseno/simulacion-adversarios.md).",
+			"type": "array",
+			"minItems": 1,
+			"maxItems": 6,
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["etapa"],
+				"properties": {
+					"etapa": {
+						"enum": [
+							"prevencion",
+							"registro",
+							"deteccion-local",
+							"alerta-importada",
+							"incidente",
+							"confirmacion"
+						]
+					},
+					"plazoMin": { "type": "integer", "minimum": 1, "maximum": 1440 }
+				}
+			}
+		}
+	},
+	"allOf": [
+		{
+			"if": { "properties": { "forma": { "const": "peticion-http" } } },
+			"then": { "properties": { "parametros": { "type": "object", "required": ["ruta"] } } },
+			"else": {
+				"properties": {
+					"parametros": {
+						"type": "object",
+						"not": { "anyOf": [{ "required": ["ruta"] }, { "required": ["metodo"] }] }
+					}
+				}
+			}
+		},
+		{
+			"if": {
+				"properties": {
+					"forma": {
+						"enum": [
+							"escaneo-puertos",
+							"enumerar-ldap",
+							"rociar-ldap",
+							"enumerar-smb",
+							"asrep-roasting",
+							"rociar-kerberos",
+							"kerberoasting"
+						]
+					}
+				}
+			},
+			"then": {
+				"properties": { "objetivo": { "const": "alcance-autorizado" } },
+				"required": ["ficha"]
+			},
+			"else": { "properties": { "objetivo": { "const": "trampa-propia" } } }
+		},
+		{
+			"if": {
+				"properties": {
+					"forma": {
+						"enum": [
+							"enumerar-ldap",
+							"rociar-ldap",
+							"asrep-roasting",
+							"rociar-kerberos",
+							"kerberoasting"
+						]
+					}
+				}
+			},
+			"then": { "properties": { "parametros": { "type": "object", "required": ["dominio"] } } }
+		},
+		{
+			"if": { "properties": { "forma": { "const": "kerberoasting" } } },
+			"then": {
+				"properties": { "parametros": { "type": "object", "required": ["spns"] } },
+				"required": ["parametros"]
+			},
+			"else": {
+				"properties": {
+					"parametros": { "type": "object", "not": { "required": ["spns"] } }
+				}
+			}
+		}
+	]
+}

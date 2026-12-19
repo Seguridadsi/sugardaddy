@@ -7,6 +7,7 @@ import (
 	"flag"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,8 +17,11 @@ import (
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/actualizador"
 	"github.com/kinomakino/sugardaddy/sensor/internal/catalogo"
+	"github.com/kinomakino/sugardaddy/sensor/internal/cortafuegos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
+	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
+	"github.com/kinomakino/sugardaddy/sensor/internal/simulacion"
 )
 
 // UIDSensor es el usuario con que corre el sensor.
@@ -42,6 +46,8 @@ func Main(args []string) int {
 	listaComun := fs.Bool("lista-comun", false, "print the system calls of the common decoy profile as JSON and exit (test bench)")
 	enlace := fs.String("enlace", "", "own-IP mode: the physical interface of the segment, the same as the sensor's -enlace (set at install time; empty: no own-IP decoys)")
 	rango := fs.String("rango", "", "own-IP mode: the reserved range, the same as the sensor's -rango")
+	imagenSimulador := fs.String("imagen-simulador", "", "test bench only, without -firmado: the adversary simulator image (with -firmado it is the signed version's)")
+	imagenActualizador := fs.String("imagen-actualizador", "", "test bench only, without -firmado: the updater image that limits the simulator network (with -firmado it is the signed version's)")
 	migrar := fs.Int("propietario", UIDSensor, "user that owns the sensor folder (the sensor no longer runs as root); 0: do not change it")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -76,6 +82,8 @@ func Main(args []string) int {
 	s := &Servidor{Docker: *socket, UsarRunsc: *runsc && !*observar, AppArmor: *apparmor, Llamadas: llamadas, Observar: *observar,
 		Reglas: Reglas{Datos: filepath.Clean(*datos), ImagenSensor: *imagen, Catalogo: regla,
 			GruposVetados: gruposDeLaMaquina(*socket, *grupo), RedPropia: propia, Propietario: *migrar}}
+	s.Reglas.Simulador = reglaSimulador(*firmado, filepath.Clean(*datos), *imagenSimulador, s)
+	s.RedSimulador = cortafuegosSimulador(*firmado, *socket, *imagenActualizador)
 	if *observar {
 		slog.Warn("sd-motor: OBSERVING system calls (test bench): decoys log what they use, without gVisor")
 		if err := leerListaJSON(*vistas, &s.Vistas); err != nil {
@@ -191,4 +199,58 @@ func reglaCatalogo(firmado, estado string) (func(plan.Manifiesto) string, func(s
 		}
 		return catalogo.Regla(c, p, errP, nil)(plan.TrampaPlan{Manifiesto: m})
 	}, llamadas
+}
+
+// cortafuegosSimulador: la tabla nftables del simulador la pone el auxiliar «cortafuegos-simulador»
+// de la imagen del actualizador de la versión firmada (en el banco, la de -imagen-actualizador).
+func cortafuegosSimulador(firmado, socket, imagenBanco string) func(context.Context, []int, []netip.Prefix) error {
+	imagen := func() string { return imagenBanco }
+	if firmado != "" {
+		l := &catalogo.Lector{Ruta: firmado, Confianza: actualizador.ConfianzaDelEntorno(os.Getenv), Edicion: actualizador.EdicionDelNodo(os.Getenv)}
+		imagen = func() string {
+			c, err := l.Leer()
+			if err != nil {
+				return ""
+			}
+			return c.Servicio("actualizador")
+		}
+	}
+	return func(ctx context.Context, puertos []int, alcance []netip.Prefix) error {
+		i := imagen()
+		if i == "" {
+			return errors.New("no updater image in the signed version")
+		}
+		r := actualizador.CortafuegosSimulador(ctx, docker.Nuevo(socket).ConUsernsAnfitrion(), i, puertos, alcance)
+		slog.Info("sd-motor: simulator firewall", "estado", r.Estado, "detalle", r.Detalle)
+		if r.Estado != cortafuegos.Aplicada {
+			return errors.New(r.Detalle)
+		}
+		return nil
+	}
+}
+
+// reglaSimulador: lo propio del simulador de adversarios (simulacion.Motor). Con versión
+// firmada, su imagen y sus pruebas salen de ella; sin ella (banco), la de -imagen-simulador
+// y cualquier prueba de forma conocida. La orden firmada y la licencia, siempre.
+func reglaSimulador(firmado, datos, imagenBanco string, s *Servidor) func(map[string]any, string) error {
+	m := simulacion.Motor{
+		Datos: datos, Confianza: actualizador.ConfianzaDelEntorno(os.Getenv),
+		UsuarioImagen: s.UsuarioImagen, PuertosTrampas: s.PuertosTrampas,
+		Imagen: func() string { return imagenBanco },
+	}
+	if firmado != "" {
+		l := &catalogo.Lector{Ruta: firmado, Confianza: m.Confianza, Edicion: actualizador.EdicionDelNodo(os.Getenv)}
+		m.Imagen = func() string {
+			c, err := l.Leer()
+			if err != nil {
+				return ""
+			}
+			return c.Servicio(simulacion.Servicio)
+		}
+		m.Prueba = func(p plan.Prueba) bool {
+			c, err := l.Leer()
+			return err == nil && c.PruebaPermitida(p)
+		}
+	}
+	return m.Hook()
 }

@@ -17,6 +17,7 @@ cd "$1"
 copiados=0
 for f in trampas/*/trampa.yaml ficheros/*/trampa.yaml nube/*/trampa.yaml \
 	respuestas/*/respuesta.yaml \
+	pruebas/*/simulacion.yaml pruebas/*/equipo.yaml \
 	plantillas/*/plantilla.yaml \
 	ficheros/*/plantilla/*.docx ficheros/*/plantilla/*.xlsx \
 	ficheros/*/plantilla/*.pptx \

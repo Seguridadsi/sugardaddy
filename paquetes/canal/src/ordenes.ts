@@ -70,7 +70,20 @@ export type OrdenPanel = {
 	emitida: string;
 };
 
-export type Orden = OrdenRele | OrdenRecuperacion | OrdenPanel;
+/*
+ * Enciende la simulación de adversarios en los nodos de un cliente (docs/diseno/simulador.md).
+ * Sin ella, sd-motor no crea el simulador aunque el panel lo pida: un panel tomado no puede
+ * lanzar ataques en ningún nodo. La firma Kino fuera del panel; no vale más de 90 días.
+ */
+export type OrdenSimulacion = {
+	tipo: 'simulacion';
+	version: 1;
+	cliente: string;
+	caduca: string;
+	emitida: string;
+};
+
+export type Orden = OrdenRele | OrdenRecuperacion | OrdenPanel | OrdenSimulacion;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -80,6 +93,8 @@ const HASH = /^sha256\$[0-9a-f]{32}\$[0-9a-f]{64}$/;
 const MAX_VIDA_RECUPERACION = 24 * 3600_000;
 /* Una orden del panel no vale más de 90 días: si hace falta más, se firma otra. */
 export const MAX_VIDA_ORDEN_PANEL = 90 * 24 * 3600_000;
+/* Ni una orden de simulación (sensor/internal/simulacion, MaxVidaOrden). */
+export const MAX_VIDA_ORDEN_SIMULACION = 90 * 24 * 3600_000;
 const MAX_ANTES = 8;
 const fecha = (x: unknown) => typeof x === 'string' && Number.isFinite(Date.parse(x));
 
@@ -158,6 +173,14 @@ export function motivoOrden(x: unknown): string | null {
 		if (!fecha(o.caduca)) return 'malformed expiry date';
 		if (Date.parse(o.caduca) - Date.parse(o.emitida) > MAX_VIDA_RECUPERACION)
 			return 'a recovery code cannot last more than a day';
+		return null;
+	}
+	if (o.tipo === 'simulacion') {
+		if (typeof o.cliente !== 'string' || !ID.test(o.cliente)) return 'malformed customer';
+		if (!fecha(o.caduca)) return 'malformed expiry date';
+		if (Date.parse(o.caduca) <= Date.parse(o.emitida)) return 'malformed expiry date';
+		if (Date.parse(o.caduca) - Date.parse(o.emitida) > MAX_VIDA_ORDEN_SIMULACION)
+			return 'an adversary simulation order cannot last more than 90 days';
 		return null;
 	}
 	return 'unknown order type';

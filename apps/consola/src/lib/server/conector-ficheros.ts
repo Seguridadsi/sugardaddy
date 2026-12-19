@@ -61,6 +61,30 @@ export async function probarConexionIntune(
 ): Promise<ResultadoPruebaIntune> {
 	return { ok: false, error: NO_ESTA, avisos: [] };
 }
+/* La lectura de Sentinel (simulación de adversarios) tampoco. */
+export type VistaConexionSentinel = VistaConexion & { espacio: string; espacioId: string | null };
+export type ResultadoPruebaSentinel =
+	| { ok: true; avisos: string[]; espacioId: string }
+	| { ok: false; error: string; avisos: string[] };
+export async function conexionSentinelDeDestino(
+	_destino: string
+): Promise<{ conexion: VistaConexionSentinel | null } | null> {
+	return null;
+}
+export async function guardarConexionSentinel(
+	_quien: string,
+	_destino: string,
+	_f: FormData
+): Promise<{ ok: true } | { ok: false; error: string }> {
+	return { ok: false, error: NO_ESTA };
+}
+export async function quitarConexionSentinel(_quien: string, _destino: string): Promise<void> {}
+export async function probarConexionSentinel(
+	_quien: string,
+	_destino: string
+): Promise<ResultadoPruebaSentinel> {
+	return { ok: false, error: NO_ESTA, avisos: [] };
+}
 export async function colocarPorConector(
 	_id: string
 ): Promise<'colocada' | 'fallo' | 'nada' | 'ocupada'> {

@@ -7,6 +7,13 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.28 — 2026-12-19
+
+Node and Community:
+
+- **Faster console**: the console no longer reads every stored event on each check-in with the central panel, and the Home page counts quarantined events with an index (seconds less per page on busy machines).
+- Signing in with the second factor no longer shows "Sign-in has expired" when the code is sent twice: the button waits for the answer, and a repeated code takes you in.
+
 ## 0.33.27 — 2026-12-17
 
 Node and Community:

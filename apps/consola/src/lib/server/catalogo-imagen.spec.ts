@@ -56,6 +56,7 @@ describe('catalogo-de-imagen.sh', () => {
 			(f) =>
 				!/^(trampas|ficheros|nube)\/[^/]+\/trampa\.yaml$/.test(f) &&
 				!/^respuestas\/[^/]+\/respuesta\.yaml$/.test(f) &&
+				!/^pruebas\/[^/]+\/(simulacion|equipo)\.yaml$/.test(f) &&
 				!/^plantillas\/[^/]+\/plantilla\.yaml$/.test(f) &&
 				!/^ficheros\/[^/]+\/plantilla\/[^/]+\.(docx|xlsx|pptx|pdf|svg|html)$/.test(f)
 		);

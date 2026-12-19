@@ -312,6 +312,21 @@ func (c *Cliente) InformarToque(ctx context.Context, id string, ok bool, detalle
 	return nil
 }
 
+// InformarRegistroSimulacion manda a la consola las acciones exactas que ha apuntado el
+// simulador de un ejercicio (líneas SDREG, docs/diseno/simulacion-registro.md).
+func (c *Cliente) InformarRegistroSimulacion(ctx context.Context, ejercicio string, acciones []json.RawMessage) error {
+	b, _ := json.Marshal(map[string]any{"ejercicio": ejercicio, "acciones": acciones})
+	resp, err := c.peticion(ctx, http.MethodPost, "/api/sensor/simulacion/registro", "application/json", b)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("simulation log: %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // InformarRelevo dice a la consola cómo va el relevo (aplicando o fallida).
 func (c *Cliente) InformarRelevo(ctx context.Context, estado, detalle string) error {
 	b, _ := json.Marshal(map[string]string{"estado": estado, "detalle": detalle})

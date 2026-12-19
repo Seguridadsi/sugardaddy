@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -50,6 +51,10 @@ type Servidor struct {
 	Discos *Discos
 	// Llamadas da la lista seccomp firmada de un módulo (nil: el perfil común).
 	Llamadas func(modulo string) []string
+	// RedSimulador pone (puertos y alcance) o quita (sin puertos) la tabla nftables que
+	// limita la red del simulador (cortafuegos.AplicarSimulador). nil: este nodo no la sabe
+	// poner y el simulador no arranca.
+	RedSimulador func(ctx context.Context, puertos []int, alcance []netip.Prefix) error
 	// Observar: solo en el banco. Las trampas apuntan cada llamada en el registro
 	// del núcleo (PerfilObservacion), con runc. Vistas: las ya apuntadas.
 	Observar bool
@@ -80,6 +85,7 @@ func (s *Servidor) preparar() {
 			Rewrite: func(p *httputil.ProxyRequest) {
 				p.Out.URL.Scheme, p.Out.URL.Host, p.Out.Host = "http", "docker", "docker"
 				p.Out.Header.Del(CabeceraManifiesto)
+				p.Out.Header.Del(CabeceraSimulacion)
 			},
 			Transport:     tr,
 			FlushInterval: -1,
@@ -179,6 +185,12 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 			if err := s.revalidarMontajes(r.Context(), g[1]); err != nil {
 				return err
 			}
+			if err := s.limitarSimulador(r.Context(), g[1]); err != nil {
+				return err
+			}
+		}
+		if m == http.MethodDelete {
+			return s.borrarSimulador(w, r, g[1])
 		}
 	case m == http.MethodPost && ruta == "/images/create":
 		if err := ValidarImagen(r.URL.Query().Get("fromImage")); err != nil {
@@ -254,7 +266,7 @@ func (s *Servidor) crear(w http.ResponseWriter, r *http.Request) error {
 		}
 		man = &m
 	}
-	p := Peticion{Nombre: r.URL.Query().Get("name"), Config: cfg, Manifiesto: man}
+	p := Peticion{Nombre: r.URL.Query().Get("name"), Config: cfg, Manifiesto: man, Simulacion: r.Header.Get(CabeceraSimulacion)}
 	tipo, err := s.Reglas.Validar(p)
 	if err != nil {
 		return err
@@ -272,6 +284,16 @@ func (s *Servidor) crear(w http.ResponseWriter, r *http.Request) error {
 			seccomp = "-"
 		}
 		slog.Info("sd-motor: decoy created", "trampa", etiquetas(cfg)[EtiquetaTrampa], "aislamiento", con, "seccomp", seccomp)
+	}
+	if tipo == TipoSimulador {
+		// Como una trampa: gVisor si lo hay, el seccomp común y el DNS inerte.
+		a, err := s.Aislamiento(r.Context())
+		if err != nil {
+			return err
+		}
+		con := a.EndurecerCon(cfg, false, PerfilSeccomp())
+		sinDNS(cfg)
+		slog.Info("sd-motor: simulator created", "ejercicio", etiquetas(cfg)[EtiquetaEjercicio], "aislamiento", con)
 	}
 	b, _ := json.Marshal(cfg)
 	r.Body = io.NopCloser(bytes.NewReader(b))
@@ -567,4 +589,36 @@ func (s *Servidor) Escuchar(ctx context.Context, ln net.Listener) error {
 		return nil
 	}
 	return err
+}
+
+// PuertosTrampas: los puertos TCP publicados en todas las direcciones por las trampas en
+// marcha de ese sensor (Reglas.Simulador: los únicos destinos del simulador).
+func (s *Servidor) PuertosTrampas(sensor string) (map[int]bool, error) {
+	s.preparar()
+	filtro, _ := json.Marshal(map[string][]string{"label": {EtiquetaTrampa, EtiquetaSensor + "=" + sensor}, "status": {"running"}})
+	var lista []struct {
+		Ports []struct {
+			IP         string `json:"IP"`
+			PublicPort int    `json:"PublicPort"`
+			Type       string `json:"Type"`
+		} `json:"Ports"`
+	}
+	if _, err := s.pedir(context.Background(), http.MethodGet, "/containers/json?filters="+url.QueryEscape(string(filtro)), &lista); err != nil {
+		return nil, err
+	}
+	r := map[int]bool{}
+	for _, c := range lista {
+		for _, p := range c.Ports {
+			if p.Type == "tcp" && p.PublicPort > 0 && (p.IP == "" || p.IP == "0.0.0.0" || p.IP == "::") {
+				r[p.PublicPort] = true
+			}
+		}
+	}
+	return r, nil
+}
+
+// UsuarioImagen: el USER de una imagen local.
+func (s *Servidor) UsuarioImagen(imagen string) (string, error) {
+	s.preparar()
+	return s.usuarioImagen(imagen)
 }

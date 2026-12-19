@@ -26,12 +26,16 @@ import {
 import {
 	conexionDeDestino,
 	conexionIntuneDeDestino,
+	conexionSentinelDeDestino,
 	guardarConexion,
 	guardarConexionIntune,
+	guardarConexionSentinel,
 	probarConexion,
 	probarConexionIntune,
+	probarConexionSentinel,
 	quitarConexion,
-	quitarConexionIntune
+	quitarConexionIntune,
+	quitarConexionSentinel
 } from '#lib/server/conector-ficheros.ts';
 
 export const load = async ({ params, url }) => {
@@ -50,7 +54,9 @@ export const load = async ({ params, url }) => {
 		/* La conexión de Microsoft 365 de un tenant (D3), si esta edición la tiene. */
 		m365: await conexionDeDestino(params.id),
 		/* La de Intune (intune@1, docs/diseno/intune.md), aparte de la de Microsoft 365. */
-		intune: await conexionIntuneDeDestino(params.id)
+		intune: await conexionIntuneDeDestino(params.id),
+		/* La de lectura de Sentinel (simulación de adversarios, Cloud con licencia simulacion). */
+		sentinel: await conexionSentinelDeDestino(params.id)
 	};
 };
 
@@ -196,6 +202,29 @@ export const actions = {
 				}
 			: fail(400, {
 					accion: 'intune' as const,
+					error: `Saved, but the test failed: ${p.error}`,
+					avisos: p.avisos
+				});
+	},
+	/* La conexión de lectura de Sentinel (docs/diseno/sentinel-lectura.md): guardar y probar, o quitar. */
+	sentinel: async ({ params, request, locals }) => {
+		const u = exigir(locals, 'ajustes');
+		const f = await request.formData();
+		if (f.get('quitar') === 'si') {
+			await quitarConexionSentinel(u.correo, params.id);
+			return { accion: 'sentinel' as const, mensaje: 'Sentinel connection removed.' };
+		}
+		const r = await guardarConexionSentinel(u.correo, params.id, f);
+		if (!r.ok) return fail(400, { accion: 'sentinel' as const, error: r.error });
+		const p = await probarConexionSentinel(u.correo, params.id);
+		return p.ok
+			? {
+					accion: 'sentinel' as const,
+					mensaje: 'Saved and tested: the application can read alerts and incidents.',
+					avisos: p.avisos
+				}
+			: fail(400, {
+					accion: 'sentinel' as const,
 					error: `Saved, but the test failed: ${p.error}`,
 					avisos: p.avisos
 				});

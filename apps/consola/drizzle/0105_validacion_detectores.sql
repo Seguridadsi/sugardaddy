@@ -1,0 +1,1 @@
+ALTER TABLE "validacion_lanzamientos" ADD COLUMN "detectores" jsonb;

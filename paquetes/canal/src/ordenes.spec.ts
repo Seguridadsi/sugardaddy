@@ -175,3 +175,29 @@ describe('la orden de la dirección del panel', () => {
 		expect(verificarOrden(c, firmar(rele(null)), 'panel').ok).toBe(false);
 	});
 });
+
+describe('la orden que enciende la simulación de adversarios', () => {
+	const simulacion = (dias: number): Orden => ({
+		tipo: 'simulacion',
+		version: 1,
+		cliente: 'acme',
+		caduca: new Date(Date.parse('2026-12-18T10:00:00.000Z') + dias * 86_400_000).toISOString(),
+		emitida: '2026-12-18T10:00:00.000Z'
+	});
+	it('firmada con la clave de publicación vale, y solo como de simulación', () => {
+		const f = firmar(simulacion(30));
+		const v = verificarOrden(publicacion.publica, f, 'simulacion');
+		expect(v.ok && v.orden.cliente).toBe('acme');
+		expect(verificarOrden(publicacion.publica, f, 'rele').ok).toBe(false);
+		expect(verificarOrden(panel.publica, f, 'simulacion').ok).toBe(false);
+	});
+	it('no dura más de 90 días ni va sin cliente', () => {
+		expect(verificarOrden(publicacion.publica, firmar(simulacion(91)), 'simulacion')).toEqual({
+			ok: false,
+			motivo: 'an adversary simulation order cannot last more than 90 days'
+		});
+		expect(verificarOrden(publicacion.publica, firmar(simulacion(0)), 'simulacion').ok).toBe(false);
+		const sinCliente = { ...simulacion(30), cliente: '../otro' };
+		expect(verificarOrden(publicacion.publica, firmar(sinCliente), 'simulacion').ok).toBe(false);
+	});
+});

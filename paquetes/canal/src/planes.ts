@@ -44,3 +44,13 @@ export const esDeRegistro = (moduloId: string) => MODULOS_REGISTRO.has(moduloId)
  * lleva este módulo y ninguna trampa; Cloud lo lleva con el catálogo entero.
  */
 export const MODULO_FUENTES_IOC = 'fuentes-ioc';
+
+/*
+ * Validation (simulación de adversarios, docs/diseno/simulacion-adversarios.md): revisar
+ * con evidencias si las defensas del cliente ven lo que deben. Tampoco es una trampa:
+ * va en la licencia como un módulo de pago más y solo existe en Cloud.
+ */
+export const MODULO_SIMULACION = 'simulacion';
+
+/* Los módulos de la licencia que no son una trampa: «todas» necesita alguna trampa además. */
+export const MODULOS_SIN_TRAMPA: readonly string[] = [MODULO_FUENTES_IOC, MODULO_SIMULACION];

@@ -2,12 +2,19 @@ import { realpathSync, existsSync, readFileSync, readdirSync, statSync } from 'n
 import { EJECUTORES_CONECTOR } from './ejecutores-conector';
 import { eq } from 'drizzle-orm';
 import { join, sep, isAbsolute } from 'node:path';
-import { leerHoneycosa, leerRespuesta, traductorDe, validarCatalogo } from '@sugardaddy/contrato';
+import {
+	leerHoneycosa,
+	leerPrueba,
+	leerRespuesta,
+	traductorDe,
+	validarCatalogo
+} from '@sugardaddy/contrato';
 import type {
 	CargaManual,
 	Honeycosa,
 	IdEjecutor,
 	ManifiestoRespuesta,
+	ManifiestoPrueba,
 	ManifiestoTrampa,
 	Resultado,
 	Traductor,
@@ -250,6 +257,12 @@ export function fichaDe(h: Honeycosa): ManifiestoTrampa['ficha'] {
  * salidas): un manifiesto informativo no entra, así que ni se ofrece ni se
  * ejecuta (y el motor no tiene camino para él).
  */
+/* Las pruebas de la simulación de adversarios (modulos/pruebas, docs/diseno/simulador.md). */
+export const pruebasDelCatalogo = (): ManifiestoPrueba[] =>
+	existsSync(join(raiz(), 'pruebas'))
+		? cargar<ManifiestoPrueba>('pruebas', 'simulacion.yaml', leerPrueba)
+		: [];
+
 export const catalogoRespuestas = () =>
 	cargar<ManifiestoRespuesta>('respuestas', 'respuesta.yaml', leerRespuesta).filter((m) => {
 		if (m.riesgo === 'contencion') return true;

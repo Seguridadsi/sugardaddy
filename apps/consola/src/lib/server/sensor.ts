@@ -37,6 +37,7 @@ import { alertaCadena, construirMundo, textoMundo } from './mundo';
 import { prepararCadena } from './mundo-cadena';
 import { identidad, semillaDelNodo } from './identidad';
 import { ipDeLaMaquina } from './hechos';
+import { simulacionDelPlan, vigilarSimulacion } from './simulacion';
 import { cumpleMarca, hechosDeSensor } from '@sugardaddy/contrato';
 import { alertaSembrada, sembradasPorObjetivo } from './sembradas';
 import { comprobarConEvento, trasDescarte, trasEstado, type FilaColocacion } from './colocacion';
@@ -281,7 +282,13 @@ const manifiestoPara = manifiestoParaSensor;
  * requisitos: solo retira por estas causas (§7.3). registroPrivado: el
  * sensor anuncia que puede descargar del registro privado.
  */
-export async function plan(sensor: string, registroPrivado: boolean, versionSensor?: string) {
+export async function plan(
+	sensor: string,
+	registroPrivado: boolean,
+	versionSensor?: string,
+	/* El SHA-256 del token con que pregunta (simulacionDelPlan cifra con él las contraseñas). */
+	claveHash = ''
+) {
 	const catalogo = new Map(honeycosas().map((h) => [h.id, h]));
 	const permitidos = new Set(await autorizados());
 	/* El candado de licencia (candado.ts): una de pago sin licencia no entra en el plan. */
@@ -471,10 +478,13 @@ export async function plan(sensor: string, registroPrivado: boolean, versionSens
 	 * Las revocaciones van dentro del mismo fichero, junto a la licencia: así cada trampa
 	 * de pago las ve al arrancar sin otro montaje (las anteriores las ignoran).
 	 */
+	/* El ejercicio de simulación de adversarios en curso contra sus trampas (simulacion.ts). */
+	const simulacion = await simulacionDelPlan(sensor, new Set(trampas.map((t) => t.id)), claveHash);
 	return {
 		trampas,
 		senuelos: trampas,
 		descartados,
+		...(simulacion ? { simulacion } : {}),
 		admite: [...ADMITE, ...((await capturaDeCopias()) ? ['artefactos'] : [])],
 		...(lic ? { licencia: revocaciones.length ? { ...lic, revocaciones } : lic } : {})
 	};
@@ -675,6 +685,8 @@ async function guardarCapacidades(sensor: string, leidas: Capacidades) {
 		.update(s.sensores)
 		.set({ capacidades: nuevas && { ...nuevas, cuando: new Date(ahora).toISOString() } })
 		.where(eq(s.sensores.id, sensor));
+	/* La IP del simulador de un ejercicio, en cuanto la dice: su ventana de pentest. */
+	if (nuevas) await vigilarSimulacion(sensor, nuevas);
 }
 
 /*

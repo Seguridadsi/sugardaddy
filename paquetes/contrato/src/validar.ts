@@ -5,6 +5,7 @@ import esquemaEvento from './esquemas/evento.schema.json' with { type: 'json' };
 import esquemaTrampa from './esquemas/trampa.schema.json' with { type: 'json' };
 import esquemaRespuesta from './esquemas/respuesta.schema.json' with { type: 'json' };
 import esquemaTrampaV2 from './esquemas/trampa-v2.schema.json' with { type: 'json' };
+import esquemaPrueba from './esquemas/prueba.schema.json' with { type: 'json' };
 import { normalizar } from './honeycosa.ts';
 import { regExpAjv } from './regex-lineal.ts';
 import type {
@@ -18,7 +19,9 @@ import type {
 	ManifiestoTrampa,
 	ManifiestoTrampaV2,
 	Marca,
+	ManifiestoPrueba,
 	Paso,
+	PruebaSensor,
 	Traductor,
 	Via
 } from './tipos.ts';
@@ -33,13 +36,14 @@ const ajv = new Ajv2020({
 	allowUnionTypes: true
 });
 addFormats.default(ajv);
-ajv.addSchema([esquemaEvento, esquemaTrampa, esquemaRespuesta, esquemaTrampaV2]);
+ajv.addSchema([esquemaEvento, esquemaTrampa, esquemaRespuesta, esquemaTrampaV2, esquemaPrueba]);
 
 const comprobar = {
 	evento: ajv.getSchema(esquemaEvento.$id)!,
 	trampa: ajv.getSchema(esquemaTrampa.$id)!,
 	respuesta: ajv.getSchema(esquemaRespuesta.$id)!,
-	trampaV2: ajv.getSchema(esquemaTrampaV2.$id)!
+	trampaV2: ajv.getSchema(esquemaTrampaV2.$id)!,
+	prueba: ajv.getSchema(esquemaPrueba.$id)!
 };
 
 function errores(validador: (typeof comprobar)[keyof typeof comprobar]): string[] {
@@ -864,6 +868,33 @@ export function validarCatalogo(honeycosas: Honeycosa[]): {
 export function leerRespuesta(yaml: string): Resultado<ManifiestoRespuesta> {
 	const r = leerYaml(yaml);
 	return r.ok ? validarRespuesta(r.valor) : r;
+}
+
+/* Módulo «prueba» (docs/diseno/simulador.md): todo lo cierra su esquema. */
+export function validarPrueba(dato: unknown): Resultado<ManifiestoPrueba> {
+	if (!comprobar.prueba(dato)) return { ok: false, errores: errores(comprobar.prueba) };
+	return { ok: true, valor: dato as ManifiestoPrueba };
+}
+
+export function leerPrueba(yaml: string): Resultado<ManifiestoPrueba> {
+	const r = leerYaml(yaml);
+	return r.ok ? validarPrueba(r.valor) : r;
+}
+
+/*
+ * Lo que el sensor entiende de una prueba (plan.Prueba): la consola lo manda en
+ * el plan y el catálogo firmado lleva su huella. Sin textos: no cambian lo que hace.
+ */
+export function proyectarPrueba(m: ManifiestoPrueba): PruebaSensor {
+	return {
+		id: m.id,
+		tipo: 'prueba',
+		version: m.version,
+		tecnica: m.tecnica.id,
+		objetivo: m.objetivo,
+		forma: m.forma,
+		parametros: m.parametros
+	};
 }
 
 /*

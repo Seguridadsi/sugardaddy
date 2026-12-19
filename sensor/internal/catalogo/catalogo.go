@@ -36,8 +36,43 @@ func Huella(m plan.Manifiesto) string {
 	return hex.EncodeToString(h[:])
 }
 
-// HuellaDeTexto decodifica un manifiesto en JSON y da su Huella.
+// HuellaPrueba: lo mismo para un módulo «prueba» (docs/diseno/simulador.md).
+func HuellaPrueba(p plan.Prueba) string {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return ""
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+// PruebaPermitida: si la versión firmada trae esa prueba tal cual. Sin catálogo, no: el
+// simulador no corre en un nodo sin versión firmada.
+func (c *Catalogo) PruebaPermitida(p plan.Prueba) bool {
+	return c != nil && p.Tipo == "prueba" && slices.Contains(c.Modulos[p.ID], HuellaPrueba(p))
+}
+
+// Servicio: la imagen (por digest) de un servicio de la versión firmada ("" si no está).
+func (c *Catalogo) Servicio(nombre string) string {
+	if c == nil {
+		return ""
+	}
+	return c.release.Servicios[nombre]
+}
+
+// HuellaDeTexto decodifica un manifiesto en JSON y da su Huella. Un módulo «prueba»
+// (tipo prueba) se mide con HuellaPrueba.
 func HuellaDeTexto(texto []byte) (string, error) {
+	var t struct {
+		Tipo string `json:"tipo"`
+	}
+	if err := json.Unmarshal(texto, &t); err == nil && t.Tipo == "prueba" {
+		var p plan.Prueba
+		if err := json.Unmarshal(texto, &p); err != nil {
+			return "", err
+		}
+		return HuellaPrueba(p), nil
+	}
 	var m plan.Manifiesto
 	if err := json.Unmarshal(texto, &m); err != nil {
 		return "", err

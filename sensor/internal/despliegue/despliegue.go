@@ -1910,6 +1910,96 @@ func puerto(expuesto any, rellenar func(string) string, desplazar int) (int, err
 	return 0, fmt.Errorf("invalid port: %v", expuesto)
 }
 
+// DestinoDeToque: a qué dirección y puerto se hace el toque que pide la consola
+// para la trampa s (C62: una consola tomada no usa el sensor para tocar otra cosa).
+// El puerto tiene que ser uno de los TCP que publica la trampa con sus parámetros;
+// la dirección, una de la propia máquina en la que se publica: la de su Escucha, o
+// la del sensor, o, en 0.0.0.0, una de sus direcciones medidas o de sus interfaces
+// (la consola manda la de Destinos o la que el sensor le contó). Un nombre vale si
+// resuelve a una de ellas, y se toca esa IP, no el nombre. Una trampa con IP propia
+// no publica en la máquina: se toca su IP, con el puerto del contenedor, diga lo
+// que diga la orden. false: no es de la trampa y no se toca.
+func DestinoDeToque(ctx context.Context, o Opciones, s plan.TrampaPlan, direccion string, puertoPedido int) (string, int, bool) {
+	c := s.Manifiesto.Contenedor
+	if c == nil {
+		return "", 0, false
+	}
+	rellenar := func(t string) string {
+		return hueco.ReplaceAllStringFunc(t, func(h string) string { return textoDeParametro(s.Parametros[h[2:len(h)-1]]) })
+	}
+	propia := ""
+	if s.Manifiesto.Red != nil {
+		if propia = ipPropiaDe(o, s.ID); propia == "" {
+			return "", 0, false
+		}
+	}
+	puertoDe := 0
+	for _, p := range c.Puertos {
+		if p.Protocolo != "tcp" || (p.Si != "" && !encendido(s.Parametros[p.Si])) {
+			continue
+		}
+		n, err := puerto(p.Expuesto, rellenar, o.Desplazar)
+		if propia != "" && (n == puertoPedido || p.Interno == puertoPedido) {
+			// La consola no sabe que no publica: manda el expuesto.
+			puertoDe = p.Interno
+			break
+		}
+		if propia == "" && err == nil && n == puertoPedido {
+			puertoDe = n
+			break
+		}
+	}
+	if puertoDe == 0 {
+		return "", 0, false
+	}
+	if propia != "" {
+		return propia, puertoDe, true
+	}
+	validas := map[netip.Addr]bool{}
+	switch {
+	case s.Escucha != "":
+		validas[direccionDe(s.Escucha)] = true
+	case o.Escucha != "" && o.Escucha != "0.0.0.0":
+		validas[direccionDe(o.Escucha)] = true
+	default:
+		for _, d := range o.Direcciones {
+			validas[direccionDe(d)] = true
+		}
+		if dd, err := net.InterfaceAddrs(); err == nil {
+			for _, d := range dd {
+				if n, ok := d.(*net.IPNet); ok {
+					if a, ok := netip.AddrFromSlice(n.IP); ok {
+						validas[a.Unmap()] = true
+					}
+				}
+			}
+		}
+	}
+	candidatas := []netip.Addr{direccionDe(direccion)}
+	if !candidatas[0].IsValid() {
+		var err error
+		if candidatas, err = net.DefaultResolver.LookupNetIP(ctx, "ip", direccion); err != nil {
+			return "", 0, false
+		}
+		// Los puertos se publican en IPv4 (0.0.0.0 o una de la máquina): antes esas.
+		slices.SortStableFunc(candidatas, func(a, b netip.Addr) int { return a.Unmap().BitLen() - b.Unmap().BitLen() })
+	}
+	for _, a := range candidatas {
+		if a = a.Unmap(); a.IsValid() && validas[a] {
+			return a.String(), puertoDe, true
+		}
+	}
+	return "", 0, false
+}
+
+func direccionDe(ip string) netip.Addr {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return netip.Addr{}
+	}
+	return a.Unmap().WithZone("")
+}
+
 // SensorValido: el nombre del sensor que trae el plan, con la forma de un id.
 func SensorValido(s string) bool { return idValido.MatchString(s) && !strings.Contains(s, "..") }
 
