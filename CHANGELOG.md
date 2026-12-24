@@ -7,6 +7,10 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.30 — 2026-12-24
+
+- **Decoy logs after updating to 0.33.29**: on nodes updated from an earlier version, some decoys could not write their log (and restarted in a loop) or the sensor could not read it. The sensor now repairs the ownership and permissions of the existing log folders when it starts each decoy.
+
 ## 0.33.29 — 2026-12-24
 
 Node and Community:

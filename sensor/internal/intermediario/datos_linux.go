@@ -150,8 +150,8 @@ func carpetaDeRoot(raiz *os.Root, nombre string, gid int, modo os.FileMode) erro
 	return f.Chmod(modo)
 }
 
-// registrosDe: registros/<id> sigue siendo del sensor (lee y borra lo rotado), sin tocar
-// lo de dentro. Un enlace en lugar de una carpeta de trampa, que el sensor ya no puede
+// registrosDe: registros/<id> sigue siendo del sensor (lee y borra lo rotado); lo de
+// dentro, solo lo que arregla repararRegistros. Un enlace en lugar de una carpeta de trampa, que el sensor ya no puede
 // quitar, se quita (nunca se monta: caminoFijo lo rechaza).
 func registrosDe(reg *os.Root, uid int) {
 	ids, _ := fs.ReadDir(reg.FS(), ".")
@@ -159,6 +159,7 @@ func registrosDe(reg *os.Root, uid int) {
 		switch {
 		case i.IsDir():
 			_ = reg.Lchown(i.Name(), uid, uid)
+			repararRegistros(reg, i.Name(), uid)
 		case i.Type()&fs.ModeSymlink != 0:
 			_ = reg.Remove(i.Name())
 		}
@@ -188,8 +189,8 @@ func configDe(cfg *os.Root, uid int) {
 	}
 }
 
-// registrosDeDiscos: discos/<id>/registros pasa a ser del sensor, sin tocar lo de dentro
-// ni seguir enlaces.
+// registrosDeDiscos: discos/<id>/registros pasa a ser del sensor, sin seguir enlaces;
+// lo de dentro, solo lo que arregla repararRegistros.
 func registrosDeDiscos(raiz *os.Root, uid int) {
 	ids, _ := fs.ReadDir(raiz.FS(), ".")
 	for _, i := range ids {
@@ -202,6 +203,7 @@ func registrosDeDiscos(raiz *os.Root, uid int) {
 		}
 		if fi, err := d.Lstat("registros"); err == nil && fi.IsDir() {
 			_ = d.Lchown("registros", uid, uid)
+			repararRegistros(d, "registros", uid)
 		}
 		d.Close()
 	}

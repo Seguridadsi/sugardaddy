@@ -46,7 +46,7 @@ SD_RAIZ=''
 # --- end of publication keys ---
 
 # --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
-SD_VERSION_MINIMA='0.33.28'
+SD_VERSION_MINIMA='0.33.29'
 # --- end of oldest release ---
 
 SD_EDICION=cloud

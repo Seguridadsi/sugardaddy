@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
 )
 
 // El camino de un montaje (ZS-3, V31 de la auditoría 2026-11-27).
@@ -94,7 +96,16 @@ func prepararCamino(datos, rel string, uid int) {
 		}
 		if reg := abrirPlana(raiz, "registros"); reg != nil {
 			crearRegistros(reg, p[1], uid)
+			repararRegistros(reg, p[1], uid)
 			reg.Close()
+		}
+	case len(p) == 3 && p[0] == discos.Carpeta && p[2] == "registros":
+		if ds := abrirPlana(raiz, discos.Carpeta); ds != nil {
+			if d := abrirPlana(ds, p[1]); d != nil {
+				repararRegistros(d, "registros", uid)
+				d.Close()
+			}
+			ds.Close()
 		}
 	case len(p) == 3 && p[0] == "config":
 		adoptar(raiz, "config", true, uid)
@@ -131,6 +142,59 @@ func crearRegistros(reg *os.Root, id string, uid int) {
 	_ = f.Chmod(modoRegistros)
 	if uid > 0 && uid != duenoCamino {
 		_ = f.Chown(uid, uid)
+	}
+}
+
+// usuarioTrampas: el de las imágenes propias (nobody).
+const usuarioTrampas = 65534
+
+// repararRegistros pone al día la carpeta de registros (del sensor) de una trampa que ya
+// existía antes de la 0.33.29: le da el setgid y arregla lo que tiene dentro, que ni el
+// sensor ni la trampa pueden cambiar. Lo que es del sensor lo escribió una imagen de cuando
+// corría con su usuario (correo, retencion-web y retencion-ssh): pasa al de ahora, que si
+// no no lo abre y la trampa se reinicia en bucle. Lo que solo se lee por el grupo (0640) y
+// es de otro grupo pasa al del sensor. Lo demás, un enlace o un fichero con más de un
+// nombre no se tocan. Visto en KEBAPS el 2026-12-24.
+func repararRegistros(padre *os.Root, nombre string, uid int) {
+	if uid <= 0 || uid == duenoCamino {
+		return
+	}
+	dir := abrirPlana(padre, nombre)
+	if dir == nil {
+		return
+	}
+	defer dir.Close()
+	fi, err := dir.Stat(".")
+	if err != nil || duenoDe(fi) != uid {
+		return
+	}
+	if fi.Mode()&(os.ModePerm|os.ModeSticky|os.ModeSetgid) == 0o777|os.ModeSticky {
+		if f, err := dir.Open("."); err == nil {
+			// Primero de root y de su grupo: sd-motor no tiene CAP_FOWNER (solo cambia el
+			// modo de lo suyo) ni CAP_FSETID (el setgid solo se queda si el grupo es suyo).
+			if f.Chown(duenoCamino, os.Getegid()) == nil {
+				_ = f.Chmod(modoRegistros)
+				_ = f.Chown(uid, uid)
+			}
+			f.Close()
+		}
+	}
+	ficheros, _ := fs.ReadDir(dir.FS(), ".")
+	for _, x := range ficheros {
+		fi, err := dir.Lstat(x.Name())
+		if err != nil || !fi.Mode().IsRegular() || enlacesDe(fi) != 1 {
+			continue
+		}
+		dueno := -1
+		if duenoDe(fi) == uid {
+			dueno = usuarioTrampas
+		} else if fi.Mode()&0o044 != 0o040 || grupoDe(fi) == uid {
+			continue
+		}
+		if f, err := abrirMisma(dir, x.Name(), false); err == nil {
+			_ = f.Chown(dueno, uid)
+			f.Close()
+		}
 	}
 }
 
@@ -289,6 +353,13 @@ func abrirPlana(r *os.Root, nombre string) *os.Root {
 func duenoDe(fi fs.FileInfo) int {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		return int(st.Uid)
+	}
+	return -1
+}
+
+func grupoDe(fi fs.FileInfo) int {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return int(st.Gid)
 	}
 	return -1
 }

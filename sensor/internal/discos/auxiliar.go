@@ -505,6 +505,14 @@ func entregarRegistros(c *carpeta, m Montaje) error {
 	if err := carpetaPlana(c.raiz, reg); err != nil {
 		return err
 	}
+	// Antes, de root: al volver a montar un disco ya es del sensor, y sin CAP_FSETID (la
+	// unidad sd-discos no la tiene) el kernel quita el setgid, sin dar error, si el grupo de
+	// la carpeta no es el de quien cambia el modo.
+	if os.Geteuid() == 0 {
+		if err := c.raiz.Lchown(reg, 0, 0); err != nil {
+			return err
+		}
+	}
 	// Con setgid: lo que crea el honeypot (0640) es del grupo del sensor (prepararRegistros).
 	if err := c.raiz.Chmod(reg, 0o777|os.ModeSticky|os.ModeSetgid); err != nil {
 		return err

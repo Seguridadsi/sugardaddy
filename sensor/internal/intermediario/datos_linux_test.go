@@ -340,3 +340,88 @@ func TestPrepararDatosAdoptaLoDeUnSensorRoot(t *testing.T) {
 		}
 	}
 }
+
+// Un nodo que viene de la 0.33.28 (KEBAPS, 2026-12-24): la carpeta de registros sin setgid,
+// con lo que escribió una trampa de cuando corría con el usuario del sensor (su imagen
+// nueva, 65534, no lo podía abrir y se reiniciaba en bucle) y con lo que ya ha creado una
+// nueva en 0640 de su grupo (el sensor no lo podía leer). En las dos clases de carpeta, al
+// arrancar sd-motor y al crear la trampa.
+func TestPrepararDatosRepararRegistros(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("hace falta root para ver los cambios de dueño (se prueba en Docker)")
+	}
+	const uid = 54321
+	for _, rel := range []string{"registros/t1", "discos/t1/registros"} {
+		for como, preparar := range map[string]func(string) error{
+			"arrancar": func(datos string) error { return PrepararDatos(datos, uid) },
+			"crear": func(datos string) error {
+				return Reglas{Datos: datos, Propietario: uid}.montable(filepath.Join(datos, rel))
+			},
+		} {
+			t.Run(como+"/"+rel, func(t *testing.T) {
+				datos, _ := nodoViejo(t, uid)
+				dir := filepath.Join(datos, rel)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				fuera := filepath.Join(t.TempDir(), "fuera")
+				poner := func(p string, u int, modo os.FileMode) {
+					t.Helper()
+					if err := os.WriteFile(p, []byte("x"), modo); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chown(p, u, u); err != nil {
+						t.Fatal(err)
+					}
+				}
+				poner(fuera, uid, 0o600)
+				poner(filepath.Join(dir, "viejo.json"), uid, 0o644)
+				poner(filepath.Join(dir, ".semilla"), uid, 0o600)
+				poner(filepath.Join(dir, "nuevo.json"), 65534, 0o640)
+				if err := os.Symlink(fuera, filepath.Join(dir, "enlace")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Link(fuera, filepath.Join(dir, "duro")); err != nil {
+					t.Fatal(err)
+				}
+				// Primero de root: sin CAP_FOWNER solo se cambia el modo de lo suyo.
+				if err := os.Chown(dir, 0, 0); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(dir, 0o777|os.ModeSticky); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chown(dir, uid, uid); err != nil {
+					t.Fatal(err)
+				}
+				if como == "crear" {
+					// El camino hasta la carpeta, de root, como lo deja sd-motor al arrancar.
+					for d := filepath.Dir(dir); len(d) >= len(datos); d = filepath.Dir(d) {
+						if err := os.Chown(d, 0, 0); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if err := preparar(datos); err != nil {
+					t.Fatal(err)
+				}
+				for p, e := range map[string]esperado{
+					dir:                              {uid, uid, modoRegistros | os.ModeDir},
+					filepath.Join(dir, "viejo.json"): {65534, uid, 0o644},
+					filepath.Join(dir, ".semilla"):   {65534, uid, 0o600},
+					filepath.Join(dir, "nuevo.json"): {65534, uid, 0o640},
+					fuera:                            {uid, uid, 0o600},
+				} {
+					fi, err := os.Lstat(p)
+					if err != nil {
+						t.Fatal(err)
+					}
+					st := fi.Sys().(*syscall.Stat_t)
+					if int(st.Uid) != e.uid || int(st.Gid) != e.gid || fi.Mode() != e.modo {
+						t.Errorf("%s: %d:%d %v; se esperaba %d:%d %v", p, st.Uid, st.Gid, fi.Mode(), e.uid, e.gid, e.modo)
+					}
+				}
+			})
+		}
+	}
+}
