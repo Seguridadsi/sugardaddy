@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Ajustes → acceso de soporte. El cliente acepta (rol y plazo, como mucho 30
 	días; 4 horas sin renovar en la postura bancaria), renueva, rechaza o cierra.

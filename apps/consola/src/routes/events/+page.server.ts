@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { FILTROS_QUIEN, NOMBRE_FILTRO_QUIEN, filtroQuien } from '#lib/filtro-quien.ts';

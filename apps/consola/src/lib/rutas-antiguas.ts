@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las rutas de antes de pasar la interfaz a inglés. Siguen vivas porque hay
  * correos y avisos ya enviados, marcadores y líneas de instalación que las usan.

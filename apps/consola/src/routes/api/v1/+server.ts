@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * API pública v1 (lib/server/api). El índice dice qué hay y a nombre de qué
  * token se está preguntando; también sirve para probar un token. Las

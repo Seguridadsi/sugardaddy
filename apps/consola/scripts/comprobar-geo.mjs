@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Comprueba las bases de DB-IP antes de que entren en la imagen (SC-04, auditoría
  * del 2026-11-24). DB-IP no publica sumas de sus ficheros gratuitos, así que no se

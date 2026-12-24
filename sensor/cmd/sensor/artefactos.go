@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
@@ -78,6 +80,28 @@ func enSuSitio(outfile, sha string) bool {
 		}
 	}
 	return path.Base(outfile) == sha
+}
+
+// enDescargas dice si outfile está dentro de la carpeta de descargas que el manifiesto
+// de la trampa declara (la variable de entorno *_DOWNLOAD_PATH, la de Cowrie es
+// COWRIE_HONEYPOT_DOWNLOAD_PATH): el evento lo escribe la trampa, y con él solo se
+// saca del contenedor lo que cae en ese sitio. Sin carpeta declarada, nada se saca.
+func enDescargas(p *plan.Plan, trampa, outfile string) bool {
+	for _, t := range p.Trampas {
+		if t.ID != trampa || t.Manifiesto.Contenedor == nil {
+			continue
+		}
+		for k, v := range t.Manifiesto.Contenedor.Entorno {
+			dir, ok := v.(string)
+			if !ok || !strings.HasSuffix(k, "_DOWNLOAD_PATH") || !path.IsAbs(dir) {
+				continue
+			}
+			if strings.HasPrefix(path.Clean(outfile), strings.TrimSuffix(path.Clean(dir), "/")+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // maxNombreArtefacto: lo que se manda del nombre con que el atacante guardó el fichero. Lo
@@ -243,7 +267,7 @@ func copiaDeEvento(p *plan.Plan, e evento.Evento) (tipo, sha, outfile, nombre st
 	sha, _ = e.Detalle["shasum"].(string)
 	sha = strings.ToLower(strings.TrimSpace(sha))
 	outfile, _ = e.Detalle["outfile"].(string)
-	if !esSha256(sha) || !enSuSitio(outfile, sha) {
+	if !esSha256(sha) || !enSuSitio(outfile, sha) || !enDescargas(p, e.Trampa.ID, outfile) {
 		return "", "", "", ""
 	}
 	nombre, _ = e.Detalle["filename"].(string)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * mTLS entre los sensores remotos y la consola (docs/diseno/mtls-sensores.md).
  *

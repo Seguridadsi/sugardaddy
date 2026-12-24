@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El ritmo de ráfagas y pausas que Unit 42 midió en agentes de ataque con IA (punto del
  * Radar de IA ofensiva del 2026-11-30, docs/pendientes.md): rachas de 1 a 14 peticiones

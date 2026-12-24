@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El instalador verificado (docs/diseno/instalador-verificado.md, SUP-7).
  *

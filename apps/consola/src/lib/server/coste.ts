@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que una trampa le ha costado al atacante (idea 4 de las de aitarpit):
  * tiempo retenido y bytes que le mandó, sacados del detalle de cada evento

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package confianza arma el cliente HTTPS con el que el sensor y el
 // actualizador hablan con la consola. Un sensor en otra máquina llega a la
 // consola por su HTTPS, que suele llevar la CA propia del nodo: esa raíz se

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El plan contra una base de datos de verdad (docs/diseno/modulo-despliegue.md,
  * paso 8): solo lleva trampas de contenedor@1, deja fuera lo demás con el

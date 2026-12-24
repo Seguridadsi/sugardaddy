@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Quién entra en este nodo con una identidad federada. El flujo con Microsoft
  * está en @sugardaddy/entra; aquí solo se decide, con el token ya verificado.
@@ -11,7 +12,11 @@ import type { JWTPayload } from 'jose';
 import { correoDe, huboMfaEntra } from '@sugardaddy/entra';
 import { ROLES, type Rol } from './permisos';
 
-export const COOKIE_OIDC = 'sd_oidc';
+/*
+ * `__Host-`: lleva el state, el nonce y el verificador PKCE sin firmar; otro nombre de la
+ * misma zona (otro `*.nodos.seguridadsi.com`) no debe poder fijarla con Domain.
+ */
+export const COOKIE_OIDC = '__Host-sd_oidc';
 
 export type Identidad = {
 	oid: string;

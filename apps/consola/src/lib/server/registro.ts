@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El registro gratuito de un nodo Community (docs/diseno/registro-community.md).
  *
@@ -553,5 +554,28 @@ export async function listasPorRegistro(huella: string | null): Promise<Response
 		},
 		body: JSON.stringify({ token: d.valores.token }),
 		signal: AbortSignal.timeout(60_000)
+	});
+}
+
+/*
+ * Una llamada a /api/registro/* del panel con el token del registro en el cuerpo, para el
+ * nombre público (nombre-publico.ts): `{ token, ...cuerpo }`, como renovar. La respuesta,
+ * sin leer; null si este nodo no tiene registro de Community. Lanza si no hay red.
+ */
+export async function llamarPorRegistro(
+	ruta: `/api/registro/${string}`,
+	cuerpo: Record<string, unknown>,
+	espera = 15_000
+): Promise<Response | null> {
+	if (!(await puedeRegistrarse())) return null;
+	const r = await guardado();
+	if (!r || !urlPanelValida(PANEL)) return null;
+	const d = descifrar(r.token, CONTEXTO);
+	if (!d.ok || typeof d.valores.token !== 'string') return null;
+	return fetch(`${PANEL}${ruta}`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ ...cuerpo, token: d.valores.token }),
+		signal: AbortSignal.timeout(espera)
 	});
 }

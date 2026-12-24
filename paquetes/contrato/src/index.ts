@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export type * from './tipos.ts';
 export * from './validar.ts';
 export * from './cadena.ts';

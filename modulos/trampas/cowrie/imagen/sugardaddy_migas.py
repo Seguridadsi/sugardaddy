@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI) — secretos marcados y migas en Cowrie (ideas 1 y 5
 # de las de aitarpit). preparar.sh lo copia a src/cowrie/core/sugardaddy_migas.py.
 #

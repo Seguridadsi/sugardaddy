@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/* Un botón que copia un texto al portapapeles y lo dice. */
 	let { texto, etiqueta = 'Copy' }: { texto: string; etiqueta?: string } = $props();

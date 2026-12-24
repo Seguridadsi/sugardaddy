@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error, json } from '@sveltejs/kit';
 import { versionFirmadaDe } from '#lib/server/canal.ts';
 import { sensorDe } from '#lib/server/sensor.ts';

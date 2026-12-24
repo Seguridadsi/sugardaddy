@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lectura para investigar y contar (API v1 y MCP de control): estadísticas de
  * eventos, el informe mensual, todo lo que se sabe de una IP, la ficha de una

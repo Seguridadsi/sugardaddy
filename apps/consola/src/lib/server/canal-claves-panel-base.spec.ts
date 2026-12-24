@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las claves del panel en las que confía el nodo (docs/diseno/panel-endurecido.md): solo las
  * cambia una versión firmada con la clave de publicación, solo si es para este panel y nunca

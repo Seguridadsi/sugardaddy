@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Códigos QR, para dar de alta una app de autenticación (TOTP) escaneando en
  * vez de teclear el secreto. Solo lo que hace falta aquí: modo byte, corrección

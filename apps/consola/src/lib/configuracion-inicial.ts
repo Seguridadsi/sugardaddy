@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La configuración inicial de la consola (/setup): la lista de pasos que ve quien
  * administra al entrar por primera vez, y en qué estado está cada uno.

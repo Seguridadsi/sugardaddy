@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los puertos que hay que abrir en el cortafuegos de la máquina de un sensor
  * para que lleguen a sus trampas: por dirección de la máquina, con la trampa de

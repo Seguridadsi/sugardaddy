@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los frenos del nodo a la lista común (docs/diseno/frenos-del-nodo.md): lo que un panel
  * tomado podría meter en el EDL de todos los firewalls y aquí no entra, sin que nadie apruebe

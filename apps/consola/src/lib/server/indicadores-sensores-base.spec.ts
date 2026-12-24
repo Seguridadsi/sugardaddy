@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que sube la consola para el mapa público: el país de cada sensor remoto que vio una IP
  * (por la dirección desde la que llega el sensor), con sus eventos y módulos, y nunca esa

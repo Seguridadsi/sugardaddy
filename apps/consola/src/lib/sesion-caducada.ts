@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cuando la sesión caduca con la consola abierta, la página se va sola a la
  * entrada. Antes no: una acción de formulario (pegar un token, guardar un ajuste)

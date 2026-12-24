@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Para los formularios que enseñan un ajuste ya guardado (casillas, opciones):
  * `use:enhance={sinVaciar}`. Por defecto SvelteKit vacía el formulario al

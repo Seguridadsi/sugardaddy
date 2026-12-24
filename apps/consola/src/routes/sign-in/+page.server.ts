@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Freno, claveIp } from '#lib/server/auth/freno.ts';
 import { conPiso } from '#lib/server/auth/latencia.ts';
 import { fail, redirect } from '@sveltejs/kit';

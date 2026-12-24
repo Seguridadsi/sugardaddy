@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El plazo de las credenciales capturadas contra una base de datos de verdad.
  * DATABASE_URL (del entorno o de .env); si no hay, se salta. Todo lo de esta

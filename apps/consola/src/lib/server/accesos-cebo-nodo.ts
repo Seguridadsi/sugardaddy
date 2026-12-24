@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las claves de ${sd.accesos} de un sensor (accesos-cebo.ts): las de las trampas
  * del nodo que reparten accesos cebo, primero las de ese sensor (sus migas solo

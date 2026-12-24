@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El resumen de una ventana de mantenimiento (lib/server/mantenimiento.ts): qué
 	avisos de salud se callaron, qué eventos hubo y qué seguía parado al acabar.

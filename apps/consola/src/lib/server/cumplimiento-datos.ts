@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que hace falta para la cobertura de cumplimiento (cumplimiento.ts), leído
  * de la base: las trampas que están en marcha de verdad (desplegadas y

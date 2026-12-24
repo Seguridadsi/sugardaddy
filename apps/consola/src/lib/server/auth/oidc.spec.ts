@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * OIDC genérico (@sugardaddy/entra/oidc): descubrimiento, la URL de ida y el
  * canje con un id_token firmado de verdad (claves generadas aquí, el proveedor

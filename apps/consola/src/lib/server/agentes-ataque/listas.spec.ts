@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it, vi } from 'vitest';
 import { validarListasAgentes, type ListasAgentes } from '@sugardaddy/canal';
 import {
@@ -7,7 +8,8 @@ import {
 	fuenteListas,
 	FUENTE_MMD,
 	FUENTE_TALOS,
-	informeDe
+	informeDe,
+	listasAgentesParaLatido
 } from './listas';
 import imagen from './listas.json';
 import { _probar, panelesDe } from '../paneles-ataque';
@@ -20,6 +22,19 @@ describe('listas de ThreatDefence en el nodo', () => {
 		expect(f?.commit).toMatch(/^[0-9a-f]{40}$/);
 		expect(f?.origen).toBe('imagen');
 		expect(f?.licencia).toMatch(/MIT License[\s\S]*ThreatDefence/);
+	});
+
+	it('el latido dice el commit de la lista que usa, la de la imagen o la adoptada', () => {
+		_volverAImagen();
+		expect(listasAgentesParaLatido()).toEqual({ listasAgentes: { commit: imagen.fuente.commit } });
+		const base = structuredClone(imagen) as unknown as ListasAgentes;
+		const nueva: ListasAgentes = {
+			...base,
+			fuente: { ...base.fuente, commit: 'd'.repeat(40), fecha: '2999-01-01T00:00:00Z' }
+		};
+		expect(adoptarListas(nueva, 'canal')).toBe('adoptada');
+		expect(listasAgentesParaLatido().listasAgentes?.commit).toBe('d'.repeat(40));
+		_volverAImagen();
 	});
 
 	it('reconoce la consola de un framework de ataque y nada más', () => {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Tanda 16: normalizarIp no lanza nunca y da la misma forma que `ipNormalizada` del panel
  * (apps/central/src/lib/server/ip-canonica.ts). Los vectores son los de

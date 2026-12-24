@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El detalle de los eventos que sube el nodo (detalle-compartido.ts) contra una base de
  * verdad: qué sale y qué no, la marca por (recibido, id) cuando muchos eventos comparten la

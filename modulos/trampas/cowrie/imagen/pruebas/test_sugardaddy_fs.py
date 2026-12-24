@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas de la identidad por semilla del fs de Cowrie (SEN-8). preparar.sh las
 # copia a sd-pruebas/ y corren al construir la imagen (docker/Dockerfile):
 #

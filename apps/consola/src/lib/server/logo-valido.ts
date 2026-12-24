@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto';
 
 /* Tope del logotipo que manda la central: un logo pesa decenas de KB, no megas. */

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cambiar a qué trampa apunta lo sembrado (una credencial cebo que lleva a un
  * RDP, a una Cowrie…), y llevarse a otra todo lo que apunta a una que se va a
@@ -136,15 +137,31 @@ async function ponerGemela(
 	});
 	if (r !== 'creada' && r !== 'con-pasos') return r;
 	const heredado = {
+		sustituye: t.id,
 		...(t.entorno ? { entorno: t.entorno } : {}),
 		...(t.caduca ? { caduca: t.caduca } : {}),
 		...(t.rotarDias ? { rotarDias: t.rotarDias } : {})
 	};
-	if (Object.keys(heredado).length)
-		await db.update(s.trampas).set(heredado).where(eq(s.trampas.id, gemela));
+	await db.update(s.trampas).set(heredado).where(eq(s.trampas.id, gemela));
 	const x = await retirarTrampa(quien, t.id);
 	if (x === 'retirando-conector') await retirarPorConector(t.id, quien).catch(() => undefined);
 	return { id: gemela, nombre: t.nombre, gemela: true };
+}
+
+/* «Replaces X» / «Replaced by Y» de la ficha: las dos puntas de una rotación. */
+export async function enlacesDeRotacion(id: string, sustituye: string | null) {
+	const una = async (cond: ReturnType<typeof eq>) => {
+		const [x] = await db
+			.select({ id: s.trampas.id, nombre: s.trampas.nombre })
+			.from(s.trampas)
+			.where(cond)
+			.limit(1);
+		return x ?? null;
+	};
+	return {
+		sustituye: sustituye ? await una(eq(s.trampas.id, sustituye)) : null,
+		sustituidaPor: await una(eq(s.trampas.sustituye, id))
+	};
 }
 
 /*

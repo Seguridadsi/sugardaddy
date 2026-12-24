@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Segundo factor de los usuarios locales (plan de fortificación §4.1, DORA
  * B-10): passkeys (WebAuthn) y apps de autenticación (TOTP), con diez códigos
@@ -461,7 +462,12 @@ export async function restablecerSegundoFactor(
 
 /* ---------- la entrada, paso a paso ---------- */
 
-export const COOKIE_PASO = 'sd_segundo_factor';
+/*
+ * `__Host-` (Secure, Path=/, sin Domain): el valor es un id sin atar a la sesión ni
+ * firmado, así que otro nombre de la misma zona (otro `*.nodos.seguridadsi.com`) no
+ * debe poder fijarlo con Domain.
+ */
+export const COOKIE_PASO = '__Host-sd_segundo_factor';
 const VIDA_PASO = 10 * 60_000;
 const MAX_PASOS = 1000;
 const MAX_PASOS_USUARIO = 10;
@@ -506,7 +512,7 @@ export async function leerPaso(cookies: Cookies): Promise<Paso | null> {
 export function cerrarPaso(cookies: Cookies) {
 	const t = cookies.get(COOKIE_PASO);
 	if (t) pasos.delete(t);
-	cookies.delete(COOKIE_PASO, { path: '/sign-in', secure: true });
+	cookies.delete(COOKIE_PASO, { path: '/', secure: true });
 }
 
 /* ¿Qué le toca a este usuario tras la contraseña? */
@@ -539,7 +545,7 @@ export async function despuesDelFactor(
 	const p = await pendientesAlEntrar(usuarioId);
 	if (p && (p.clave || p.correo)) {
 		cookies.set(COOKIE_CAMBIO, abrirRetoCambio(usuarioId, factor, await versionClave(usuarioId)), {
-			path: '/sign-in',
+			path: '/',
 			httpOnly: true,
 			sameSite: 'lax',
 			secure: true,
@@ -583,7 +589,7 @@ export async function despuesDeLaClave(
 		...(recuperacion ? { recuperacion } : {})
 	});
 	cookies.set(COOKIE_PASO, token, {
-		path: '/sign-in',
+		path: '/',
 		httpOnly: true,
 		sameSite: 'strict',
 		secure: true,

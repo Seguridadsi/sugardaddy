@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # La ejecuta la extensión CustomScript de la VM de Azure (main.bicep): instala la última
 # Community FIRMADA. Si falla, sale con error y el despliegue del portal lo enseña.
 # Lo que imprime se ve en el portal: la contraseña inicial NO sale por aquí, solo al registro.

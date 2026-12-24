@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -162,7 +164,10 @@ func TestRedDelSimuladorAlArrancarYBorrar(t *testing.T) {
 	}
 	var vistos [][]int
 	fallo := errors.New("nft: no nf_tables")
-	s.RedSimulador = func(_ context.Context, p []int, _ []netip.Prefix) error { vistos = append(vistos, p); return fallo }
+	s.RedSimulador = func(_ context.Context, p []int, _ []netip.Prefix, _ []netip.Addr) error {
+		vistos = append(vistos, p)
+		return fallo
+	}
 	if c := pedir(http.MethodPost, "/v1.43/containers/sim/start"); c != http.StatusForbidden || arrancadas.Load() != 0 {
 		t.Fatalf("si la tabla no se pone, no arranca: %d", c)
 	}
@@ -209,7 +214,10 @@ func TestRedDelSimuladorFase4(t *testing.T) {
 	s := &Servidor{Docker: filepath.Join(dir, "d.sock"), Reglas: Reglas{Datos: datosPrueba}}
 	var puertos []int
 	var alcance []netip.Prefix
-	s.RedSimulador = func(_ context.Context, p []int, a []netip.Prefix) error { puertos, alcance = p, a; return nil }
+	s.RedSimulador = func(_ context.Context, p []int, a []netip.Prefix, _ []netip.Addr) error {
+		puertos, alcance = p, a
+		return nil
+	}
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1.43/containers/sim/start", nil))
 	if rec.Code != 204 {

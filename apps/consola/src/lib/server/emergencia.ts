@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Entrada de emergencia con llave FIDO2/WebAuthn, para cuando Entra no
  * responde, no hay internet o el nodo aún no lo tiene configurado.
@@ -23,13 +24,23 @@ import { auditar } from './consultas';
 import { redDe } from './auth/freno';
 
 const VIDA_RETO = 5 * 60_000;
+/*
+ * La cookie con el id del reto en curso. `__Host-` (Secure, Path=/, sin Domain): el id
+ * no va atado a la sesión, así que no se deja que otro nombre de la misma zona (otro
+ * `*.nodos.seguridadsi.com`) la fije con Domain.
+ */
+export const COOKIE_RETO = '__Host-sd_reto';
 /* `alta`: el hash del código de alta con el que se pidió el reto, si fue así. Se gasta al registrar. */
-type DatosReto = { reto: string; nombre?: string; quien?: string; alta?: string };
-/* Pedir un reto de entrada no exige sesión: el almacén tiene tope (retos.ts). */
+type RetoAlta = { reto: string; nombre: string; quien: string; alta?: string };
+/*
+ * Pedir un reto de entrada no exige sesión: el almacén tiene tope (retos.ts). Los
+ * de alta van en otro (auditoría 2026-11-14, h01): quien pide retos de entrada en
+ * bucle no echa el de un administrador que está registrando una llave, y un reto
+ * de un tipo no sirve para el otro.
+ */
 export const MAX_RETOS = 1000;
-const retos = almacenDeRetos<DatosReto>(MAX_RETOS, VIDA_RETO);
-const guardarReto = (datos: DatosReto) => retos.guardar(datos);
-const tomarReto = (id: string | undefined) => retos.tomar(id);
+const retosAlta = almacenDeRetos<RetoAlta>(MAX_RETOS, VIDA_RETO);
+const retosEntrada = almacenDeRetos<{ reto: string }>(MAX_RETOS, VIDA_RETO);
 
 export const llaves = () =>
 	db
@@ -99,7 +110,7 @@ export async function opcionesRegistro(
 	});
 	return {
 		opciones,
-		reto: guardarReto({
+		reto: retosAlta.guardar({
 			reto: opciones.challenge,
 			nombre,
 			quien,
@@ -114,14 +125,8 @@ export async function registrar(
 	origen: string,
 	rpID: string
 ) {
-	const r = tomarReto(retoId);
+	const r = retosAlta.tomar(retoId);
 	if (!r) return { ok: false as const, motivo: 'The challenge has expired. Start again.' };
-	/*
-	 * Solo un reto de alta (lleva quién y el nombre): los de entrada comparten
-	 * almacén y no exigen sesión (auditoría 2026-11-14, §5 h01).
-	 */
-	if (!r.quien || !r.nombre)
-		return { ok: false as const, motivo: 'The challenge has expired. Start again.' };
 	const conCodigo = !!r.alta;
 	const v = await verifyRegistrationResponse({
 		response: respuesta,
@@ -143,10 +148,10 @@ export async function registrar(
 		id: credential.id,
 		clavePublica: Buffer.from(credential.publicKey).toString('base64'),
 		contador: credential.counter,
-		nombre: r.nombre!,
-		registradaPor: r.quien!
+		nombre: r.nombre,
+		registradaPor: r.quien
 	});
-	await auditar(r.quien!, 'emergency key registered', { nombre: r.nombre, conCodigo });
+	await auditar(r.quien, 'emergency key registered', { nombre: r.nombre, conCodigo });
 	return { ok: true as const };
 }
 
@@ -186,7 +191,7 @@ export async function opcionesEntrada(rpID: string) {
 		userVerification: 'required',
 		allowCredentials: existentes.map((l) => ({ id: l.id }))
 	});
-	return { opciones, reto: guardarReto({ reto: opciones.challenge }) };
+	return { opciones, reto: retosEntrada.guardar({ reto: opciones.challenge }) };
 }
 
 export async function verificarEntrada(
@@ -195,7 +200,7 @@ export async function verificarEntrada(
 	origen: string,
 	rpID: string
 ) {
-	const r = tomarReto(retoId);
+	const r = retosEntrada.tomar(retoId);
 	if (!r) return null;
 	const [llave] = await db
 		.select()
@@ -219,6 +224,8 @@ export async function verificarEntrada(
 		.update(s.llavesEmergencia)
 		.set({ contador: v.authenticationInfo.newCounter, ultimoUso: new Date() })
 		.where(eq(s.llavesEmergencia.id, llave.id));
+	/* Como con el código: la sesión que se abre ahora es la única de esta llave. */
+	await cerrarSesionesEmergencia(`emergencia:${llave.id}`, null);
 	return llave;
 }
 

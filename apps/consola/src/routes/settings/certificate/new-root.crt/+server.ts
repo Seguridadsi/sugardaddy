@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error } from '@sveltejs/kit';
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { leerCaNodo } from '#lib/server/ca-nodo.ts';

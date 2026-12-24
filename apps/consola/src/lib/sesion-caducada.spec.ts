@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { entrada, RUTA_SESION, seAcabo } from './sesion-caducada';
 import { esPublica } from './rutas-publicas';

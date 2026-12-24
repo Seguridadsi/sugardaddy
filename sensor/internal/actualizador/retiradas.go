@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Imágenes retiradas (respuesta a incidentes, manual 3; herramientas/retirar-imagen.ts): gemelo

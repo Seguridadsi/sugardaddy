@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package registro libera lo ya leído de un registro de trampa. Lo hace el sensor
 // (sin sd-motor, como root con DAC_OVERRIDE) o sd-motor por él: el sensor ya no es
 // root y el registro lo escribe el usuario del honeypot (docs/diseno/aislamiento-trampas.md).

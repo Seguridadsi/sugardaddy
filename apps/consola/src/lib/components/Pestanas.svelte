@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Las pestañas de una página (lib/pestanas.ts): separan los datos de la
 	configuración. Son enlaces, no botones: la pestaña va en la dirección.

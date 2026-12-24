@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ajustes → Backups: adónde salen las copias del nodo (copias-fuera.ts), cómo van y
  * la prueba de restauración. El actualizador hace el trabajo; aquí solo se elige

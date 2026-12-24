@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Sesiones de la consola, guardadas en Postgres. La cookie lleva solo un id
  * aleatorio de 256 bits; quién eres y qué roles tienes se leen de la tabla en

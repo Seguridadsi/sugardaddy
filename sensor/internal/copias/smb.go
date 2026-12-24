@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // Una carpeta compartida SMB (Windows, un NAS, Samba), sin instalar nada: la

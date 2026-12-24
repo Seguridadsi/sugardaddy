@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ajustes → Export: la salida del cliente (lib/server/exportacion.ts). Qué lleva la
  * exportación, las anteriores (de la auditoría) y cómo comprobarla. La descarga

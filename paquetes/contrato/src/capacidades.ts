@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que un sensor cuenta de su máquina al informar de su estado, desde la
  * 0.13.1: cómo es su motor de contenedores (o por qué no puede usarlo) y los
@@ -15,6 +16,9 @@ export interface MotorSensor {
 	/* rootful, rootless, desktop o wsl. */
 	modo?: string;
 	version?: string;
+	/* Las versiones de containerd y runc que dice Docker (sensores posteriores a la 0.33.28). */
+	containerd?: string;
+	runc?: string;
 	/* La versión de la API con la que habla el sensor, y el tramo que admite el motor. */
 	api?: string;
 	apiMotor?: string;
@@ -72,6 +76,8 @@ const TEXTOS = [
 	'tipo',
 	'modo',
 	'version',
+	'containerd',
+	'runc',
 	'api',
 	'apiMotor',
 	'apiMinima',

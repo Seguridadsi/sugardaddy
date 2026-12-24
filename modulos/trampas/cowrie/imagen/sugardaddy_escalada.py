@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI) — dejar actuar: la subida de privilegios «sale bien».
 #
 # Quien entra en el Cowrie con un usuario normal (admin, ubuntu, el usuario de la

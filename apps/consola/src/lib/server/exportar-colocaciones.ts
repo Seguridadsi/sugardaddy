@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La exportación del inventario de colocaciones (D7): la forma estable, en inglés, que usan el
  * CSV de la consola (routes/decoys/placements/csv) y GET /api/v1/placements y el MCP

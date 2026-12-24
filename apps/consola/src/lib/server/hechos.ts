@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los hechos de un destino tal como los ve el elector (docs/diseno/
  * modulo-despliegue.md §4.3). Aparte de destinos.ts para que lo usen también

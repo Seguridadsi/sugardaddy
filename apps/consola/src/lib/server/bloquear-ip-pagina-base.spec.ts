@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La acción «Bloquear esta IP» del perfil de IP (routes/events/ip/[ip]): mete
  * la IP en la lista negra local (la que alimenta el EDL), con la caducidad que
@@ -63,7 +64,7 @@ describe.skipIf(!hayBase)('perfil de IP: «Bloquear esta IP»', () => {
 	it('mete la IP en la lista negra local con caducidad y la segunda vez dice que ya estaba', async () => {
 		const ip = '198.51.100.77';
 		const r = await bloquear(ip, { dias: '7' });
-		expect(r).toEqual({ bloqueada: ip });
+		expect(r).toEqual({ bloqueada: ip, sinFeed: true });
 		const [fila] = await negraDe(ip);
 		expect(fila).toMatchObject({
 			valor: ip,
@@ -84,7 +85,7 @@ describe.skipIf(!hayBase)('perfil de IP: «Bloquear esta IP»', () => {
 
 	it('sin días, el bloqueo no caduca', async () => {
 		const ip = '198.51.100.78';
-		expect(await bloquear(ip, { dias: '0' })).toEqual({ bloqueada: ip });
+		expect(await bloquear(ip, { dias: '0' })).toEqual({ bloqueada: ip, sinFeed: true });
 		const [fila] = await negraDe(ip);
 		expect(fila.caduca).toBeNull();
 	});

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El mapa del despliegue (página /map): qué se enseña de cada red, equipo y
  * trampa, y las cuentas que la página hace sin volver al servidor (buscar y

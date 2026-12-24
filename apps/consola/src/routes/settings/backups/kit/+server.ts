@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El kit de recuperación de las copias (V32): la pública con la que el nodo firma sus
  * copias, en la línea que lee restaurar.sh. No es secreto, pero solo lo descarga quien

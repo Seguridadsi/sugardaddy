@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un mismo mundo en todas las trampas (dejar actuar, idea 3 de ArtexPot,
  * docs/diseno/artexpot-nebusec.md): la empresa simulada es la misma en todas

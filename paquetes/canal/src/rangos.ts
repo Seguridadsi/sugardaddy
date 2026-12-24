@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * IPs y redes (IPv4 e IPv6) como rangos de números, para las listas.
  *

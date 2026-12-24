@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La salud de las máquinas de los sensores y de sus trampas
  * (docs/diseno/salud.md): lo que cada sensor manda cada minuto

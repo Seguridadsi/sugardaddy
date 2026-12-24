@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las trampas de contenedor activas de todo el nodo como migas (migas.ts) y
  * el contexto que de ellas sacan los ficheros cebo (contexto-cebo.ts). Es la

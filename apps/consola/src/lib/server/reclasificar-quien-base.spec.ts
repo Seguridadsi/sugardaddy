@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La reclasificación al cambiar las reglas de quienEs (reclasificar-quien.ts) y el filtro
  * «quién ataca» de Events (condicionQuien), contra una base de verdad (DATABASE_URL; si no

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Nombres para las trampas a partir del dominio del cliente, para que parezcan de su
  * red: con acme.es, un servidor de ficheros es ACMEFS03 o ACME-FS-07, y no el FS01 que

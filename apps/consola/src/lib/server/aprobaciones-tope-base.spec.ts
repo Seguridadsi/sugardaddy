@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Responses: las aprobaciones pendientes se leen con tope (FILAS_APROBACIONES, las más
  * recientes) y la página sabe cuántas quedan fuera. Contra una base de verdad

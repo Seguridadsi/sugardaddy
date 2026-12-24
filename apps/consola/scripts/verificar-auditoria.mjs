@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Comprueba la auditoría de la consola: que ninguna entrada se ha cambiado,
  * quitado o colado (la cadena de hash, migración 0058) y que los sellos de cada

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Datos de ejemplo que carga la semilla en una base de datos vacía.
  * Cuentan una historia: un puesto de usuario comprometido (10.30.1.77) se mueve

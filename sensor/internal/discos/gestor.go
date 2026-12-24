@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package discos
 
 // Lo que el sensor sabe de los discos de sus trampas: si esta máquina puede

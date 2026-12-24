@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { avisoAnfitrion } from '#lib/server/anfitrion.ts';
 import { actualizacionDisponible, autoActualizar, cabecera } from '#lib/server/consultas.ts';
 import { actualizacion as actualizacionPendiente, estadoBaja } from '#lib/server/canal.ts';

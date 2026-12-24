@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Peticiones de despliegue del MCP guiado (request_approval). En las dos ediciones.
  *

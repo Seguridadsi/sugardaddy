@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ErrorCliente, scriptSensorRemoto } from '#lib/server/sensores-remotos.ts';
 import { comillasSimples } from '#lib/server/script-sensor.ts';
 

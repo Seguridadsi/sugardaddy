@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { sinVaciar } from '#lib/guardar.ts';
@@ -51,6 +52,33 @@
 			basic authentication with the user and password below (Palo Alto, FortiGate), or send the
 			password as a bearer token.
 		</p>
+		<form method="POST" action="?/edl" use:enhance={sinVaciar} class="edl-define">
+			{#if !data.edl.estado.activa}
+				<p class="error" role="alert">
+					{#if data.edl.estado.pausadaPorRegla}
+						<b>The feed is paused.</b> Your firewalls were reading this list, and it now goes out empty
+						until you define this response.
+					{:else}
+						<b>No response defined.</b> The feed goes out empty: nothing is blocked from this console
+						until you turn it on.
+					{/if}
+					Turn it on to publish the blocklist (your allowlist still takes precedence), or define rules
+					under <a href={resolve('/responses')}>Response</a>.
+				</p>
+			{/if}
+			<label class="interruptor">
+				<input type="checkbox" name="edl" checked={data.edl.estado.activa} />
+				<span>
+					<b>Publish the blocklist to my firewalls</b>
+					<small>
+						Entries on the blocklist, the shared list from Central and Tor (if you chose it) are
+						served here only while this is on.
+					</small>
+				</span>
+			</label>
+			{#if form?.guardadoEdl}<p class="guardado" role="status">Saved.</p>{/if}
+			{#if puede(roles, 'listas')}<button class="boton">Save</button>{/if}
+		</form>
 		{#if !data.edl.configurada}
 			<p class="error" role="alert">
 				This node has no firewall feed credential yet. It is created on the next update.

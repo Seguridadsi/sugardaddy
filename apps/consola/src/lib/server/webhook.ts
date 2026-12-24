@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Worker del WEBHOOK de eventos (edición community). Cada poco, si está activo,
  * dispara los eventos nuevos (desde la marca de agua) a la URL del cliente, tal

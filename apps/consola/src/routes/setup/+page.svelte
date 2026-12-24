@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { pendientes, type IdPaso, type Paso } from '#lib/configuracion-inicial.ts';

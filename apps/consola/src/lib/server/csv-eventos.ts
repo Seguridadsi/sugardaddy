@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El CSV de la descarga de eventos (routes/events/csv), aparte para probarlo
  * sin base de datos ni red. Lleva las mismas columnas que la tabla de Eventos

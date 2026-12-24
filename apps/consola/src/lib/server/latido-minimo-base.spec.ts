@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El latido mínimo (Ajustes → Central, docs/seguridad/flujo-de-datos.md), con el latido de
  * verdad y un panel de mentira: de serie va completo; con el mínimo, solo lo que hace falta
@@ -38,7 +39,8 @@ const PERMITIDOS = [
 	'ordenPanel',
 	'vigilancia',
 	'marca',
-	'configuracion'
+	'configuracion',
+	'licencia'
 ];
 
 describe.skipIf(!hayBase)('el latido mínimo', async () => {

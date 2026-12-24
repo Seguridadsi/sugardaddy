@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La madurez de cada trampa, firmada con la versión (D11 de docs/pendientes.md). La calcula
  * herramientas/inventario.ts (orden «madurez») sobre el commit que se publica, con las mismas

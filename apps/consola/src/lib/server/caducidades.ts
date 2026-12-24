@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que caduca en este nodo, todo junto, para Settings → Expiries (Kino, 2026-12-02). En las
  * dos ediciones: no depende de las salidas (Community no las tiene). Los avisos por las

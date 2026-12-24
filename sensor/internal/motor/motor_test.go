@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package motor
 
 import (
@@ -55,7 +57,7 @@ func TestDescribeElMotor(t *testing.T) {
 	r := Describir(context.Background(), d, []string{"trampas", "no-existe"})
 	if r.Tipo != "docker" || r.Modo != ModoRootful || r.Version != "27.5.1" || r.API != "1.47" || r.APIMinima != "1.24" ||
 		r.Sistema != "Ubuntu 24.04.1 LTS" || r.Cgroups != "2" || r.CPUs != 4 || r.Memoria != 8<<30 || r.Almacenamiento != "overlay2" ||
-		r.Arquitectura != "amd64" || len(r.Seguridad) != 3 || r.Codigo != "" {
+		r.Arquitectura != "amd64" || len(r.Seguridad) != 3 || r.Codigo != "" || r.Containerd != "v1.7.27" || r.Runc != "1.2.5" {
 		t.Fatalf("descripción: %+v", r)
 	}
 	if strings.Join(r.Pasarelas, ",") != "172.19.0.1" {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los «pattern» de los parámetros, en tiempo lineal (auditoría 2026-11-27, C13).
  *

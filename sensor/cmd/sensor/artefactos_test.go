@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
@@ -21,7 +23,39 @@ func descarga(id, sha, outfile string) evento.Evento {
 }
 
 func conArtefactos() *sensor {
-	return &sensor{plan: &plan.Plan{Sensor: "s1", Admite: []string{"origen.oculta", "artefactos"}}}
+	return &sensor{plan: &plan.Plan{Sensor: "s1", Admite: []string{"origen.oculta", "artefactos"},
+		Trampas: []plan.TrampaPlan{trampaConDescargas("t1", "/tmp")}}}
+}
+
+// trampaConDescargas: una trampa cuyo manifiesto declara su carpeta de descargas.
+func trampaConDescargas(id, dir string) plan.TrampaPlan {
+	c := &plan.Contenedor{Entorno: map[string]any{}}
+	if dir != "" {
+		c.Entorno["COWRIE_HONEYPOT_DOWNLOAD_PATH"] = dir
+	}
+	return plan.TrampaPlan{ID: id, Manifiesto: plan.Manifiesto{Contenedor: c}}
+}
+
+func TestArtefactoSoloEnLaCarpetaDeDescargasDelManifiesto(t *testing.T) {
+	s := conArtefactos()
+	// Un sha256 bien puesto, pero fuera de la carpeta del manifiesto, o con una carpeta
+	// parecida («/tmpx»): el sensor no lo lee del contenedor.
+	s.encolarArtefacto(descarga("ev-1", shaBueno, "/var/lib/cowrie/downloads/"+shaBueno))
+	s.encolarArtefacto(descarga("ev-2", shaBueno, "/tmpx/"+shaBueno))
+	// De una trampa que no declara carpeta, o que el plan no conoce: nada.
+	s.plan.Trampas = append(s.plan.Trampas, trampaConDescargas("t2", ""))
+	ev := descarga("ev-3", shaBueno, "/tmp/"+shaBueno)
+	ev.Trampa.ID = "t2"
+	s.encolarArtefacto(ev)
+	ev.Trampa.ID = "t9"
+	s.encolarArtefacto(ev)
+	if len(s.artefactos) != 0 {
+		t.Fatalf("no debía encolar nada fuera de la carpeta declarada: %+v", s.artefactos)
+	}
+	s.encolarArtefacto(descarga("ev-4", shaBueno, "/tmp/"+shaBueno))
+	if len(s.artefactos) != 1 {
+		t.Fatalf("lo de la carpeta declarada sí: %d", len(s.artefactos))
+	}
 }
 
 func TestEncolarArtefactoSoloConOptIn(t *testing.T) {
@@ -102,7 +136,7 @@ func TestReintentarArtefactoEsperaYSeAgota(t *testing.T) {
 
 func TestQuitarArtefacto(t *testing.T) {
 	s := conArtefactos()
-	s.encolarArtefacto(descarga("ev-1", shaBueno, "/var/lib/cowrie/downloads/"+shaBueno))
+	s.encolarArtefacto(descarga("ev-1", shaBueno, "/tmp/"+shaBueno))
 	s.encolarArtefacto(descarga("ev-2", shaBueno, "/tmp/"+shaBueno))
 	s.quitarArtefacto("ev-1", shaBueno)
 	if len(s.artefactos) != 1 || s.artefactos[0].evento != "ev-2" {

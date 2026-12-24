@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error } from '@sveltejs/kit';
 import { auditar } from '#lib/server/consultas.ts';
 import { inventario } from '#lib/server/colocaciones.ts';

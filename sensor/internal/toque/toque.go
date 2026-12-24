@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package toque hace la petición inocua con la que el sensor toca una trampa en
 // «Prueba mi detección» y en el canario (cmd/sensor/toques.go, docs/diseno/salud.md),
 // y con la que el banco de pruebas comprueba que ese toque da evento

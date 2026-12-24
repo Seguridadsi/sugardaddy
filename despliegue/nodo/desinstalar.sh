@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Remove a Sugardaddy node from this machine, with everything the installer and the
 # sensor left on it.
 #

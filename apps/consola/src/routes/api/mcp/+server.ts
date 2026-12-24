@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * MCP de control de solo lectura (lib/server/api/mcp.ts), autenticado con un
  * token de la API. Solo POST: sin sesiones ni flujo SSE abierto, GET y DELETE
@@ -66,7 +67,7 @@ export const POST = async (event) => {
 	r.headers.set('cache-control', 'no-store');
 	/* Los avisos sueltos del protocolo (notifications/initialized) no piden nada: no son un uso. */
 	if (!que.startsWith('notifications/'))
-		await auditarUso(a.ctx, { via: 'mcp', recurso: que, estado: r.status, ip });
+		auditarUso(a.ctx, { via: 'mcp', recurso: que, estado: r.status, ip });
 	return r;
 };
 

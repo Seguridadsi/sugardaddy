@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Login local de la consola: usuario y contraseña guardados en el propio nodo,
  * para quien no quiere (o no puede) federar con Entra ID. Convive con Entra; la
@@ -189,7 +190,12 @@ export async function verificar(usuario: string, clave: string): Promise<Resulta
  * entrada de emergencia; si el proceso se reinicia, se vuelve a entrar.
  */
 /* La cookie del cambio forzado vive solo bajo /sign-in (la leen /sign-in y /sign-in/change). */
-export const COOKIE_CAMBIO = 'sd_cambio';
+/*
+ * `__Host-` (Secure, Path=/, sin Domain): el valor es un id sin atar a la sesión ni
+ * firmado, así que otro nombre de la misma zona (otro `*.nodos.seguridadsi.com`) no
+ * debe poder fijarlo con Domain.
+ */
+export const COOKIE_CAMBIO = '__Host-sd_cambio';
 
 const VIDA_RETO = 10 * 60_000;
 /* `factor`: el segundo factor con el que ya pasó (segundo-factor.ts), para apuntarlo en la sesión. */

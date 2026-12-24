@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Unas barras horizontales con su cifra: lo más frecuente arriba. Sin librerías;

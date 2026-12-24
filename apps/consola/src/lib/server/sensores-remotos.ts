@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Sensores en otras máquinas (otra VLAN, otra sede, la nube del cliente).
  *
@@ -559,8 +560,13 @@ PASO="download the images"
 # Solo con credencial: un registro sin contraseña (el de desarrollo del panel, REGISTRO_DESARROLLO)
 # la da vacía, y docker login fallaba con «username is empty». Igual que instalar.sh del nodo.
 # El registro y el usuario salen del .env, nunca del texto del script: los da el panel sin firma.
+# Una contraseña recién generada tarda hasta un minuto en valer: se reintenta 3 minutos.
 if grep -q '^REGISTRO_TOKEN=.' .env; then
-	grep '^REGISTRO_TOKEN=' .env | cut -d= -f2- | docker login "$(grep '^REGISTRO=' .env | cut -d= -f2-)" -u "$(grep '^REGISTRO_USUARIO=' .env | cut -d= -f2-)" --password-stdin >/dev/null
+	for intento in $(seq 1 12); do
+		grep '^REGISTRO_TOKEN=' .env | cut -d= -f2- | docker login "$(grep '^REGISTRO=' .env | cut -d= -f2-)" -u "$(grep '^REGISTRO_USUARIO=' .env | cut -d= -f2-)" --password-stdin >/dev/null 2>&1 && break
+		[[ "$intento" -lt 12 ]] || { echo "Sugardaddy: the image registry does not accept this sensor's password." >&2; exit 1; }
+		sleep 15
+	done
 fi
 # Los discos de las trampas (docs/diseno/discos-trampa.md): el sensor los ve si su carpeta le
 # llega con propagación. Solo si la máquina la admite; si no (un contenedor LXC con la raíz

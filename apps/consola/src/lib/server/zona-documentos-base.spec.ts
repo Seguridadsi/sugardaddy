@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* La zona horaria de los documentos del nodo: la de serie, la elegida y lo que no vale. */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { borrarAuditoriaDePrueba } from './db/pruebas-auditoria';

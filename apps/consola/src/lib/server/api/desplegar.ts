@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Desplegar sin aprobación (deploy_decoys), con un token de alcance «deploy»
  * (Kino, 2026-11-28). Lo mismo que aprobar una petición, sin la espera: el

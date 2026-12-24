@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La configuración inicial: un recorrido por lo que hay que dejar hecho en una consola
  * recién instalada. Cada paso se hace en su pantalla de siempre; aquí se ve el conjunto,

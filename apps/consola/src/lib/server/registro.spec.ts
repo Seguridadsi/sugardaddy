@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El registro gratuito en un nodo Community, con firmas de verdad: qué desbloquea
  * una licencia de registro, qué no desbloquea nada, y que Cloud sigue igual. Las

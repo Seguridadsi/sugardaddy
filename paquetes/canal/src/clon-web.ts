@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La web clonada (web-clonada-cebo, H51 y H52; docs/diseno/rele-balizas.md, «Web
  * clonada»): lo común al relé (rele/clon.go), la consola y el banco.

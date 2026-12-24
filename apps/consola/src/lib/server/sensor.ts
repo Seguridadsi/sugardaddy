@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que la consola habla con sus sensores. El sensor siempre pregunta: pide su
  * plan (estado deseado), informa de cómo ha quedado y entrega sus eventos. La
@@ -42,6 +43,7 @@ import { cumpleMarca, hechosDeSensor } from '@sugardaddy/contrato';
 import { alertaSembrada, sembradasPorObjetivo } from './sembradas';
 import { comprobarConEvento, trasDescarte, trasEstado, type FilaColocacion } from './colocacion';
 import { db, schema as s } from './db';
+import { env } from '#lib/server/entorno.ts';
 import { clavesCredencial, guardable, preparar } from './credenciales';
 import { enmascararLinea, mascara, OCULTO } from './credenciales-protegidas';
 import {
@@ -179,10 +181,11 @@ export type TrampaPlan = {
 	 */
 	mundo?: string;
 	/*
-	 * Las claves de las trampas del nodo que reparten accesos cebo (${sd.accesos};
-	 * accesos-cebo.ts), para que la de destino compruebe uno antes de darlo por
-	 * bueno. Solo a la que lo pide. Un sensor anterior no lo lee, y la trampa no
-	 * acepta ninguno.
+	 * Las claves de las trampas del nodo que reparten accesos cebo (accesos-cebo.ts),
+	 * para que la de destino compruebe uno antes de darlo por bueno. Solo a la que
+	 * pide ${sd.accesos}. Se quedan en el sensor, que le contesta por un socket sin
+	 * dárselas (docs/diseno/claves-accesos-cebo.md). Un sensor anterior no lo lee,
+	 * y la trampa no acepta ninguno.
 	 */
 	accesos?: string;
 };
@@ -323,6 +326,7 @@ export async function plan(
 	const ipMaquina = maquina
 		? ipDeLaMaquina(hechosDeSensor(maquina.capacidades)['red.direcciones']?.valor, maquina.red)
 		: null;
+	const ipConsola = (env.CONSOLA_ESCUCHA ?? '').trim().replace(/^0\.0\.0\.0$/, '');
 	const pide = (m: ManifiestoTrampa, hueco: string) =>
 		JSON.stringify(m.contenedor?.entorno ?? {}).includes(hueco);
 	/* La clave de marca, solo a la trampa que la pide (${sd.marca} en su entorno). */
@@ -387,6 +391,16 @@ export async function plan(
 		 */
 		if (cobertura !== 'cubierta') {
 			descartar(f.id, cobertura);
+			continue;
+		}
+		/*
+		 * La IP concreta en que escucha la consola (CONSOLA_ESCUCHA) no es para trampas del
+		 * sensor local: el navegador da a una trampa HTTPS de la misma IP las cookies de la
+		 * consola, que no separa por puerto (auditoría 2026-11-26, ZC-8). Con la consola en
+		 * todas (0.0.0.0, lo de siempre) no se sabe cuál es y no se descarta nada.
+		 */
+		if (sensor === 'local' && f.escucha && f.escucha === ipConsola) {
+			descartar(f.id, 'puertos.direccion-consola', { direccion: f.escucha });
 			continue;
 		}
 		const m = proyectarParaSensor(h, via.id);
@@ -1121,6 +1135,7 @@ async function guardarEntrega(
 
 					if (e && !motivo) {
 						const evento = e;
+						const lineaGuardada = linea;
 						const leida = credencial(evento, viaDeTrampa.get(evento.trampa.id));
 						let c = prueba ? { ...leida, alerta: null, severidad: evento.severidad } : leida;
 						/*
@@ -1160,7 +1175,7 @@ async function guardarEntrega(
 						/* En su propio punto de guardado: si falla (p. ej. un id repetido), solo cae esta línea. */
 						let recibido: Date | null = null;
 						/* Con sus credenciales cifradas y enmascaradas en la línea; el hash es el de como llegó. */
-						const g = guardable(linea, hash, c);
+						const g = guardable(lineaGuardada, hash, c);
 						/* Lo que le costó al atacante, con los campos que declara su manifiesto. */
 						const hc = catalogoCoste.get(evento.trampa.modulo);
 						const coste = costeDe(
@@ -1208,7 +1223,7 @@ async function guardarEntrega(
 								message?: string;
 							};
 							if (causa.code === '23505' && causa.constraint_name === 'eventos_pkey') {
-								duplicado = await mismoSalvoCadena(lt, sensor, evento.id, linea, (l) =>
+								duplicado = await mismoSalvoCadena(lt, sensor, evento.id, lineaGuardada, (l) =>
 									enmascararLinea(l, clavesDeLaEntrega(), c.contrasena)
 								);
 								motivo = duplicado ? MOTIVO_DUPLICADO : MOTIVO_REPETIDO;
@@ -1311,29 +1326,43 @@ async function guardarEntrega(
 			nuevos.push(...nuevosLinea);
 
 			if (motivo) {
-				const fila = {
-					sensor,
-					hash,
-					hashAnterior: e?.hashAnterior ?? null,
-					/* Tal cual llegó salvo las credenciales: enmascaradas, como en los eventos (B-09). */
-					linea: sinNulos(enmascararLinea(linea.slice(0, LIMITE_LINEA), clavesDeLaEntrega())),
-					motivo: sinNulos(motivo),
-					duplicado
-				};
 				/*
-				 * También en su punto de guardado: la cuarentena es el último destino
-				 * y no puede fallar. Si ni así entra, queda al menos su hash y el motivo.
+				 * También en su punto de guardado, y armar la fila (enmascarar lee el catálogo del
+				 * disco) dentro: la cuarentena es el último destino y no puede tumbar la entrega.
+				 * Si no entra la línea, queda al menos su hash y el motivo; y si ni eso, se apunta
+				 * en el registro y la cadena sigue, porque la entrega entera no puede quedarse
+				 * reintentándose por una línea.
 				 */
 				try {
+					const fila = {
+						sensor,
+						hash,
+						hashAnterior: e?.hashAnterior ?? null,
+						/* Tal cual llegó salvo las credenciales: enmascaradas, como en los eventos (B-09). */
+						linea: sinNulos(enmascararLinea(linea.slice(0, LIMITE_LINEA), clavesDeLaEntrega())),
+						motivo: sinNulos(motivo),
+						duplicado
+					};
 					await tx.transaction(async (sp) => {
 						await sp.insert(s.cuarentena).values(fila);
 					});
 				} catch (err) {
-					await tx.insert(s.cuarentena).values({
-						...fila,
-						linea: '',
-						motivo: `${fila.motivo.slice(0, 200)} (the line could not be saved: ${String((err as Error).message).slice(0, 120)})`
-					});
+					try {
+						await tx.transaction(async (sp) => {
+							await sp.insert(s.cuarentena).values({
+								sensor,
+								hash,
+								hashAnterior: e?.hashAnterior ?? null,
+								duplicado,
+								linea: '',
+								motivo: sinNulos(
+									`${(motivo ?? '').slice(0, 200)} (the line could not be saved: ${String((err as Error).message).slice(0, 120)})`
+								)
+							});
+						});
+					} catch (ultimo) {
+						console.error('[sensor] line lost: not even quarantine took it', sensor, hash, ultimo);
+					}
 				}
 			}
 			anterior = hash;

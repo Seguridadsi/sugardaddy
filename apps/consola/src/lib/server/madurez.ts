@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { eq } from 'drizzle-orm';
 import {
 	EXPLICACION_NIVEL_MADUREZ,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las fechas de pantalla, en la zona de quien mira. La zona la pone el layout en
  * `page.data` (lib/server/zona-horaria.ts): `page` es de cada petición en el

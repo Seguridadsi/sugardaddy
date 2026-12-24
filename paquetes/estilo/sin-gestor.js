@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los campos de texto de la consola y del panel no son credenciales, pero los
  * gestores de contraseñas (1Password, Bitwarden, LastPass, Dashlane y el del

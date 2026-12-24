@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Revisión de accesos (plan de fortificación §4.6): la cuenta que no entra en N
  * días (90 de serie) se desactiva sola, sin borrarse; y cada trimestre un

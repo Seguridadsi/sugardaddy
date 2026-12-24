@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Actualizaciones de seguridad sin registro en Community (D4 del plan del CRA): un nodo sin
  * panel y sin registro instala de serie las versiones firmadas de ultima-community.json;

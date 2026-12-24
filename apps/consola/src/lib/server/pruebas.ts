@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «Probar» una trampa (docs/diseno/modulo-despliegue.md §8.3). Quien despliega
  * abre una ventana de unos minutos y sigue unos pasos que provocan un evento:

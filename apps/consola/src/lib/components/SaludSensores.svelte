@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	La pestaña «Health» de Sensores (docs/diseno/salud.md): la máquina de cada
 	sensor ahora, la serie del que se mira (24 horas o 7 días) y cómo corre cada

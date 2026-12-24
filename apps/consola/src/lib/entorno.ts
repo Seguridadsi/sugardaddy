@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Dónde está puesta una trampa, para decidir qué respuesta tiene sentido. No
  * es lo mismo un señuelo DENTRO de la red (si alguien lo toca, el origen es un

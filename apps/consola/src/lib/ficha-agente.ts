@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Evento } from '@sugardaddy/contrato';
 import { agenteIaDe, herramientaIaDe } from './agente-ia';
 import { quienEs } from './quien-es';

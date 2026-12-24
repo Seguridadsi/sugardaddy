@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Junta lo que necesita atención en el nodo (lib/atencion.ts) para el inicio:
  * sensores, honeypots y, donde las hay, salidas de avisos.

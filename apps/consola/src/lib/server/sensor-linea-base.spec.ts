@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * C01: una línea cuyo proceso hace fallar a Postgres no puede tumbar la entrega
  * entera (guardarEntrega, sensor.ts). Cada línea va en su punto de guardado: la
@@ -23,12 +24,25 @@ try {
 vi.mock('#lib/server/entorno.ts', () => ({ env: process.env }));
 vi.mock('$app/env', () => ({ building: false, dev: true }));
 const VENENO = 'zz-veneno';
+/* Una línea que falla y cuyo enmascarado de la cuarentena también falla. */
+const VENENO_MASCARA = 'zz-veneno-mascara';
+vi.mock('./credenciales-protegidas', async (original) => {
+	const o = await original<typeof import('./credenciales-protegidas')>();
+	return {
+		...o,
+		enmascararLinea: (...a: Parameters<typeof o.enmascararLinea>) => {
+			if (a[0].includes('zz-veneno-mascara')) throw new Error('mask failed');
+			return o.enmascararLinea(...a);
+		}
+	};
+});
 vi.mock('./pruebas', async (original) => {
 	const o = await original<typeof import('./pruebas')>();
 	return {
 		...o,
 		pruebasDe: (...a: Parameters<typeof o.pruebasDe>) => {
-			if (a[0].detalle?.token === VENENO) throw new Error('poisoned line');
+			if (a[0].detalle?.token === VENENO || a[0].detalle?.token === VENENO_MASCARA)
+				throw new Error('poisoned line');
 			return o.pruebasDe(...a);
 		}
 	};
@@ -128,6 +142,29 @@ describe.skipIf(!hayBase)(
 			expect(await db.select().from(s.rupturas).where(eq(s.rupturas.sensor, SENSOR))).toHaveLength(
 				0
 			);
+		});
+
+		it('si ni enmascarar la línea para la cuarentena funciona, entra con el motivo y las demás se guardan', async () => {
+			const [f] = await db.select().from(s.sensores).where(eq(s.sensores.id, SENSOR));
+			const mala = JSON.stringify({
+				...JSON.parse(linea(GENESIS, VENENO_MASCARA)),
+				hashAnterior: f.ultimoHash
+			});
+			const buena = linea(hashEvento(mala), 'zz-nada-3');
+			const r = await recibirEventos(SENSOR, [mala, buena]);
+			expect(r).toMatchObject({ ok: true, aceptadas: 2, ultimoHash: hashEvento(buena) });
+			const [c] = await db
+				.select()
+				.from(s.cuarentena)
+				.where(eq(s.cuarentena.hash, hashEvento(mala)));
+			expect(c.linea).toBe('');
+			expect(c.motivo).toMatch(/the line could not be saved: mask failed/);
+			expect(
+				await db
+					.select()
+					.from(s.eventos)
+					.where(eq(s.eventos.id, JSON.parse(buena).id))
+			).toHaveLength(1);
 		});
 
 		it('una línea que falla sola en su lote también va a la cuarentena, sin error', async () => {

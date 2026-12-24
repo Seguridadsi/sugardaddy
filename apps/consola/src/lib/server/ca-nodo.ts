@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La CA propia del nodo (docs/diseno/ca-nodo.md).
  *

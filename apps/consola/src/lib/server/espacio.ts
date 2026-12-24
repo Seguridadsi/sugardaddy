@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El espacio que ocupan los eventos y a qué ritmo crecen, para que el cliente
  * lo vea en Ajustes y decida el plazo de conservación con criterio. No se mide

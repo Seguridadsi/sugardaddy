@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los agentes de IA de ataque que han tocado las trampas de este nodo (punto 9 de
  * docs/diseno/agentes-ataque-threatdefence.md): por nombre, cuántos eventos, desde

@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { leerJson, LIMITES_PEQUENOS } from '#lib/server/cuerpo-json.ts';
 import { error, json } from '@sveltejs/kit';
 import { altaPasskey, factores, nuevosCodigos } from '#lib/server/auth/segundo-factor.ts';
+import { origenDePeticion, rpIdDe } from '#lib/server/origen-peticion.ts';
 import { COOKIE_RETO_CUENTA, idLocalDe, tomarRetoCuenta } from '#lib/server/auth/reto-cuenta.ts';
 
 /* La respuesta del navegador: guarda la passkey. La primera trae sus códigos de recuperación. */
@@ -15,14 +17,15 @@ export const POST = async ({ url, cookies, locals, request }) => {
 		nombre?: unknown;
 	} | null;
 	if (!cuerpo?.respuesta) error(400, 'Missing passkey response.');
+	const origen = await origenDePeticion({ url, request });
 	const primero = (await factores(id)).length === 0;
 	const a = await altaPasskey(
 		locals.usuario!.correo,
 		id,
 		r.reto,
 		cuerpo.respuesta as never,
-		url.origin,
-		url.hostname,
+		origen,
+		rpIdDe(origen),
 		typeof cuerpo.nombre === 'string' ? cuerpo.nombre : ''
 	);
 	if (!a.ok) error(400, a.error);

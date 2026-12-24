@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Instala un nodo de Sugardaddy en esta máquina.
 #
@@ -597,10 +598,16 @@ if [[ -s "$AQUI/version-firmada.json" ]]; then
 fi
 PASO="download the images"
 echo "==> Downloading the images (this can take a few minutes)"
-# Con imágenes privadas, docker necesita el token para la primera descarga.
+# Con imágenes privadas, docker necesita el token para la primera descarga. Una contraseña
+# recién generada tarda hasta un minuto en valer en el registro (ensayo del 2026-12-20): se
+# reintenta 3 minutos antes de dar el fallo.
 if grep -q '^REGISTRO_TOKEN=.' .env; then
-	grep '^REGISTRO_TOKEN=' .env | cut -d= -f2- | docker login "$(grep '^REGISTRO=' .env | cut -d= -f2-)" \
-		-u "$(grep '^REGISTRO_USUARIO=' .env | cut -d= -f2-)" --password-stdin >/dev/null
+	for intento in $(seq 1 12); do
+		grep '^REGISTRO_TOKEN=' .env | cut -d= -f2- | docker login "$(grep '^REGISTRO=' .env | cut -d= -f2-)" \
+			-u "$(grep '^REGISTRO_USUARIO=' .env | cut -d= -f2-)" --password-stdin >/dev/null 2>&1 && break
+		[[ "$intento" -lt 12 ]] || { echo "Sugardaddy: the image registry does not accept this node's password." >&2; exit 1; }
+		sleep 15
+	done
 fi
 # Los discos de las trampas (docs/diseno/discos-trampa.md): el sensor los ve si su
 # carpeta le llega con propagación desde la máquina. Solo se pide si la máquina la

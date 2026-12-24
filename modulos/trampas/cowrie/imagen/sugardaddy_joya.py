@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI) — dejar actuar, idea 5: la joya al final.
 #
 # Al fondo del sistema simulado hay lo que de verdad busca quien entra: copias

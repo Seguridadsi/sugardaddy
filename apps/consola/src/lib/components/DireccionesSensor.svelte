@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Las direcciones de la máquina de un sensor, en poco sitio: primero la que se
 	ve desde internet, si se sabe (lib/server/ip-publica-sensor.ts), con su

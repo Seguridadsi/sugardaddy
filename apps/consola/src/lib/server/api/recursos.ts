@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que devuelve la API pública v1 (y, por encima, el MCP de control). Solo
  * lectura. Las consultas son las de la consola (gestion.sensores, colocacion.

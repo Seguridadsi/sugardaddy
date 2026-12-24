@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las tácticas (tacticas.ts): el flujo es puro; la matriz, contra una base de verdad
  * (DATABASE_URL; si no hay, se salta). Prefijo zz-tac.

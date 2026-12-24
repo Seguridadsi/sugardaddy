@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un sensor retirado ya no corre ni se conecta: su entorno, su red y si registra su
  * propia máquina se leen, no se cambian. La pantalla no enseña los controles, y aquí

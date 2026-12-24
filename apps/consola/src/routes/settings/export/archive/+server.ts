@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La descarga de la exportación completa (lib/server/exportacion.ts). POST desde el
  * formulario de Ajustes → Export: la comprobación de origen de SvelteKit la cubre, y

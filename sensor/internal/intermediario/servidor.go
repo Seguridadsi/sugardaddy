@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -16,12 +18,14 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
+	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 )
 
@@ -54,7 +58,7 @@ type Servidor struct {
 	// RedSimulador pone (puertos y alcance) o quita (sin puertos) la tabla nftables que
 	// limita la red del simulador (cortafuegos.AplicarSimulador). nil: este nodo no la sabe
 	// poner y el simulador no arranca.
-	RedSimulador func(ctx context.Context, puertos []int, alcance []netip.Prefix) error
+	RedSimulador func(ctx context.Context, puertos []int, alcance []netip.Prefix, rele []netip.Addr) error
 	// Observar: solo en el banco. Las trampas apuntan cada llamada en el registro
 	// del núcleo (PerfilObservacion), con runc. Vistas: las ya apuntadas.
 	Observar bool
@@ -156,7 +160,9 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 			return rechazar("this machine has no disk service")
 		}
 		return s.Discos.Atender(w, r)
-	case (m == http.MethodGet || m == http.MethodHead) && (ruta == "/_ping" || ruta == "/version" || ruta == "/info"):
+	case (m == http.MethodGet || m == http.MethodHead) && (ruta == "/_ping" || ruta == "/version"):
+	case m == http.MethodGet && ruta == "/info":
+		return s.info(w, r)
 	case m == http.MethodGet && ruta == "/containers/json":
 		if !filtraNuestras(r.URL.Query().Get("filters")) {
 			return rechazar("only the sensor's containers can be listed")
@@ -197,6 +203,12 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 			return err
 		}
 	case m == http.MethodGet && rutaImagen.MatchString(ruta):
+		// En un nodo (con catálogo) toda imagen del sensor va por digest; sin catálogo,
+		// el banco de pruebas despliega la que acaba de construir, por etiqueta.
+		ref, _ := url.PathUnescape(rutaImagen.FindStringSubmatch(ruta)[1])
+		if s.Reglas.Catalogo != nil && len(digest(ref)) != len("sha256:")+64 {
+			return rechazar("images are only inspected by digest")
+		}
 	case m == http.MethodPost && ruta == "/networks/create":
 		cuerpo, err := leerJSON(r)
 		if err != nil {
@@ -209,13 +221,14 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 		g := rutaRed.FindStringSubmatch(ruta)
 		nombre, _ := url.PathUnescape(g[1])
 		switch {
-		case m == http.MethodGet && g[3] == "":
+		case m == http.MethodGet && g[3] == "" && redNuestra(nombre):
 		case m == http.MethodDelete && g[3] == "" && strings.HasPrefix(nombre, "sugardaddy-trampas"):
 		default:
 			// connect/disconnect: las trampas se unen a su red al crearse.
 			return rechazar("%s on network %q is not allowed", m, nombre)
 		}
 	case m == http.MethodGet && ruta == "/volumes":
+		return s.volumenes(w, r)
 	case m == http.MethodDelete && rutaVolumen.MatchString(ruta):
 		nombre, _ := url.PathUnescape(rutaVolumen.FindStringSubmatch(ruta)[1])
 		if !VolumenNuestro(nombre) {
@@ -226,6 +239,47 @@ func (s *Servidor) decidir(w http.ResponseWriter, r *http.Request, ruta string) 
 	}
 	s.proxy.ServeHTTP(w, r)
 	return nil
+}
+
+// redNuestra: las redes que el sensor mira (las de las trampas, la del banco y la del
+// simulador). Por nombre: un id no empieza así.
+func redNuestra(nombre string) bool {
+	return strings.HasPrefix(nombre, "sugardaddy-trampas") || strings.HasPrefix(nombre, prefijoRedBanco) || nombre == RedSimulador
+}
+
+// info: de GET /info, solo lo que el sensor usa (docker.Info), y de las etiquetas de
+// la máquina, las de Docker Desktop (motor.modoDe). Ni el nombre de la máquina, ni
+// registros, ni proxies, ni nada más del motor (ZS-14).
+func (s *Servidor) info(w http.ResponseWriter, r *http.Request) error {
+	var i docker.Info
+	if _, err := s.pedir(r.Context(), http.MethodGet, "/info", &i); err != nil {
+		return err
+	}
+	i.Labels = slices.DeleteFunc(i.Labels, func(l string) bool { return !strings.HasPrefix(l, "com.docker.desktop.") })
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(i)
+}
+
+// volumenes: de GET /volumes (con los filtros que pida el sensor), solo los de las
+// trampas, con su nombre y sus etiquetas (docker.Volumen): ni los ajenos ni dónde
+// están ni sus opciones (ZS-14).
+func (s *Servidor) volumenes(w http.ResponseWriter, r *http.Request) error {
+	var l struct {
+		Volumes []docker.Volumen `json:"Volumes"`
+	}
+	q := url.Values{}
+	if f := r.URL.Query().Get("filters"); f != "" {
+		q.Set("filters", f)
+	}
+	if _, err := s.pedir(r.Context(), http.MethodGet, "/volumes?"+q.Encode(), &l); err != nil {
+		return err
+	}
+	l.Volumes = slices.DeleteFunc(l.Volumes, func(v docker.Volumen) bool { return !VolumenNuestro(v.Name) })
+	if l.Volumes == nil {
+		l.Volumes = []docker.Volumen{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(l)
 }
 
 // filtraNuestras: el listado tiene que ir filtrado por una etiqueta de Sugardaddy.

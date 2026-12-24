@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La IP pública de un sensor, por este orden:
  *  - la que él mismo ha preguntado al panel (hecho red.ipPublica): por dónde sale

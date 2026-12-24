@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cabeceras de seguridad (plan de fortificación, 0.4): HSTS en toda respuesta
  * y una CSP también en lo que no es una página, sin pisar la que ya trae.

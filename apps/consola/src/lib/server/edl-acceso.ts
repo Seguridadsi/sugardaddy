@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { timingSafeEqual } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { env } from '#lib/server/entorno.ts';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un valor que escribe el atacante (un usuario de SSH, por ejemplo) como
  * segmento de una ruta con parámetro: codificado. Sin codificar, «/root» o

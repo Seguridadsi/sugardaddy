@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # shellcheck disable=SC2319 # $([[ … ]]; echo $?) captures the result of the test on purpose
 #
 # Prueba el asistente de instalación (despliegue/nodo/asistente.sh) sin instalar

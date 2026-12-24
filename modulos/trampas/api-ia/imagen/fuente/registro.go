@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
@@ -289,7 +291,7 @@ func nuevoRegistrador(ruta string, topeDia int64, periodo time.Duration, reloj f
 // como gastado de la general, que quedaba cerrada horas mientras las demás
 // volvían a estar enteras).
 func (r *registrador) abrir(ahora time.Time) error {
-	f, err := os.OpenFile(r.ruta, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(r.ruta, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
 	if err != nil {
 		return err
 	}
@@ -501,10 +503,8 @@ func (r *registrador) mantener(ahora time.Time) {
 // permitido: bytes que la bolsa b puede llevar gastados a esta hora. Las de
 // eventos se liberan por horas (lo no gastado se acumula); la de avisos y la
 // compacta están enteras desde el principio del día.
-// permitidoDia: lo que la bolsa da al día entero. El tope por IP se calcula sobre esto y no
-// sobre lo permitido a esa hora: con la hora UTC, una IP a las 00:xx solo podía gastar 1/24 de
-// su tope final y la primera atacante del día perdía lo más valioso (las primeras horas).
-// El tope por hora de la bolsa entera (permitido) se mantiene.
+// permitidoDia: lo que la bolsa da al día entero. El tope por IP es el menor entre 1/partes de
+// esto y 1/partesHora de lo liberado a esa hora (ver admite).
 func (r *registrador) permitidoDia(b bolsa) int64 {
 	efectivo := r.topeDia - r.margen
 	if efectivo < 0 {
@@ -541,6 +541,15 @@ func (r *registrador) gastoIP(ip string) *[numBolsas]int64 {
 	return g
 }
 
+// Tope por IP en las bolsas que se liberan por horas: una IP no gasta más de 1/partesHora de lo
+// liberado a esa hora (sola no llena la hora 0 UTC) ni de 1/partes del día. 1/reservaNuevas de lo
+// liberado queda para las IP que aún no han gastado en la bolsa: una IP nueva se ve aunque otras
+// hayan llenado la hora.
+const (
+	partesHora    = 4
+	reservaNuevas = 8
+)
+
 // admite dice si un evento cabe en su bolsa y en la parte de su IP. Si no,
 // devuelve el motivo.
 func (r *registrador) admite(ip string, b bolsa, ahora time.Time) string {
@@ -548,15 +557,15 @@ func (r *registrador) admite(ip string, b bolsa, ahora time.Time) string {
 		return ""
 	}
 	p := r.permitido(b, ahora)
-	if r.gastado[b] >= p {
+	g := r.gastoIP(ip)[b]
+	if r.gastado[b] >= p || (g > 0 && r.gastado[b] >= p-p/reservaNuevas) {
 		return motivoCupoHora
 	}
-	g := r.gastoIP(ip)[b]
 	if b == bolsaCompacta {
 		if g >= maxCompactasIP {
 			return motivoCupoIP
 		}
-	} else if g >= r.permitidoDia(b)/r.partes[b] {
+	} else if g >= min(r.permitidoDia(b)/r.partes[b], p/partesHora) {
 		return motivoCupoIP
 	}
 	return ""

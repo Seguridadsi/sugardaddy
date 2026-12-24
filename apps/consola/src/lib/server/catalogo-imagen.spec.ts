@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que de modulos/ viaja en la imagen de la consola (modulos/catalogo-de-imagen.sh):
  * solo manifiestos y plantillas. El código de las trampas no debe poder sacarse

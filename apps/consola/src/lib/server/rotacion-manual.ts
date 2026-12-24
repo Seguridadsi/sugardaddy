@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La rotación de lo sembrado con pasos a mano (D7, docs/diseno/inventario-colocaciones.md):
  * la consola no llega a las máquinas del cliente, así que rotar es acuñar una baliza nueva

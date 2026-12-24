@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las pestañas de una página: los datos por un lado y la configuración por otro,
  * nunca mezclados en vertical. La pestaña va en la dirección (?tab=), así

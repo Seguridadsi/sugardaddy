@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Lo puro de exo-nodo.ts, sin base de datos: para sus pruebas. */
 
 /* Lo que sigue en marcha tras una prueba sin guardar. */

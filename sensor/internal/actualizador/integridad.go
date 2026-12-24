@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Integridad del nodo (docs/diseno/auditoria-inmutable.md, «integridad.desviacion»):
@@ -62,7 +64,8 @@ const FicheroBaseEnv = ".integridad-env.json"
 // sensores remotos que le da la consola). No cuentan como desviación por aparecer o
 // desaparecer; CA_SENSORES, además, tiene que ser siempre un certificado de CA válido
 // (así nadie mete ahí otra cosa).
-var gestionadasEnv = []string{"CA_NODO", "CA_SENSORES"}
+// NOMBRE_PUBLICO (nombrepublico.go) lo pone o quita igual.
+var gestionadasEnv = []string{"CA_NODO", "CA_SENSORES", VariableNombrePublico}
 
 // Integridad compara la máquina del nodo con su versión firmada y lo cuenta.
 type Integridad struct {

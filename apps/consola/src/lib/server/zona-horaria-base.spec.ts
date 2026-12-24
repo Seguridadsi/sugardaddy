@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La zona horaria de cada persona contra una base de datos de verdad.
  * DATABASE_URL (del entorno o de .env); si no hay, se salta. Filas con oid zz-zona.

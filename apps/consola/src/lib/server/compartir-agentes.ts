@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un nodo de Community registrado comparte con SeguridadSI las IP de los agentes de IA de
  * ataque que detectan sus trampas (Kino, 2026-11-29), para la inteligencia de amenazas:

@@ -1,8 +1,10 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { fechaHora } from '#lib/fechas-pantalla.ts';
 
 	let { data, form } = $props();
+	const pub = $derived(data.publico);
 	/* El último cambio falló con la raíz que se enseña ahora: se dice y se puede volver a confirmar. */
 	const fallo = $derived(
 		data.resultado?.estado === 'fallida' &&
@@ -32,6 +34,122 @@
 	</p>
 {/if}
 {#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
+
+<section class="panel bloque" id="public-address">
+	<h2>Public address</h2>
+	{#if !pub.via}
+		<p class="ayuda">
+			A public address gives this console its own name with a certificate every browser trusts, so
+			nobody needs to install a root. It needs the node to be
+			{#if pub.registrable}
+				registered: <a href="/settings#free-registration">register it for free</a> first.
+			{:else}
+				linked to the central panel: <a href="/settings#central">link it</a> first.
+			{/if}
+		</p>
+	{:else if pub.activo}
+		{#if page.url.searchParams.has('publico')}
+			<p class="mensaje" role="status">
+				Public address on. The node requests its certificate within a few minutes.
+			</p>
+		{/if}
+		<dl class="huella">
+			<dt>Address</dt>
+			<dd>
+				{#if pub.nombre}<a href="https://{pub.nombre}/">https://{pub.nombre}</a>{/if}
+			</dd>
+			<dt>Points to</dt>
+			<dd><code>{pub.ip}</code></dd>
+			<dt>Certificate</dt>
+			<dd>
+				{#if pub.estado === 'listo'}
+					<span class="estado bien">Trusted</span>{#if pub.caduca}, renews by itself before {fechaHora(
+							pub.caduca
+						)}{/if}.
+				{:else if pub.estado === 'emitiendo'}
+					Being issued. It usually takes a few minutes.
+				{:else if pub.estado === 'registro-desconocido'}
+					<span class="estado mal">Registration not recognized</span>. The central panel does not
+					recognize this node's registration:
+					<a href="/settings#free-registration">register the node again</a>, then turn the public
+					address on again.
+				{:else if pub.estado === 'cupo'}
+					Waiting: the weekly certificate quota is used up. The node tries again later.
+				{:else if pub.estado === 'fallo' || pub.estado === 'sin-nombre'}
+					<span class="estado mal">The last request failed</span>{#if pub.actualizado}
+						on {fechaHora(pub.actualizado)}{/if}. The node tries again later.
+				{:else}
+					Not requested yet. The node updater requests it within a few minutes.
+				{/if}
+			</dd>
+		</dl>
+		{#if pub.detalle && (pub.estado === 'fallo' || pub.estado === 'sin-nombre' || pub.estado === 'pendiente')}
+			<pre class="detalle"><code>{pub.detalle}</code></pre>
+		{/if}
+		{#if pub.falloNodo}
+			<p class="aviso">
+				On {fechaHora(pub.falloNodo.cuando)} the node could not install its public certificate. It tries
+				again later.
+			</p>
+			<pre class="detalle"><code>{pub.falloNodo.detalle}</code></pre>
+		{/if}
+		<p class="ayuda">
+			The current address keeps working with its own certificate. Some routers and company DNS
+			servers do not answer public names that point to private addresses (DNS rebinding protection).
+			If the name does not resolve inside your network, allow
+			<code>{pub.zona}</code> in that DNS server.
+		</p>
+		<p class="ayuda">
+			Passkeys and emergency keys are tied to the address where they are added: one added on the
+			public address works only there, and one added on the current address works only there.
+		</p>
+		{#if pub.vueltas}
+			<p class="ayuda">
+				To sign in through the public address, also add this redirect URI to the app registration of
+				your identity provider:
+			</p>
+			<ul>
+				{#if pub.vueltas.entra}
+					<li>
+						Microsoft Entra ID: <code>{pub.vueltas.entra.uri}</code>
+					</li>
+				{/if}
+				{#if pub.vueltas.oidc}
+					<li>OpenID Connect: <code>{pub.vueltas.oidc}</code></li>
+				{/if}
+			</ul>
+			<p class="ayuda">Until then, sign in through the current address.</p>
+		{/if}
+		<form method="POST" action="?/activarPublico" class="fila-publico">
+			<label>
+				IP address
+				<input name="ip" value={form?.ip ?? pub.ip ?? ''} required inputmode="decimal" />
+			</label>
+			<button class="boton">Change IP</button>
+		</form>
+		<form method="POST" action="?/desactivarPublico">
+			<button class="boton">Turn off</button>
+		</form>
+	{:else}
+		<p class="ayuda">
+			Give this console its own name under <code>{pub.zona}</code> with a certificate every browser trusts,
+			renewed automatically. Nothing to install on the computers, and nothing opens to the internet: the
+			name can point to a private address.
+		</p>
+		<p class="ayuda">
+			Some routers and company DNS servers do not answer public names that point to private
+			addresses (DNS rebinding protection). If the name does not resolve inside your network, allow
+			<code>{pub.zona}</code> in that DNS server.
+		</p>
+		<form method="POST" action="?/activarPublico" class="fila-publico">
+			<label>
+				IP address computers use to reach this console
+				<input name="ip" value={form?.ip ?? pub.ip ?? ''} required inputmode="decimal" />
+			</label>
+			<button class="boton principal">Turn on</button>
+		</form>
+	{/if}
+</section>
 
 {#if data.ficheros}
 	<section class="panel bloque">
@@ -315,6 +433,18 @@
 	}
 	h3 {
 		margin-top: 1.25rem;
+	}
+	.fila-publico {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		align-items: flex-end;
+		margin-bottom: 0.75rem;
+	}
+	.fila-publico label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
 	}
 	@media (max-width: 640px) {
 		.huella {

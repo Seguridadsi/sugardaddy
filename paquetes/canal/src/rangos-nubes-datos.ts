@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * GENERADO por herramientas/rangos-nubes.sh desde la fuente oficial de cada proveedor: no se
  * edita a mano. Leído el 2026-12-02.

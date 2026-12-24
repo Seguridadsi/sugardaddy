@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import AlcancePorSalida from '#lib/components/AlcancePorSalida.svelte';
 	import Pestanas from '#lib/components/Pestanas.svelte';

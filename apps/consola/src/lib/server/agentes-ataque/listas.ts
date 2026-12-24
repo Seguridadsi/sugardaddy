@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las listas de ThreatDefence (agentic-attack-detections, MIT: LICENCIA-threatdefence.txt) con
  * que el nodo nombra a quien le ataca. Ver docs/diseno/agentes-ataque-threatdefence.md, punto 6.
@@ -98,6 +99,11 @@ export function fuenteListas() {
 				licencia: vigente.listas.licencia
 			}
 		: null;
+}
+
+/* El commit de la lista en uso, para el latido: el panel cuenta cuántos nodos tienen la suya. */
+export function listasAgentesParaLatido(): { listasAgentes?: { commit: string } } {
+	return vigente ? { listasAgentes: { commit: vigente.listas.fuente.commit } } : {};
 }
 
 /*

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * @sugardaddy/canal también lo carga código del navegador (el panel: atencion-flota.ts), y
  * allí no hay Buffer. Un Buffer.from al nivel del módulo se cuela en el bundle del cliente

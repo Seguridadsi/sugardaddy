@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Qué trampas se tienen con cada plan: la ÚNICA fuente de verdad. Cambiar qué
  * entra con el registro es tocar MODULOS_REGISTRO aquí y nada más: de aquí lee la

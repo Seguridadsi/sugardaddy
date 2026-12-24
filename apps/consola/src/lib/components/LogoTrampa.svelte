@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El icono de una trampa (iconosTrampa): el logotipo del honeypot de código
 	abierto en que se basa, si su licencia deja usarlo; si no, el pictograma de

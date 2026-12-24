@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { pestanaDe } from '#lib/pestanas.ts';
@@ -35,7 +36,8 @@
 		'Events, captured credentials and anything an attacker sent.',
 		'IP addresses of any kind, URLs and email addresses (removed from every text).',
 		'Secrets, keys, tokens and passwords, and the configuration of outputs and responses.',
-		'Decoy parameters and names, destinations and where things are placed.',
+		'Decoy parameters, destinations and where things are placed.',
+		'Sensor and decoy names, unless you tick «Include sensor and trap names».',
 		'Response targets and the events behind a response.'
 	];
 </script>
@@ -66,6 +68,14 @@
 			in the audit log with the file's SHA-256. Only administrators can download it.
 		</p>
 		<form method="POST" action="/settings/diagnostics/archive">
+			<label class="casilla">
+				<input type="checkbox" name="names" />
+				Include sensor and trap names
+			</label>
+			<p class="ayuda">
+				Off by default: names can say who the customer is or where a sensor is. Support identifies
+				them by id.
+			</p>
 			<button class="boton">Download diagnostic package</button>
 		</form>
 	</section>
@@ -149,6 +159,13 @@
 	.vacio {
 		padding: 16px 20px;
 		margin: 0;
+	}
+
+	.casilla {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 4px;
 	}
 
 	.hash {

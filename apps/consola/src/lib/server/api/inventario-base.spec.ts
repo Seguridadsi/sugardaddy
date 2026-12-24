@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Inventario y salud de sensores para una integración de solo lectura (Purple Team), contra la
  * base de .env: token.allowed_tools en el índice igual que tools/list del MCP, una cuenta de
@@ -28,6 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 		const { eq, like, or } = await import('drizzle-orm');
 		const { crearCuentaServicio, revocarToken, frenoToken, frenoFallos } = await import('./tokens');
 		const { HERRAMIENTAS_LEER, HERRAMIENTAS_SOLO_API } = await import('./herramientas');
+		const { volcarUso } = await import('./uso-api');
 		const gestion = await import('../gestion');
 		const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
 		const { StreamableHTTPClientTransport } =
@@ -189,6 +191,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 				);
 			}
 			/* El índice y el MCP quedan en la auditoría, como cualquier uso. */
+			await volcarUso(Date.now(), true);
 			const aud = await db
 				.select()
 				.from(s.auditoria)

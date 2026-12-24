@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * En qué claves de publicación se confía, y para qué (docs/diseno/claves-y-catalogo.md,
  * SUP-1). Cuatro usos, cada uno con sus claves (la principal y la de reserva), más la

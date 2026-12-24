@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Lo que caduca en el nodo (caducidades.ts): lo puro. */
 import { describe, expect, it, vi } from 'vitest';
 

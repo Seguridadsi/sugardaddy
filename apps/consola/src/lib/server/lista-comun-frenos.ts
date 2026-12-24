@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los frenos del nodo a la lista común (docs/diseno/frenos-del-nodo.md, R1-B y R3-C del
  * análisis del 2026-11-14). La lista viene firmada por el panel, pero el panel es un punto

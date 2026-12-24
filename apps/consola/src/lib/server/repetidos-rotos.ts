@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Repetidos de la cuarentena que la 0077 no reclasificó. KEBAPS (0.33.7): 2 en
  * sensor-1 y 1.015 en sensor-2, todos de antes de la 0.33.3, que dejaban los dos
@@ -16,9 +17,7 @@ import { db, schema as s } from './db';
 import { CAMPOS_CREDENCIAL, OCULTO, mascara } from './credenciales-protegidas';
 import { MOTIVO_DUPLICADO, MOTIVO_REPETIDO } from './sensor';
 
-const NOMBRES = CAMPOS_CREDENCIAL.filter((k) => /^[A-Za-z0-9_-]+$/.test(k))
-	.map((k) => k.replace(/-/g, '\\-'))
-	.join('|');
+const NOMBRES = CAMPOS_CREDENCIAL.filter((k) => /^[A-Za-z0-9_-]+$/.test(k)).join('|');
 
 /* El valor de un campo de credencial: texto, o lo que en el otro lado va como «[encrypted]». */
 const VALOR = new RegExp(

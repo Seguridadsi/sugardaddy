@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Aviso de versión nueva para nodos SIN gestión (build local / edición gratis):
  * no reciben actualizaciones firmadas del panel, así que la consola mira de vez

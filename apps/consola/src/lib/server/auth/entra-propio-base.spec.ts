@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El Entra propio del cliente contra una base de datos de verdad: guardarlo
  * (validado, con el secreto cifrado), que no se use hasta probarlo, que ignora

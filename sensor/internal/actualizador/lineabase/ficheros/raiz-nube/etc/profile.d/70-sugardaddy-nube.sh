@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Appliance de Sugardaddy en las nubes (Azure, AWS): al entrar por SSH, qué se puede hacer. El estado
 # está en carpetas solo de root: lo enseñan los comandos, con sudo.
 # shellcheck shell=bash

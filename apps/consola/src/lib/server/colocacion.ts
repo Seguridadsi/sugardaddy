@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La colocación de cada trampa (docs/diseno/modulo-despliegue.md §8): dónde
  * está de verdad, guardado en trampas.colocacion y trampas.colocacion_motivo,
@@ -56,6 +57,8 @@ export const MOTIVOS_COLOCACION = {
 	'aislamiento.se-ven':
 		'The honeypots on this machine can see each other: the container engine does not enforce isolation between them.',
 	'red.ip-oculta': 'The honeypots on this machine do not see the IP of whoever connects.',
+	'red.ip-sin-sondeo':
+		'Its own IP was not checked as free on the network (the machine does not allow the ARP probe). If another device has that IP, both lose connections.',
 	'espacio.disco-lleno':
 		'Its own disk is almost full. It keeps running, but it may stop saving the files attackers leave and its own logs. Check what it is storing, or remove it and deploy it again to start with an empty disk.',
 	'retirada.pendiente':
@@ -155,7 +158,8 @@ const enCamino = (f: FilaColocacion) =>
  *   degradada si estaba puesta, y si no, sigue por colocar; con el código del
  *   sensor o, si no lo trae (sensores 0.12 y 0.13), despliegue.error o
  *   despliegue.parada;
- * - sin error y con un aviso que degrada (aislamiento.se-ven, espacio.disco-lleno):
+ * - sin error y con un aviso que degrada (aislamiento.se-ven, espacio.disco-lleno,
+ *   red.ip-sin-sondeo):
  *   degradada;
  * - limpio: puesta (comprobada si ya llegó algún evento suyo) y sin motivo,
  *   también si ya lo estaba con el código de un descarte de antes.
@@ -174,6 +178,8 @@ export function trasEstado(f: FilaColocacion, e: EstadoTrampa, ahora: Date): Cam
 		return hacia(f, 'degradada', 'aislamiento.se-ven', ahora);
 	if (e.avisos?.includes('espacio.disco-lleno'))
 		return hacia(f, 'degradada', 'espacio.disco-lleno', ahora);
+	if (e.avisos?.includes('red.ip-sin-sondeo'))
+		return hacia(f, 'degradada', 'red.ip-sin-sondeo', ahora);
 	return hacia(f, f.comprobada ? 'comprobada' : 'colocada', null, ahora);
 }
 

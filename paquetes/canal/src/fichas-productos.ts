@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Fichas de producto (docs/diseno/imitar-producto.md): lo que el panel firma para que la
  * trampa servicio-a-medida imite un producto con CVE. El texto firmado lleva su `tipo`, para

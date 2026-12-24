@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las señales selladas del relé, en el nodo (docs/diseno/rele-balizas.md, «Señales
  * selladas: que SeguridadSI no pueda leerlas»).

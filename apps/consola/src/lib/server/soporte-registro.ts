@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Grabación de lo que hace el soporte de SeguridadSI (plan de fortificación
  * §4.4). hooks.server.ts llama a `grabar` tras cada petición de una sesión de

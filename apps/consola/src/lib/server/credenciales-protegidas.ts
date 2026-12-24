@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las credenciales que capturan las trampas, cifradas en la base de datos
  * (B-09 de la fortificación para banca, PLAN-FORTIFICACION §9.3.A).
@@ -277,10 +278,7 @@ export function enmascararLinea(
 	} catch {
 		/* no es JSON: por texto */
 	}
-	const nombres = [...claves]
-		.filter((k) => /^[A-Za-z0-9_-]+$/.test(k))
-		.map((k) => k.replace(/-/g, '\\-'))
-		.join('|');
+	const nombres = [...claves].filter((k) => /^[A-Za-z0-9_-]+$/.test(k)).join('|');
 	salida = salida.replace(
 		/* Una cortada justo tras una «\» también se tapa: esa barra se queda fuera. */
 		new RegExp(`("(?:${nombres})"\\s*:\\s*)"((?:[^"\\\\]|\\\\.)*)("|\\\\?$)`, 'g'),

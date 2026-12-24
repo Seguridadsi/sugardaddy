@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -25,8 +26,10 @@ describe('instalador del sensor remoto: el .env', () => {
 		const lineas = fuente.split('\n');
 		const login = lineas.findIndex((l) => /\| docker login /.test(l));
 		expect(login).toBeGreaterThan(0);
-		expect(lineas[login - 1].trim()).toBe("if grep -q '^REGISTRO_TOKEN=.' .env; then");
-		expect(lineas[login + 1].trim()).toBe('fi');
+		/* Dentro del «if», el bucle que reintenta mientras la contraseña nueva aún no vale. */
+		expect(lineas[login - 2].trim()).toBe("if grep -q '^REGISTRO_TOKEN=.' .env; then");
+		expect(lineas[login - 1].trim()).toMatch(/^for intento in /);
+		expect(lineas.slice(login).findIndex((l) => l.trim() === 'fi')).toBe(4);
 		const nodo = readFileSync(
 			join(import.meta.dirname, '../../../../../despliegue/nodo/instalar.sh'),
 			'utf8'

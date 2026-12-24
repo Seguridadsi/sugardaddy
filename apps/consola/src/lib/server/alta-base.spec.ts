@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El alta con destino y elector (docs/diseno/modulo-despliegue.md §7.3, paso
  * 9): el paso «¿dónde?», el formulario de la vía elegida con las otras formas,

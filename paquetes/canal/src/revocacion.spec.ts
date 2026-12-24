@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
@@ -6,6 +7,7 @@ import {
 	firmanteDePrivada,
 	generarClaves,
 	huellaLicencia,
+	MAX_REVOCACIONES,
 	revoca,
 	revocacionDe,
 	verificarLicencia,
@@ -98,6 +100,18 @@ describe('revocación de licencias', () => {
 		expect(revocacionDe(kino.publica, [falsa], f, v.licencia)).toBeNull();
 		expect(revocacionDe(kino.publica, 'no-es-lista', f, v.licencia)).toBeNull();
 		expect(revocacionDe(kino.publica, [falsa, firmar(revocacion())], f, v.licencia)).toEqual(
+			revocacion()
+		);
+	});
+
+	it('revocacionDe no pierde la del cliente tras MAX_REVOCACIONES de otros', () => {
+		const f = firmarLicencia(kino.privada, licencia());
+		const v = verificarLicencia(kino.publica, f, Date.parse('2026-10-21T00:00:00Z'));
+		if (!v.ok) throw new Error(v.motivo);
+		const ajenas = Array.from({ length: MAX_REVOCACIONES }, (_, i) =>
+			firmar(revocacion({ cliente: 'otro', nodo: `n-${i}` }))
+		);
+		expect(revocacionDe(kino.publica, [...ajenas, firmar(revocacion())], f, v.licencia)).toEqual(
 			revocacion()
 		);
 	});

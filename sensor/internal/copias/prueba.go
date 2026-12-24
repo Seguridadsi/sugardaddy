@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // La prueba de restauración (mensual, o cuando se pide en la consola): bajar la

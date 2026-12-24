@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // SEN-5: que una trampa tomada no llegue a los servicios de la máquina por la

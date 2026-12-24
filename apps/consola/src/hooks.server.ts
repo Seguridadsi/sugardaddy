@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error, redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { dev } from '$app/env';
@@ -27,6 +28,8 @@ import {
 } from '#lib/server/acceso.ts';
 import { normalizarIp } from '#lib/server/pruebas.ts';
 import { ponerCabeceras } from '#lib/server/cabeceras.ts';
+import { csrfRechazada, respuestaCsrf } from '#lib/server/origen-formularios.ts';
+import { nombrePublicoActivo } from '#lib/server/nombre-publico.ts';
 import { apuntarConexion, extremo, vieneDeCaddy } from '#lib/server/proxy-caddy.ts';
 import { vigilarSoporte } from '#lib/server/soporte.ts';
 import { vigilarMantenimiento } from '#lib/server/mantenimiento.ts';
@@ -36,6 +39,7 @@ import { desactivarInactivas } from '#lib/server/revision-accesos.ts';
 import { separacionCredenciales } from '#lib/server/banca.ts';
 import { separarCredenciales } from '#lib/permisos.ts';
 import { tarea } from '#lib/server/tareas.ts';
+import { csrfRechaza } from '#lib/server/csrf.ts';
 import { CADA_RECLASIFICAR_MS, reclasificarQuien } from '#lib/server/reclasificar-quien.ts';
 import { CADA_MIRAR_MS, PRIMERA_MS, enviarEstadisticas } from '#lib/server/estadisticas-uso.ts';
 
@@ -214,11 +218,33 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	/*
+	 * Formularios de otro sitio (CSRF): la regla de SvelteKit, que aquí se hace a mano
+	 * para admitir también el nombre público del nodo (origen-formularios.ts). Como en
+	 * Kit, no en desarrollo.
+	 */
+	if (
+		!dev &&
+		(await csrfRechazada(
+			{
+				metodo: event.request.method,
+				tipo: event.request.headers.get('content-type'),
+				origen: event.request.headers.get('origin'),
+				propio: event.url.origin,
+				host: event.request.headers.get(env.HOST_HEADER || 'host')
+			},
+			nombrePublicoActivo
+		))
+	)
+		return respuestaCsrf(event.request.method, event.request.headers.get('accept'));
+	/*
 	 * Rutas que empiezan por «//»: un 404. Es el arreglo provisional que da
 	 * GHSA-pfhg-q3qv-9q6r (redirección abierta con use:enhance) hasta SvelteKit 3;
 	 * la excepción está en osv-scanner.toml.
 	 */
 	if (event.url.pathname.startsWith('//')) return new Response(null, { status: 404 });
+	/* Lo que cambia algo y viene de otro sitio, también de una trampa en la misma IP (csrf.ts). */
+	if (csrfRechaza(event.request))
+		return new Response('Cross-site requests are forbidden', { status: 403 });
 	/* 308: una ruta de antes del paso a inglés (rutas-antiguas.ts), con su método y su cuerpo. */
 	const nueva = rutaNueva(event.url.pathname);
 	if (nueva)

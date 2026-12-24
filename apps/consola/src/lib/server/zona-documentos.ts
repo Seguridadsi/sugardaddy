@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La zona horaria de lo que sale de la consola para más de una persona: el
  * informe, el resumen semanal y el aviso de pentest (lib/fechas.ts). Es del

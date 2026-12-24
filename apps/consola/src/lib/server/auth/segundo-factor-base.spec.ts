@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El segundo factor contra una base de datos de verdad: alta durante la
  * entrada, códigos que no valen dos veces, códigos de recuperación, el tope de

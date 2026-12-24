@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Quién lleva este nodo, para los textos que lee el cliente: SeguridadSI o, si
  * lo gestiona un MSP, el nombre que manda su panel en el estado firmado

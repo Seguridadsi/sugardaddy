@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Validar/normalizar dominios y la cobertura de la lista blanca. Puro. */
 import { describe, expect, it } from 'vitest';
 import { cubreDominio, normalizarDominio } from './dominios';

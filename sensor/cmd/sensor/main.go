@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Sensor de Sugardaddy. Pide su plan a la consola, despliega las trampas,
 // lee sus registros, los traduce al evento normalizado encadenado y los
 // entrega. Todas las conexiones salen de aquí; nadie se conecta al sensor.
@@ -27,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/accesos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/actualizador"
 	"github.com/kinomakino/sugardaddy/sensor/internal/adaptador"
 	"github.com/kinomakino/sugardaddy/sensor/internal/captura"
@@ -233,6 +236,7 @@ func main() {
 		partner:   lectorPartner(*firmado, *datos),
 		retiradas: carpetaRetiradas(*firmado),
 	}
+	s.accesos = accesos.Nuevo(s.apuntarAccesosDeMas)
 	// El simulador de adversarios (docs/diseno/simulador.md): su imagen es la de la versión
 	// firmada; sin ella, la de -imagen-simulador (banco).
 	s.simulacion = &simulacion.Gestor{Docker: d, Datos: *datos, Token: func() string { return c.Token }, Imagen: func() string {
@@ -406,9 +410,13 @@ type sensor struct {
 	vigiladas   map[string]bool
 	muVigiladas sync.Mutex
 	// reclamadas son los eventos de IP propia reclamada que deja la goroutina
-	// del vigilante para la siguiente lectura, que los encadena (ver reclamo.go).
+	// del vigilante para la siguiente lectura, que los encadena (ver reclamo.go),
+	// y los de tope de accesos cebo (ver accesos.go).
 	reclamadas   []evento.Evento
 	muReclamadas sync.Mutex
+	// accesos contesta a las trampas de destino si un acceso cebo es bueno, sin
+	// darles las claves (docs/diseno/claves-accesos-cebo.md).
+	accesos *accesos.Servidor
 	// muPlan guarda s.plan entre el bucle que lo reescribe y la goroutine del
 	// vigilante, que lo lee por s.pararTrampa (hallazgo N2 de la re-revisión:
 	// carrera benigna de puntero, cerrada igual). Los demás lectores viven en
@@ -565,6 +573,8 @@ func (s *sensor) actualizarPlan(ctx context.Context) {
 	s.opc.Caducada = s.reglaDeCaducadas()
 	estados, err := despliegue.Aplicar(ctx, s.docker, s.opc, p)
 	s.muestras.procesos.Apuntar(medirsalud.ProcesoDespliegue, err, time.Now())
+	// Con las carpetas de registros ya hechas: el socket de accesos cebo de cada trampa.
+	s.accesos.Poner(socketsDeAccesos(s.opc, p))
 	if err != nil {
 		slog.Error("deployment", "err", err)
 	}
@@ -1638,9 +1648,6 @@ func (s *sensor) reglaDelCatalogo() func(plan.TrampaPlan) string {
 		motivo := "cannot check the signed decoy catalog on this machine (" + err.Error() + ")"
 		slog.Error("signed catalog", "err", err)
 		return func(plan.TrampaPlan) string { return motivo }
-	}
-	if c == nil {
-		return nil
 	}
 	p, errPartner := s.partner.Leer()
 	if errPartner != nil {

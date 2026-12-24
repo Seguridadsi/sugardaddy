@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La salud de las máquinas y las trampas (salud-maquina.ts): lo que no necesita
  * base de datos. Qué muestra se acepta y qué problemas salen de las muestras.

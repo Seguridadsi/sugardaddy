@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El suelo de la política de cambios en los instaladores (politica.sh): el mismo bloque en el
  * nodo y en el sensor remoto, y acepta lo mismo que la consola (y el actualizador) sabe leer.

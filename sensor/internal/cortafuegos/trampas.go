@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package cortafuegos
 
 // SEN-5 (docs/seguridad/2026-11-08/sensor.md; docs/diseno/aislamiento-trampas.md §4b):

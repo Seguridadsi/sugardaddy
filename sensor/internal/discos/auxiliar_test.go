@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package discos
 
 import (
@@ -119,7 +121,7 @@ func TestDiscoNuevoConLoQueHabiaAntes(t *testing.T) {
 		t.Fatalf("órdenes: %v", m.ordenes)
 	}
 	reg, _ := os.Stat(Registros(datos, "t1"))
-	if reg == nil || reg.Mode()&os.ModeSticky == 0 || reg.Mode().Perm() != 0o777 {
+	if reg == nil || reg.Mode()&os.ModeSticky == 0 || reg.Mode()&os.ModeSetgid == 0 || reg.Mode().Perm() != 0o777 {
 		t.Fatalf("la carpeta de registros del disco: %v", reg)
 	}
 	if b, _ := os.ReadFile(filepath.Join(Registros(datos, "t1"), "cowrie.json")); string(b) != "{\"a\":1}\n" {
@@ -481,7 +483,7 @@ func TestRegistrosDelDiscoSoloDespuesDeCopiar(t *testing.T) {
 	if durante == 0 || durante&os.ModeSticky != 0 || durante.Perm()&0o022 != 0 {
 		t.Fatalf("durante la copia la carpeta de registros era %v", durante)
 	}
-	if reg, _ := os.Stat(Registros(datos, "t1")); reg == nil || reg.Mode()&os.ModeSticky == 0 || reg.Mode().Perm() != 0o777 {
+	if reg, _ := os.Stat(Registros(datos, "t1")); reg == nil || reg.Mode()&os.ModeSticky == 0 || reg.Mode()&os.ModeSetgid == 0 || reg.Mode().Perm() != 0o777 {
 		t.Fatalf("después, la de siempre: %v", reg)
 	}
 }

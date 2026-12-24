@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La dirección HTTPS de la propia consola, la que se da a otras máquinas (un
  * sensor remoto) para que la llamen.

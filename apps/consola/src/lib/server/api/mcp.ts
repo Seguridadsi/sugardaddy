@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * MCP de control, solo lectura (pendientes: «MCP de control (6)»). Un servidor
  * MCP estándar por «streamable HTTP», en /api/mcp del propio nodo, encima de

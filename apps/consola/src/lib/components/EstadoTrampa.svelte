@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Lo que ve el cliente de una trampa (docs/diseno/modulo-despliegue.md

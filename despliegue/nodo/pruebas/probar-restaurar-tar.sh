@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Prueba, en un contenedor Ubuntu como root, que restaurar.sh no abre una copia cuyo tar lleva
 # algo que no sea un fichero o una carpeta (enlaces simbólicos, enlaces duros, dispositivos): el

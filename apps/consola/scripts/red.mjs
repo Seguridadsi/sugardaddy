@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La red y la VLAN de un sensor, como se leen de un formulario o del entorno.
  *

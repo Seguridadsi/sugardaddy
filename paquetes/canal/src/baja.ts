@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El aviso de baja (D3-A del plan del CRA, docs/negocio/legal/cra/plan.md): lo que contesta el
  * panel al latido de un nodo cuyo cliente está dado de baja. Firmado con la clave del panel,

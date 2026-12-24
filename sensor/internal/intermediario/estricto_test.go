@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
 	"encoding/base64"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -103,7 +106,17 @@ func TestGrupoDeLaTrampa(t *testing.T) {
 			t.Errorf("User %q pasó", u)
 		}
 	}
-	for _, u := range []string{"65534:65534", "65532:65532", "65534"} {
+	// El grupo del sensor (el del socket de sd-motor) tampoco: lo añade gruposDeLaMaquina.
+	r.GruposVetados = gruposDeLaMaquina(filepath.Join(t.TempDir(), "no-hay.sock"), UIDSensor)
+	for _, u := range []string{"65534:65532", "65532:65532", "1000:65532"} {
+		cfg := configPrueba()
+		cfg["User"] = u
+		if _, err := r.Validar(Peticion{Config: cfg, Manifiesto: manifiestoPrueba()}); err == nil {
+			t.Errorf("User %q pasó con el grupo del sensor", u)
+		}
+	}
+	r.GruposVetados = []string{"998"}
+	for _, u := range []string{"65534:65534", "65534"} {
 		cfg := configPrueba()
 		cfg["User"] = u
 		if _, err := r.Validar(Peticion{Config: cfg, Manifiesto: manifiestoPrueba()}); err != nil {

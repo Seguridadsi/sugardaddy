@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts" module>
 	/*
 	 * El resultado de un «Test connection» que no es de una salida: conectores de

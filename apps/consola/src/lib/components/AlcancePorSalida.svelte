@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El alcance de las salidas en un sensor o en un honeypot (lib/alcance.ts): por
 	cada canal, si lo suyo sale por él, no sale o hace lo que diga el nivel de

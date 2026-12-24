@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El disco de datos del appliance en el latido (docs/diseno/disco-cifrado.md): si está
  * cifrado (LUKS2) y si su clave está sellada al TPM. Lo miden los sensores (hechos

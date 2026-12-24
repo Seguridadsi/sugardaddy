@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * A dónde salen las salidas de avisos y los conectores de respuesta es de Cloud. En
  * esta edición no hay ni unas ni otros: la salida restringida del cortafuegos estricto

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que entra en el instalador de un sensor remoto (sensores-remotos.ts), que
  * la otra máquina ejecuta con `curl … | sudo bash`: como root.

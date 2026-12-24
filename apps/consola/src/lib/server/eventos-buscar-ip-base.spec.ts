@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Una IP en el buscador de Events filtra por el origen, contra Postgres de
  * verdad: la conversión a inet de una columna de texto (con valores que no son

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """El parche de Sugardaddy sobre el Cowrie fijado en preparar.sh.
 
 Se ejecuta en la raíz del código de Cowrie, con src/cowrie/core/sugardaddy.py

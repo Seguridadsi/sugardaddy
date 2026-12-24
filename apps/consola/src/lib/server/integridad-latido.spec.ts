@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Lo apartado de la entrega en el latido (F34): la suma del hecho de cada sensor (puro). */
 import { describe, expect, it, vi } from 'vitest';
 

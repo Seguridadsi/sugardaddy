@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo mínimo de una señal del relé que pasa por el panel (docs/diseno/rele-balizas.md,
  * «Qué ve SeguridadSI»). El panel es solo una bandeja de salida: lo que guarda de quien

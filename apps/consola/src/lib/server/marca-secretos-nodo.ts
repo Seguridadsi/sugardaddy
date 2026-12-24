@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los secretos marcados en este nodo (marca-secretos.ts): la clave de cada
  * trampa para el plan del sensor, y, al recibir un evento, si lleva un secreto

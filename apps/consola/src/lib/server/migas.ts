@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Migas entre trampas (idea 5 de las de aitarpit): una trampa que puede enseñar
  * documentos (un portal, una wiki, un historial) nombra las demás trampas del

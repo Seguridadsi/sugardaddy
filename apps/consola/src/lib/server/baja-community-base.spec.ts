@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La baja en el panel y el paso a Community (D3-A del plan del CRA), con el latido de verdad y un
  * panel de mentira: un 401, un panel caído o un 410 sin aviso firmado no cambian nada; el aviso

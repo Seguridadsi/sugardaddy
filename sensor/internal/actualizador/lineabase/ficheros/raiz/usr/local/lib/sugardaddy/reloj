@@ -1,0 +1,72 @@
+#!/bin/bash
+#
+# Reloj del appliance: dice al sensor si la hora está bien (F24; la cadena de
+# custodia y los certificados la necesitan).
+#
+#   reloj comprobar   mide y escribe el hecho reloj.sincronizado para el sensor
+#
+# true si systemd-timesyncd está sincronizado y su desfase es menor que 1 s; en
+# false, el motivo:
+#   reloj.sin-sincronizar   timesyncd no está sincronizado con ningún servidor
+#                           (ver «hora» para poner los de la empresa);
+#   reloj.desfase           sincronizado, pero con 1 s o más de diferencia.
+# Lo lanza sugardaddy-aide.service al acabar, cada día. Llega al panel por el
+# mismo camino que integridad.aide (fichero en la carpeta del sensor).
+#
+# Entorno (para las pruebas): SD_HECHOS_RELOJ, dónde dejar el hecho.
+set -uo pipefail
+# shellcheck source=comun.sh
+. /usr/local/lib/sugardaddy/comun.sh
+
+HECHOS=${SD_HECHOS_RELOJ:-/opt/sugardaddy/datos/anfitrion/reloj.json}
+MAX_MS=1000
+
+hecho() { # true|false motivo
+	local dir
+	dir="$(dirname "$HECHOS")"
+	[[ -d "$(dirname "$dir")" ]] || return 0
+	[[ -L $dir ]] && rm -f "$dir"
+	mkdir -p "$dir" && chown root:root "$dir" && chmod 0755 "$dir"
+	if [[ $1 == true ]]; then
+		printf '{"reloj.sincronizado":{"valor":true}}\n' > "$HECHOS.tmp"
+	else
+		printf '{"reloj.sincronizado":{"valor":false,"motivo":"%s"}}\n' "$2" > "$HECHOS.tmp"
+	fi
+	chmod 0644 "$HECHOS.tmp" && mv -f "$HECHOS.tmp" "$HECHOS"
+}
+
+# «Offset: -1.382ms», «+12us», «+2.5s», «1min 3s»: el valor absoluto en milisegundos.
+desfase_ms() {
+	timedatectl timesync-status 2>/dev/null | sed -n 's/^ *Offset: *//p' | head -1 | awk '
+		{ t = 0; gsub(/[+-]/, "")
+		  for (i = 1; i <= NF; i++) {
+		    if (match($i, /^[0-9.]+/)) {
+		      n = substr($i, 1, RLENGTH) + 0; u = substr($i, RLENGTH + 1)
+		      if (u == "us") t += n / 1000; else if (u == "ms") t += n
+		      else if (u == "s") t += n * 1000; else if (u == "min") t += n * 60000
+		      else if (u == "h") t += n * 3600000; else t += n * 1000000
+		    }
+		  }
+		  printf "%d\n", t }'
+}
+
+case "${1:-}" in
+	comprobar)
+		if [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]]; then
+			echo "The clock is not synchronized with any time server."
+			hecho false reloj.sin-sincronizar
+			exit 0
+		fi
+		ms="$(desfase_ms)"
+		if [[ -n $ms ]] && (( ms >= MAX_MS )); then
+			echo "The clock is $ms ms off its time server."
+			hecho false reloj.desfase
+		else
+			hecho true ""
+		fi
+		;;
+	*)
+		echo "Usage: reloj comprobar" >&2
+		exit 2
+		;;
+esac

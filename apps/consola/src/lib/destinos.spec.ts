@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La lógica pura de los destinos: qué campos lleva cada tipo, qué sistemas y
  * versiones se ofrecen, qué campos manda el sensor (no se editan) y la etiqueta

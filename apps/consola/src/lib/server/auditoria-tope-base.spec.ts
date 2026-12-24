@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Audit logs: la consulta dice si hay más entradas que las que enseña (se lee una fila de más, sin
  * contar la tabla), con y sin búsqueda. Contra una base de verdad (DATABASE_URL del entorno o de

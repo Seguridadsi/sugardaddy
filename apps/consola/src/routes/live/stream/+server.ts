@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El canal de la vista Live: Server-Sent Events con los eventos que van entrando (cada
  * pocos segundos) y las cifras de la última hora (cada medio minuto). Necesita sesión,

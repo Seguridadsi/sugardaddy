@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // En qué claves de publicación se confía y para qué (docs/diseno/claves-y-catalogo.md,

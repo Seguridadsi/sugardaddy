@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -23,14 +25,14 @@ import (
 //
 //	datos                      root:sensor 1770  el sensor crea lo suyo; no aparta lo de root
 //	datos/registros            root:root   0755  solo sd-motor crea carpetas de trampa
-//	datos/registros/<id>       sensor      1777  hoja: escribe la trampa, lee y rota el sensor
+//	datos/registros/<id>       sensor      3777  hoja: escribe la trampa, lee y rota el sensor
 //	datos/config               root:sensor 1770
 //	datos/config/<id>          root:sensor 1770  la crea el sensor; sd-motor la adopta
 //	datos/config/<id>/<n>      root:sensor 0664  ídem: el sensor la reescribe en el sitio
 //	datos/licencia.json        root:sensor 0664  ídem
 //	datos/discos               root:root   0755  sd-discos (auxiliar.go)
 //	datos/discos/<id>          root:root   0755  raíz del disco (mkfs -E root_owner=0:0)
-//	datos/discos/<id>/…        hoja: registros (sensor 1777) o escribibles (de la imagen)
+//	datos/discos/<id>/…        hoja: registros (sensor 3777) o escribibles (de la imagen)
 //
 // La regla que se comprueba no depende de los nombres: cada carpeta del camino es de
 // root (de quien corre sd-motor) y, si otros pueden escribir en ella, lleva el bit
@@ -54,7 +56,8 @@ const (
 	// con su usuario, los lee.
 	modoFicheroMontado = 0o664
 	// modoRegistros: la carpeta de registros de una trampa: escribe la trampa con su usuario.
-	modoRegistros = 0o777 | os.ModeSticky
+	// Con setgid, lo que crea (0640) es del grupo del sensor, que lo lee por el grupo.
+	modoRegistros = 0o777 | os.ModeSticky | os.ModeSetgid
 )
 
 // montable prepara (lo que le toca a sd-motor) y comprueba el camino de ruta, el origen
@@ -110,7 +113,7 @@ func prepararCamino(datos, rel string, uid int) {
 	}
 }
 
-// crearRegistros: registros/<id> de una trampa nueva, del sensor y 1777, como las que ya
+// crearRegistros: registros/<id> de una trampa nueva, del sensor y 3777, como las que ya
 // había. «registros» es de root y nadie más crea en ella: no hay carrera.
 func crearRegistros(reg *os.Root, id string, uid int) {
 	if _, err := reg.Lstat(id); !errors.Is(err, fs.ErrNotExist) {

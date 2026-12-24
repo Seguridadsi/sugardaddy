@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package canodo crea y lee la CA propia del nodo (docs/diseno/ca-nodo.md).
 //
 // La raíz que se instala en los equipos del cliente solo vale para la

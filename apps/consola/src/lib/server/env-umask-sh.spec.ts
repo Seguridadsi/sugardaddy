@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los guiones de instalación que reescriben el .env (el proxy, el aislamiento, la política de
  * cambios) lo copian entero a un «.env.tmp» antes de moverlo: con el umask de quien instala

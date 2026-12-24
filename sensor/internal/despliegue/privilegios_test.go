@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package despliegue
 
 // La parte de la tabla de privilegios por contenedor (plan de fortificación §2.8)
@@ -172,7 +174,7 @@ func TestTablaDePrivilegios(t *testing.T) {
 	anadir("SEN-5 firewall helper («cortafuegos-trampas»)", "updater", "seconds, on start and every 10 minutes",
 		actualizador.ConfigCortafuegosTrampas("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000"))
 	anadir("simulator network helper («cortafuegos-simulador»)", "sd-motor", "seconds, when the adversary simulator starts and when it is removed",
-		actualizador.ConfigCortafuegosSimulador("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", []int{2222}, nil))
+		actualizador.ConfigCortafuegosSimulador("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", []int{2222}, nil, nil))
 	anadir("console firewall helper («cortafuegos»)", "updater", "seconds, when the console access list changes",
 		actualizador.ConfigCortafuegos("actualizador@sha256:6100000000000000000000000000000000000000000000000000000000000000", cortafuegos.Pedido{Puerto: 443}))
 	// También en un sensor remoto: <NODO> es entonces su carpeta (CARPETA, /opt/sugardaddy-sensor).

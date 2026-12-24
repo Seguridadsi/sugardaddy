@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import '@sugardaddy/estilo/app.css';
 	import '@sugardaddy/estilo/senaletica.css';

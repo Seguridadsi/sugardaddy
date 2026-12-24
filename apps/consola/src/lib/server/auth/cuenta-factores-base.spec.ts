@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «Mi cuenta» (routes/account) contra una base de verdad (auditoría C37): con
  * solo la sesión no se da de alta un factor nuevo; hace falta la contraseña de

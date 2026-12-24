@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // observarseccomp escucha los registros de auditoría SECCOMP del núcleo y dice qué
 // llamadas al sistema ha apuntado una trampa con el perfil de observar de sd-motor
 // (SCMP_ACT_LOG, docs/diseno/aislamiento-trampas.md §4c). Solo para el banco

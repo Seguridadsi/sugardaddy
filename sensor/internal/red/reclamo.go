@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package red
 
 // Lo que decide si un ARP oído en el enlace es un reclamo AJENO de una IP

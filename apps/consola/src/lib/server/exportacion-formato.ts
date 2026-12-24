@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La exportación completa de la consola (Ajustes → Export, docs/negocio/plan-de-salida.md):
  * las piezas que no tocan la base de datos, aparte para probarlas solas.

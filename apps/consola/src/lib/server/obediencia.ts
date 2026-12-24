@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que mide la pestaña «AI agents» de Reports ($lib/obediencia.ts): de los
  * eventos de los últimos DIAS_OBEDIENCIA días, los de agentes de IA y los que

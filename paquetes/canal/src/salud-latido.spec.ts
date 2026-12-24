@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* La salud de las máquinas en el latido (docs/diseno/salud.md): lo que el panel acepta. */
 import { describe, expect, it } from 'vitest';
 import { leerSaludLatido } from './index';

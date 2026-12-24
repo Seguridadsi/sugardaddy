@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Secretos marcados: un secreto cebo que una trampa repartió y que aparece en
  * otra (u otra IP, otro día) se reconoce aquí y enlaza las dos sesiones.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «Mismo operador» (idea 5 de honey-artex, docs/diseno/honey-artex.md): una trampa con
  * la primera instalación abierta deja a cada IP quedarse con la consola eligiendo la

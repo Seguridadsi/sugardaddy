@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Colocar trampas en SharePoint y OneDrive (D3) o por Intune es de Cloud. En esta edición no
  * hay conexión de Microsoft 365 ni de Intune, ni nada que colocar, retirar o vigilar por un

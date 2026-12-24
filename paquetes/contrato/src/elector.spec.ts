@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
@@ -1701,7 +1702,8 @@ describe('elector: lo demás', () => {
 			'partner.revocado',
 			'senal.objetivo-retirado',
 			'senal.objetivo-parado',
-			'senal.objetivo-cambiado'
+			'senal.objetivo-cambiado',
+			'puertos.direccion-consola'
 		];
 		const delElector = (Object.keys(MOTIVOS) as CodigoMotivo[]).filter((c) => !deOtros.includes(c));
 		expect([...vistos].sort()).toEqual(delElector.sort());

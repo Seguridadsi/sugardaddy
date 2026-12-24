@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que la consola enseña de lo que cada sensor cuenta de su máquina (desde
  * los sensores 0.13.1): su motor de contenedores en una línea y los avisos
@@ -5,6 +6,7 @@
  * Un sensor anterior no cuenta nada y no tiene avisos.
  */
 import type { Capacidades, MotorSensor } from '@sugardaddy/contrato';
+import MINIMO from './motor-minimo.json';
 
 export type Aviso = {
 	codigo: string;
@@ -123,6 +125,15 @@ export function avisosSensor(c: Capacidades | null | undefined): Aviso[] {
 				"The container engine on this sensor does not let programs in recent images create threads (it blocks the clone3 call in its seccomp profile). This happens with Docker 20.10 releases before 20.10.10 that lack your distribution's patch. Honeypots that need it will not start and will say so in their status; the others work. Update Docker, or your distribution's docker.io package, and the warning will clear on its own."
 		});
 	}
+	const atrasado = piezasAtrasadas(m);
+	if (atrasado.length) {
+		avisos.push({
+			codigo: 'motor.atrasado',
+			gravedad: 'aviso',
+			titulo: 'The container engine on this sensor has known vulnerabilities',
+			texto: `${atrasado.join('; ')}. Those releases have published security issues, and honeypots run attacker-facing containers, so update Docker on this machine. If it comes from your distribution's packages, they may already carry the fixes. The Sugardaddy appliance updates Docker on its own with each release.`
+		});
+	}
 	const aislamiento = c.hechos['motor.aislamiento'];
 	if (aislamiento && aislamiento.valor === 'runc-docker') {
 		avisos.push({
@@ -167,3 +178,34 @@ export function avisosSensor(c: Capacidades | null | undefined): Aviso[] {
 /* Lo que se dice junto a un evento cuya IP es la del motor. */
 export const AVISO_IP_MOTOR =
 	"This address belongs to the sensor's container engine itself, not to whoever touched the honeypot. Do not block it.";
+
+/*
+ * Las piezas del motor por debajo de la versión mínima sin avisos de seguridad
+ * conocidos (motor-minimo.json, que revisa herramientas/ci/motor-cve.py en cada
+ * versión y cada noche). Solo Docker: Podman numera a su manera y no dice su runc.
+ */
+function piezasAtrasadas(m: MotorSensor | null | undefined): string[] {
+	if (!m || m.codigo || m.tipo !== 'docker') return [];
+	const piezas = [
+		['Docker Engine', m.version, MINIMO.docker],
+		['containerd', m.containerd, MINIMO.containerd],
+		['runc', m.runc, MINIMO.runc]
+	] as const;
+	return piezas
+		.filter(([, v, min]) => v && menor(v, min))
+		.map(([nombre, v, min]) => `${nombre} ${v} is older than ${min}`);
+}
+
+/* «20.10.21+dfsg1» < «29.8.2», «v2.4.2» = «2.4.2». Lo que no empieza por números no cuenta. */
+function menor(a: string, b: string): boolean {
+	const n = (v: string) =>
+		/^v?(\d+)\.(\d+)(?:\.(\d+))?/
+			.exec(v)
+			?.slice(1)
+			.map((x) => Number(x ?? 0));
+	const x = n(a);
+	const y = n(b);
+	if (!x || !y) return false;
+	for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+	return false;
+}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que sirven las listas dinámicas externas (routes/api/edl/*): un tope de líneas y una
  * caché de unos segundos. Antes cada petición generaba la lista entera desde la base y la

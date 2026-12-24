@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La vista Live (/live): lo que está entrando ahora. Un listado que crece solo (por SSE,
  * /live/stream), las cifras de la última hora y el mapa de orígenes con un arco hacia el

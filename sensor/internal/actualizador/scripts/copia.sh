@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Copia de seguridad del nodo, cifrada y autenticada con age. Desde la carpeta del nodo:
 #
@@ -44,6 +45,9 @@
 # cuanto aparece aquí, deja allí las últimas que se elijan y una vez al mes la baja
 # y la comprueba. Si el destino falla, la copia sigue aquí y la consola avisa.
 set -euo pipefail
+# Todo lo que escribe (el volcado de la base, la copia de .env, la carpeta copias/)
+# solo para root; lo que tiene que ser legible (las públicas, la firma) lleva su chmod.
+umask 077
 cd "$(dirname "$0")"
 
 dc() { docker compose --env-file .env --env-file versiones.env "$@"; }

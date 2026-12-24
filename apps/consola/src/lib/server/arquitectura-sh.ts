@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Comprobación de arquitectura para los scripts de instalación que da la
  * consola (el del sensor remoto). Es la misma que hace despliegue/nodo/instalar.sh.

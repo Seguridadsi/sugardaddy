@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los canales de salida que son un SIEM o un almacén de registros: ahí la
  * auditoría de la consola va sin pedirla (quiereAuditoria, salidas/reglas.ts).

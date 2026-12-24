@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Trampas de partner: PIEZA DE CLOUD. La edición community no tiene central ni
  * partner, así que aquí queda solo lo que el catálogo, el plan, el canal y la

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La recepción de eventos contra una base de datos de verdad (la de
  * desarrollo, DATABASE_URL de .env). Si no hay, la prueba se salta.

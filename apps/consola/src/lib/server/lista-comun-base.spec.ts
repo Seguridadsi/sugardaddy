@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La lista común con los frenos del nodo, contra una base de verdad (DATABASE_URL del entorno
  * o de .env; si no hay, se salta): el tope diario, la espera y que nada de eso llegue al EDL.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El filtro «quién ataca» de Events, su CSV, la API y el MCP: por la clase guardada al
  * recibir (eventos.atacante_clase, de quienEs). «ia» son los agentes de IA de ataque, los

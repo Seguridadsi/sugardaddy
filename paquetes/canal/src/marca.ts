@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La marca de tiempo (docs/diseno/firmas-raiz.md §3, R4 de la revisión del 2026-11-14): un
  * documento firmado con una clave de publicación que dice cuál es la última versión de cada
@@ -47,6 +48,12 @@ export type Marca = {
 	ultimas: Partial<Record<Edicion, UltimaVersion>>;
 	/* La cabeza del registro de transparencia (§4), firmada aquí. Sin ella, aún no hay registro. */
 	registro?: CabezaRegistro;
+	/*
+	 * Cuántas horas desde «emitida» puede un nodo que exige el registro (Cloud, por defecto)
+	 * instalar una versión cuya prueba no ha podido mirar porque la copia pública no responde.
+	 * Con aviso. Sin el campo (o 0), ninguna. Gemelo: graciaRegistroHoras en marca.go.
+	 */
+	graciaRegistroHoras?: number;
 };
 
 export type MarcaFirmada = { marca: string; firma: string; firmas?: Firma[] };
@@ -56,6 +63,8 @@ export const VIGENCIA_MAXIMA_MS = 14 * 86_400_000;
 /* Ni venir del futuro más que esto (relojes): se guarda la más nueva y no debe atascarse. */
 export const MARGEN_FUTURO_MS = 60 * 60_000;
 export const PLAZO_MAXIMO_HORAS = 60 * 24;
+/* El rato en que un panel tomado, con la copia pública cortada, puede colar una versión sin prueba. */
+export const GRACIA_REGISTRO_MAXIMA_HORAS = 72;
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const fecha = (x: unknown) => (typeof x === 'string' ? Date.parse(x) : NaN);
@@ -71,6 +80,13 @@ export function motivoMarca(m: Marca): string | null {
 	if (!Number.isSafeInteger(m.plazoHoras) || m.plazoHoras < 1 || m.plazoHoras > PLAZO_MAXIMO_HORAS)
 		return 'malformed timestamp grace period';
 	if (m.registro !== undefined && motivoCabeza(m.registro)) return 'malformed log head';
+	if (
+		m.graciaRegistroHoras !== undefined &&
+		(!Number.isSafeInteger(m.graciaRegistroHoras) ||
+			m.graciaRegistroHoras < 0 ||
+			m.graciaRegistroHoras > GRACIA_REGISTRO_MAXIMA_HORAS)
+	)
+		return 'malformed transparency log grace period';
 	if (!m.ultimas || typeof m.ultimas !== 'object' || Array.isArray(m.ultimas))
 		return 'malformed latest versions';
 	for (const [ed, u] of Object.entries(m.ultimas)) {

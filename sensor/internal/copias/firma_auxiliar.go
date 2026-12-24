@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // La orden «firma-copias» del actualizador, que copia.sh y restaurar.sh ejecutan en

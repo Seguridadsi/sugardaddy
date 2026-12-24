@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La colocación de las trampas contra una base de datos de verdad
  * (docs/diseno/modulo-despliegue.md §8, paso 10): plan(), informarEstado y
@@ -12,6 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import MINIMO from '../motor-minimo.json';
 import { conImagenPublicada } from './imagen-de-prueba';
 import { borrarAuditoriaDePrueba } from './db/pruebas-auditoria';
 
@@ -389,7 +391,7 @@ describe.skipIf(!hayBase)('lo que ve el cliente, sin escribir nada', () => {
 	it('con un fallo del motor, sus trampas se ven degradadas; con la IP del motor, por red.ip-oculta; sin garantía, solo un aviso', async () => {
 		const id = `${P}-motor`;
 		await nueva(id);
-		const motor = { tipo: 'docker', modo: 'rootful', version: '27.3.1', api: '1.47' };
+		const motor = { tipo: 'docker', modo: 'rootful', version: MINIMO.docker, api: '1.47' };
 		const con = async (cuerpo: Record<string, unknown>) => {
 			await informarEstado(S, [{ id, donde: '0.0.0.0:2222' }], leerCapacidades(cuerpo));
 			return estado(id);

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El mapa del despliegue: la consola arriba, una columna por red y, en cada una,
 	sus sensores con su IP y sus trampas; debajo de cada sensor, los sistemas sin

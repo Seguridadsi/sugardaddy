@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package evento es el lado Go del contrato del evento normalizado.
 // El esquema que manda está en paquetes/contrato/src/esquemas/evento.schema.json;
 // este struct lo sigue campo a campo.

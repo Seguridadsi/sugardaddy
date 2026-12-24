@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -190,6 +191,10 @@
 		{#if sf.porIp}
 			<p class="sub">{sf.porIp}</p>
 		{:else}
+			<p class="sub">
+				It works only on the address where you add it (<code>{sf.direccion}</code>). If this console
+				has more than one address, add one on each.
+			</p>
 			{#if errorPasskey}<p class="aviso error" role="alert">{errorPasskey}</p>{/if}
 			<label class="campo">
 				<span>Name (optional)</span>

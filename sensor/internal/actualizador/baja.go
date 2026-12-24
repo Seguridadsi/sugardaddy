@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // El paso de Cloud a Community tras la baja del cliente (D3-A del plan del CRA,
@@ -294,6 +296,8 @@ type ClavesFijadas struct {
 	Desde   string   `json:"desde"`
 	// La versión firmada que cambió la lista por última vez (una más vieja no la cambia).
 	Version string `json:"version,omitempty"`
+	// El `emitida` de la última orden de emergencia aplicada (emergencia_panel.go).
+	Emergencia string `json:"emergencia,omitempty"`
 }
 
 // LeerClavesFijadas: las del fichero, o ok=false si no hay (o no se entiende).

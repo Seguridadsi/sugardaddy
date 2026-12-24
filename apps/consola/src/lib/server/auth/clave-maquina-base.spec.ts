@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * scripts/clave.mjs contra una base de verdad (auditoría C10): recuperar una
  * cuenta desde la máquina hace lo mismo que restablecerla en la consola: cierra

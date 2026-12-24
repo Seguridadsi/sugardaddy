@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Ventanas de mantenimiento (lib/server/mantenimiento.ts): la lista, programar
 	una (o empezarla ya) y el ajuste del administrador, cada cosa en su pestaña.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que Vite mete dentro del código construido no queda en node_modules: SvelteKit,
  * por ejemplo, va compilado dentro de build/ y npm prune lo quita de la imagen. El

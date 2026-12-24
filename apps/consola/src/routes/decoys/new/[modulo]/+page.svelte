@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -146,6 +147,7 @@
 					{#each elegida.avisos as a (a.codigo + a.texto)}
 						<p class="aviso-via">{a.texto}</p>
 					{/each}
+					{#if f?.marca}<p class="aviso-via" role="alert">{f.marca.texto}</p>{/if}
 
 					<label for="id">Identifier</label>
 					<input id="id" name="id" class="mono" value={form?.id ?? ''} placeholder={idPropuesto} />
@@ -177,6 +179,22 @@
 						<p class="ayuda">
 							{f.destino.nombre} has several addresses. Choose one to publish this honeypot only there:
 							two honeypots can then use the same port, each on its own address.
+						</p>
+					{/if}
+
+					{#if f.receptores}
+						<label for="receptor">Beacon receiver</label>
+						<select id="receptor" name="receptor">
+							{#each f.receptores.opciones as o (o.valor)}
+								<option
+									value={o.valor}
+									selected={(form?.receptor || f.receptores.defecto) === o.valor}>{o.texto}</option
+								>
+							{/each}
+						</select>
+						<p class="ayuda">
+							Where the document reports when it is opened. Choose a sensor that the computers
+							likely to open it can reach; the relay also works outside your network.
 						</p>
 					{/if}
 

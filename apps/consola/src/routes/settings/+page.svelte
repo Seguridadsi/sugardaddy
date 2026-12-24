@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -1393,7 +1394,8 @@
 			<span>
 				<b>Share my indicators</b>
 				<small
-					>Public IPs with a complete session only. Never internal IPs, usernames or your name.</small
+					>Public IPs with a complete session only. Never internal IPs, usernames or your name.
+					Aggregated counts also feed the public attack map (/attack-map).</small
 				>
 			</span>
 		</label>

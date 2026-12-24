@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * herramientas/probar-escape-linux.sh: con CORTAFUEGOS_IMAGEN pone la regla de SEN-5 como
  * el actualizador, y si el auxiliar no contesta «aplicada» se para con error (antes seguía

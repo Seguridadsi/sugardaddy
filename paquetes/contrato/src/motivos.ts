@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los motivos (docs/diseno/modulo-despliegue.md §7.4): por qué una vía no vale
  * en un destino, o de qué avisa. Cada uno tiene un código estable fase.causa
@@ -51,6 +52,7 @@ export type CodigoMotivo =
 	| 'puertos.otra-trampa'
 	| 'puertos.direccion-ajena'
 	| 'puertos.direccion-sin-soporte'
+	| 'puertos.direccion-consola'
 	| 'puertos.reservado'
 	| 'elector.sin-via';
 
@@ -191,6 +193,10 @@ export const MOTIVOS: Readonly<Record<CodigoMotivo, { texto: string; remedio?: s
 		'puertos.direccion-sin-soporte': {
 			texto:
 				'The sensor of {destino} cannot yet publish a honeypot on a single address; it will be able to once it updates.'
+		},
+		'puertos.direccion-consola': {
+			texto:
+				'The console listens on {direccion}: a honeypot there would see its session cookies. Choose another address.'
 		},
 		'puertos.reservado': {
 			texto: 'Port {puerto} on this node is the console port: choose another.'

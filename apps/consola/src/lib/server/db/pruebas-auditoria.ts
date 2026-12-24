@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Solo para las pruebas: la auditoría no se deja borrar (migración 0058), ni
  * siquiera por el dueño de la tabla. Para limpiar lo suyo, una prueba lo hace

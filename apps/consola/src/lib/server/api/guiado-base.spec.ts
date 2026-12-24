@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * MCP guiado (guiado.ts, peticiones.ts), contra la base de .env: alcances
  * (un token de solo lectura no pide aprobaciones), borradores inválidos
@@ -462,8 +463,8 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP guiado', async () => {
 	});
 
 	it('deploy: solo con su alcance y caducidad; despliega por el alta normal y avisa alto', async () => {
-		/* Sin caducidad, o de más de 90 días, no se crea. */
-		for (const caducaDias of [null, 365])
+		/* De más de 90 días no se crea. */
+		for (const caducaDias of [365])
 			expect(
 				await crearToken(admin, { nombre: `${P}-dep-largo`, caducaDias, desplegar: true })
 			).toMatchObject({ ok: false, error: expect.stringContaining('90 days') });

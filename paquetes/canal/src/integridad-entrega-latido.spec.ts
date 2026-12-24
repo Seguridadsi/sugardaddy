@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* La integridad y lo apartado de la entrega en el latido (F33, F34): lo que acepta el panel. */
 import { describe, expect, it } from 'vitest';
-import { leerEntregaLatido, leerIntegridadLatido } from './index.ts';
+import { leerEntregaLatido, leerIntegridadLatido, leerListasAgentesLatido } from './index.ts';
 
 describe('leerIntegridadLatido', () => {
 	it('acepta la fecha y el número de desviaciones', () => {
@@ -36,5 +37,15 @@ describe('leerEntregaLatido', () => {
 		expect(leerEntregaLatido({ apartadas: '3', sensores: 1 })).toBeUndefined();
 		expect(leerEntregaLatido({ apartadas: 3 })).toBeUndefined();
 		expect(leerEntregaLatido(undefined)).toBeUndefined();
+	});
+});
+
+describe('leerListasAgentesLatido', () => {
+	it('acepta un commit entero y nada más', () => {
+		const c = 'a'.repeat(40);
+		expect(leerListasAgentesLatido({ commit: c, otro: 1 })).toEqual({ commit: c });
+		expect(leerListasAgentesLatido({ commit: 'main' })).toBeUndefined();
+		expect(leerListasAgentesLatido({ commit: c + 'x' })).toBeUndefined();
+		expect(leerListasAgentesLatido(null)).toBeUndefined();
 	});
 });

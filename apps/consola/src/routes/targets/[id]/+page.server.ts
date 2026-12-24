@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error, fail, redirect } from '@sveltejs/kit';
 import { entreComillas } from '#lib/formato.ts';
 import { SIN_IDENTIFICADOR, identificador } from '#lib/identificador.ts';

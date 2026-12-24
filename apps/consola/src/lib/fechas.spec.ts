@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { ZONA_POR_DEFECTO, formatearFecha, nombreZona, zonaValida, zonasConocidas } from './fechas';
 

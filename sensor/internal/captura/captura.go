@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package captura es el acompañante de captura de una trampa de enlace
 // (docs/diseno/aislamiento-trampas.md §3). Corre con la imagen del sensor, en el
 // espacio de red de la trampa, con NET_RAW y nada más: abre el enchufe crudo,

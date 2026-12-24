@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // probarescape es la prueba de escape del banco (docs/diseno/aislamiento-trampas.md §6):
 // despliega a través de sd-motor la trampa «maliciosa» de pruebas/escape, espera a que
 // acabe sus intentos de salir (montar, ptrace, /proc/1/root, crear dispositivos,

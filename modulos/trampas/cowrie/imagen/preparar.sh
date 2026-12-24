@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Prepara el código con el que se construye nuestra imagen de Cowrie: el de la
 # versión fijada con el parche de Sugardaddy (parche.py): sin las partes de

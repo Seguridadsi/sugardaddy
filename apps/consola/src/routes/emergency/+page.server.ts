@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { abrir } from '#lib/server/auth/sesion.ts';
 import { canjearCodigoEmergencia } from '#lib/server/emergencia.ts';

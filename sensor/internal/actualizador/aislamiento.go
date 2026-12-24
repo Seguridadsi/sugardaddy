@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // El aislamiento de las trampas en los nodos de antes de la 0.30.1

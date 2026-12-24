@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Contrato de eventos v1 (D9): el formato de SALIDA estable, versionado y en
  * inglés que dan la API /api/v1/events y las salidas que lo eligen (webhook

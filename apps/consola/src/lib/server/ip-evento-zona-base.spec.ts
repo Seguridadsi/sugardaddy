@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Tanda 16: la IPv4 mapeada en hexadecimal (`::ffff:0102:0304`) se guarda como 1.2.3.4 (antes
  * quedaba `::ffff:102:304` y no casaba con la IPv4 en búsquedas ni cruces). Una zona

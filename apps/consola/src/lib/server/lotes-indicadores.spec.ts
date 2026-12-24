@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import type { IndicadorSubida } from '@sugardaddy/canal';
 import { BYTES_POR_LOTE, INDICADORES_POR_LOTE, lotesDeIndicadores } from './lotes-indicadores';

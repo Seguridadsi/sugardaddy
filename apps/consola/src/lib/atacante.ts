@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El atacante que se guarda con cada evento (eventos.atacante_clase y
  * eventos.atacante): la clase y el nombre de quienEs, sin el motivo. Se calcula

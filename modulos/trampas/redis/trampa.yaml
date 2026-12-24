@@ -31,8 +31,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd13@sha256:0cd2ca6284d06c0d04de84b7e60e57f1b82392b7fbd4cf6f164d40aefbc11d38
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd13@sha256:0cd2ca6284d06c0d04de84b7e60e57f1b82392b7fbd4cf6f164d40aefbc11d38
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd14@sha256:d55f8d16017a44d99d2ef32adf2bcfded6c91b9944cfa18e5c2b682074dad9d0
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-redis:7.2.4-sd14@sha256:d55f8d16017a44d99d2ef32adf2bcfded6c91b9944cfa18e5c2b682074dad9d0
   puertos:
     - { interno: 6379, expuesto: '${puertoRedis}', protocolo: tcp }
   entorno:

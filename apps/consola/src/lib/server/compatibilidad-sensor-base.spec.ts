@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El hecho sensor.compatibilidad que manda el sensor (sensor/internal/consola/compatibilidad.go)
  * llega por la ruta de verdad (/api/sensor/estado), se guarda con el resto de hechos en

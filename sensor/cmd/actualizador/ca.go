@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // La CA propia del nodo (docs/diseno/ca-nodo.md): crearla al instalar y el
@@ -106,4 +108,34 @@ func derAPem(b64 string) string {
 		return ""
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// nombrePublicoAuxiliar pone (o quita, sin PUBLICO_NOMBRE) el nombre público
+// en .env con su certificado y recrea https (docs/diseno/nombre-publico.md).
+// Su última línea es el resultado en JSON.
+func nombrePublicoAuxiliar() int {
+	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer parar()
+	ctx, cancelar := context.WithTimeout(ctx, actualizador.EsperaCambioCA)
+	defer cancelar()
+	r := actualizador.ResultadoCA{Estado: actualizador.CAFallida, Detalle: "PUBLICO_CERTIFICADO is not base64"}
+	if cert, err := base64.StdEncoding.DecodeString(os.Getenv("PUBLICO_CERTIFICADO")); err == nil {
+		c := &actualizador.CambioPublico{
+			Dir:         os.Getenv("CA_DIR"),
+			Proyecto:    os.Getenv("CA_PROYECTO"),
+			Red:         os.Getenv("CA_RED"),
+			Nombre:      os.Getenv("PUBLICO_NOMBRE"),
+			Certificado: cert,
+			Docker:      docker.Nuevo("/var/run/docker.sock").ConUsernsAnfitrion(),
+			Binario:     "/docker-compose",
+			Log:         func(m string, args ...any) { slog.Info(m, args...) },
+		}
+		r = c.Aplicar(ctx)
+	}
+	b, _ := json.Marshal(r)
+	fmt.Println(string(b))
+	if r.Estado != actualizador.CAAplicada {
+		return 1
+	}
+	return 0
 }

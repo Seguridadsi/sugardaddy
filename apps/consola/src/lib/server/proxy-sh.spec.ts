@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El bloque del proxy de salida (proxy.sh): que instalar.sh del nodo lleva el
  * mismo texto, y lo que deja en el .env ejecutado con bash de verdad.

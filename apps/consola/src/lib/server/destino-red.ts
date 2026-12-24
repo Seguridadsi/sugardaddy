@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * A dónde puede salir la consola cuando el destino lo escribe el cliente: el
  * webhook de eventos, el clonado de páginas y, a través de salidas/canales/red,

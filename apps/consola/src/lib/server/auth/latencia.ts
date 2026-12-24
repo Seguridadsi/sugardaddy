@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Que una respuesta tarde siempre lo mismo (al menos `minimoMs`), pase lo que pase
  * por dentro. Pedir el código de recuperación hace más trabajo si el usuario existe

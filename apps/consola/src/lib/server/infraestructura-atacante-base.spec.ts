@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La infraestructura del atacante (infraestructura-atacante.ts) guardada al
  * recibir, contra una base de verdad (si no hay DATABASE_URL, se salta).

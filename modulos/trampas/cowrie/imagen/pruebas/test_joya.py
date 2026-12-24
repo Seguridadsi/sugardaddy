@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas de la joya al final (sugardaddy_joya.py, copiado a shell/sd_joya.py).
 
 from __future__ import annotations

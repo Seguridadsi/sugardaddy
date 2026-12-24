@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { resumenEnDirecto, ultimosEventos } from '#lib/server/en-directo.ts';
 
 export const load = async () => {

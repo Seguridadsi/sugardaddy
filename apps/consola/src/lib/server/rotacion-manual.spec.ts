@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El script de sustituir de la rotación a mano (rotacion-manual.ts), sin base de datos: en qué
  * lenguaje sale según la ruta, que comprueba que el fichero sigue siendo el nuestro antes de

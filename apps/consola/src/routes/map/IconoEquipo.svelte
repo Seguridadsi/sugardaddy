@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- El tipo de equipo de una tarjeta del mapa. -->
 <script lang="ts">
 	import type { IconoEquipo } from '#lib/mapa-despliegue.ts';

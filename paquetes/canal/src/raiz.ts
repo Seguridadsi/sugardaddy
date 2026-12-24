@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La raíz de firma (docs/diseno/firmas-raiz.md §2, revisión del 2026-11-14, R4-A; K14).
  *
@@ -79,7 +80,7 @@ function motivoForma(r: Raiz): string | null {
 }
 
 /* Cuántas claves distintas de `claves` firmaron el texto. */
-function cuantasFirman(claves: readonly string[], texto: string, firmas: unknown) {
+export function cuantasFirman(claves: readonly string[], texto: string, firmas: unknown) {
 	if (!Array.isArray(firmas)) return 0;
 	const vistas = new Set<string>();
 	for (const f of firmas.slice(0, 16) as Partial<Firma>[]) {

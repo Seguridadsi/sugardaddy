@@ -39,8 +39,8 @@ procedencia:
   licencia: MIT AND BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd13@sha256:4cd42978ed857b242bb655af006bb88ce4b0fe2d2c50a3c64ad5cfba75c5602c
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd13@sha256:4cd42978ed857b242bb655af006bb88ce4b0fe2d2c50a3c64ad5cfba75c5602c
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd14@sha256:95222cb9e3fb11e1a5dd1cc8b0978809dcdf8b6ace34cc9a0acb4839e140ac3e
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-smb:1.0.1-sd14@sha256:95222cb9e3fb11e1a5dd1cc8b0978809dcdf8b6ace34cc9a0acb4839e140ac3e
   puertos:
     - { interno: 1445, expuesto: '${puertoSmb}', protocolo: tcp }
   entorno:

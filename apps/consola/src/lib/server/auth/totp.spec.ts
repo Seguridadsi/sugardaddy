@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * TOTP contra los vectores de la RFC 6238 (apéndice B, SHA-1) y lo que lo
  * rodea: base32, ventana de un intervalo, formato y la dirección otpauth://.

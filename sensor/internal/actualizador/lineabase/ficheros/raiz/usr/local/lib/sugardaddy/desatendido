@@ -9,6 +9,11 @@
 # si no se llega al panel o la máquina aún no está lista, se reintenta cada
 # minuto, sin límite, porque el código no se ha gastado.
 #
+# Sin PIN no se intenta nada: la primera etapa lo pediría y sale sin gastar el
+# código, pero reintentar cada minuto no lo haría aparecer, así que es final (se
+# dice en la pantalla). Igual con una línea de otro panel que el de SeguridadSI:
+# la pantalla avisa y pide confirmar, y aquí nadie puede confirmar.
+#
 # El PIN de la línea (clave pin=, KVP SugardaddyPin) va a la primera etapa como
 # SUGARDADDY_PIN. Cada PIN equivocado gasta uno de los intentos de la línea, así
 # que un PIN que el panel rechaza no se vuelve a probar con el mismo código (ni
@@ -25,6 +30,16 @@ leer_codigo() { /usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^alta=//p'; }
 leer_pin() { /usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^pin=//p'; }
 PIN_MALO=$SD_ESTADO/desatendido-pin-malo
 
+# Servidores de hora de la empresa (clave hora=, separados por comas o espacios),
+# antes del alta: con la hora mal el TLS al panel falla. Los mismos que la opción T.
+aplicar_hora() {
+	local lista servidores
+	lista="$(/usr/local/lib/sugardaddy/fuentes.py | sed -n 's/^hora=//p')"
+	[[ -n $lista ]] || return 0
+	read -ra servidores <<< "${lista//,/ }"
+	/usr/local/lib/sugardaddy/hora poner "${servidores[@]}" || echo "The time servers in the unattended configuration were not applied."
+}
+
 # Community: no hay código, hay el nombre de la empresa (clave empresa=). Con él se
 # instala la última Community firmada en cuanto la máquina está preparada. Sin él no
 # se hace nada: se instala desde la pantalla o, en las nubes (Azure, AWS), por SSH con
@@ -37,6 +52,7 @@ if [[ $EDICION == community ]]; then
 		exit 0
 	fi
 	until preparada || alta_hecha; do sleep 10; done
+	aplicar_hora
 	while ! alta_hecha; do
 		/usr/local/lib/sugardaddy/community "$empresa"
 		rc=$?
@@ -66,6 +82,7 @@ if [[ -z $codigo && "$(systemd-detect-virt 2>/dev/null)" == microsoft ]]; then
 		sleep 10
 	done
 fi
+aplicar_hora
 if [[ -z $codigo ]]; then
 	echo "No unattended enrollment code: enrollment will be done from the screen."
 	exit 0
@@ -78,9 +95,27 @@ if grep -qx "$huella" "$SD_ESTADO/desatendido-gastados" 2>/dev/null; then
 	exit 0
 fi
 
+# Una línea con otro panel (alta=https://…/instalar/<código>): a escondidas no se da
+# de alta en un panel que no es el de SeguridadSI (la pantalla pregunta antes).
+otro="$(printf '%s' "$codigo" | tr -d '\r' | grep -oE 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/instalar/[A-Za-z0-9_-]+' | head -1)"
+if [[ -n $otro ]]; then
+	otro="${otro#*://}"
+	otro="${otro%%/instalar/*}"
+	if [[ $otro != "${PANEL_POR_DEFECTO#https://}" ]]; then
+		echo "The unattended line is from $otro, which is not SeguridadSI Central (${PANEL_POR_DEFECTO#https://}): not enrolling without asking."
+		estado alta "failed: the unattended line points to $otro, which is not SeguridadSI Central; enroll from this screen (option 1), which asks before using it"
+		exit 0
+	fi
+fi
+
 avisado=""
 while ! alta_hecha; do
 	pin="$(leer_pin)"
+	if [[ -z $pin ]]; then
+		echo "No PIN in the unattended configuration: enrollment cannot continue unattended."
+		estado alta "failed: unattended enrollment needs the 6-digit PIN and none was given; enroll from this screen (option 1) with the same code (still valid), or add the PIN where the VM reads the code and restart"
+		exit 0
+	fi
 	huella_pin=""
 	if [[ -n $pin ]]; then
 		huella_pin="$(printf '%s:%s' "$codigo" "$pin" | sha256sum | cut -c1-16)"

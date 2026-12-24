@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * CON-2 del análisis de seguridad (docs/seguridad): una sesión de un usuario
  * local lleva los roles de ahora, y se acaba si el usuario desaparece o le

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Página de upsell de la edición community: la función real (Respuesta,

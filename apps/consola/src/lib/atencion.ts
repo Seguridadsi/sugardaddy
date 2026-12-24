@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que necesita atención en el nodo, en una sola lista: lo que está roto o
  * a medias y pide que alguien haga algo. No son ataques (eso son los eventos y

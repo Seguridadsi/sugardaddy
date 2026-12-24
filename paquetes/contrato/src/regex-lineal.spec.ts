@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El motor lineal de los pattern (C13): dice lo mismo que RegExp con cada pattern de los
  * manifiestos del repo, y los de retroceso exponencial o polinómico se resuelven al momento.

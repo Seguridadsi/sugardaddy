@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Live: lo que está entrando ahora, sin recargar. Las cifras y el mapa son de la última

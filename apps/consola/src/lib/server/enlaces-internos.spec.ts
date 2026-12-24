@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Enlaces e impresiones que tienen que caer en una ruta que existe de verdad (src/routes):
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las fichas de producto que emula el panel (docs/diseno/imitar-producto.md), para la trampa
  * servicio-a-medida. El estado firmado de cada latido trae, por producto emulado, la huella de

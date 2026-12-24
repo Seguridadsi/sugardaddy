@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, schema as s } from '#lib/server/db/index.ts';

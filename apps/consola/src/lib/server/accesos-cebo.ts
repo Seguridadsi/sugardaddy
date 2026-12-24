@@ -1,14 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
- * Las claves de ${sd.accesos}: con ellas una trampa de destino comprueba que un
- * acceso cebo (Tmp- de las migas, engk_/dpl_/vlt_ del portal de agentes, el
- * acceso de un fichero cebo) salió de verdad de una trampa de este nodo
- * (acceso_cebo.go en las trampas). Sin ellas, cualquiera que lea el código
+ * Las claves de ${sd.accesos}: con ellas el sensor comprueba, por la trampa de
+ * destino que le pregunta, que un acceso cebo (Tmp- de las migas, engk_/dpl_/vlt_
+ * del portal de agentes, el acceso de un fichero cebo) salió de verdad de una
+ * trampa de este nodo (sensor/internal/accesos; acceso_cebo.go en las trampas). Sin ellas, cualquiera que lea el código
  * público podría fabricar uno con la forma buena y disparar un evento crítico.
  *
  * Son las claves de marca (marcaDeTrampa) de las trampas que reparten accesos:
  * las de contenedor que nombran a las demás (${sd.migas}), el portal de agentes
- * y los ficheros cebo que los llevan en sus pasos. La trampa de destino las
- * guarda solo para comprobar; la del nodo no sale de la consola.
+ * y los ficheros cebo que los llevan en sus pasos. No entran en el contenedor de
+ * la trampa de destino (con ellas se fabrican); la del nodo no sale de la consola.
  *
  * Puro: la base de datos la mira accesos-cebo-nodo.ts.
  */

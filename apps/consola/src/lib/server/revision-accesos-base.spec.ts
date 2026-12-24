@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La revisión de accesos contra una base de verdad: la entrada apunta la cuenta,
  * una desactivada no entra, la inactividad la desactiva (y cierra sus sesiones),
@@ -37,6 +38,7 @@ async function limpiar() {
 	await db.delete(s.usuariosAcceso).where(like(s.usuariosAcceso.oid, `${P}%`));
 	await db.delete(s.sesiones).where(like(s.sesiones.oid, `${P}%`));
 	await db.delete(s.revisionesAcceso).where(like(s.revisionesAcceso.quien, `${P}%`));
+	await db.delete(s.tokensApi).where(like(s.tokensApi.creadorOid, `${P}%`));
 }
 
 describe.skipIf(!hayBase)('revisión de accesos contra base de datos', () => {
@@ -113,5 +115,40 @@ describe.skipIf(!hayBase)('revisión de accesos contra base de datos', () => {
 		expect(rev.usuarios.find((u) => u.oid === `${P}:ana`)?.activa).toBe(false);
 		const e = await r.estadoRevision();
 		expect(e.vencida).toBe(false);
+	});
+
+	it('con tokens vivos, desactivar antes dice cuáles se revocarán y lo deja en la auditoría', async () => {
+		await db.insert(s.usuariosAcceso).values({
+			oid: `${P}:eva`,
+			correo: `eva@${P}.example`,
+			nombre: 'eva',
+			roles: ['lector']
+		});
+		await db.insert(s.tokensApi).values({
+			nombre: 'eva-script',
+			hash: `${P}-hash-eva`,
+			prefijo: 'zz',
+			creadorOid: `${P}:eva`,
+			creadorNombre: 'eva',
+			creadorCorreo: `eva@${P}.example`
+		});
+		const aviso = await r.desactivar(`${P}-admin`, `${P}:eva`);
+		expect(aviso).toMatchObject({ ok: false, tokens: [{ nombre: 'eva-script' }] });
+		const [intacta] = await db
+			.select()
+			.from(s.usuariosAcceso)
+			.where(eq(s.usuariosAcceso.oid, `${P}:eva`));
+		expect(intacta.desactivada).toBeNull();
+		expect((await r.desactivar(`${P}-admin`, `${P}:eva`, true)).ok).toBe(true);
+		const vivos = await db
+			.select()
+			.from(s.tokensApi)
+			.where(and(eq(s.tokensApi.creadorOid, `${P}:eva`), isNull(s.tokensApi.revocado)));
+		expect(vivos).toHaveLength(0);
+		const filas = await db
+			.select()
+			.from(s.auditoria)
+			.where(and(eq(s.auditoria.quien, `${P}-admin`), eq(s.auditoria.accion, 'user disabled')));
+		expect(filas.map((f) => JSON.stringify(f.detalle)).join()).toContain('eva-script');
 	});
 });

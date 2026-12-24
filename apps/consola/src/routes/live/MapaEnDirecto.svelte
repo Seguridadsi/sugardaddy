@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * El mapa de la vista Live: cada país de origen de la última hora, del papel a la miel

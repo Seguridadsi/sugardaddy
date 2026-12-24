@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El bloque del aislamiento de las trampas (aislamiento.sh): que el instalar.sh del nodo y
  * el del sensor remoto llevan el mismo texto, y que en una máquina sin AppArmor ni systemd

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -536,5 +537,18 @@ describe('disco cifrado del appliance', () => {
 		});
 		expect(HECHOS['integridad.aide'].tipo).toBe('booleano');
 		expect(nombreHecho('integridad.aide')).toBe('System files unchanged (daily AIDE check)');
+	});
+
+	it('reloj.sincronizado llega del sensor, como integridad.aide', () => {
+		const h = hechosDeSensor({
+			hechos: { 'reloj.sincronizado': { valor: false, motivo: 'reloj.desfase' } }
+		} as Capacidades);
+		expect(h['reloj.sincronizado']).toMatchObject({
+			valor: false,
+			motivo: 'reloj.desfase',
+			fuente: 'sensor'
+		});
+		expect(HECHOS['reloj.sincronizado'].tipo).toBe('booleano');
+		expect(nombreHecho('reloj.sincronizado')).toBe('Clock in sync with its time server');
 	});
 });

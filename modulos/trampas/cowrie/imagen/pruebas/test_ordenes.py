@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas de las órdenes que un agente de IA prueba nada más entrar (grep,
 # find, tee, python3, which, sudo -l como root) y de los here-documents
 # (sugardaddy_ordenes.py y sugardaddy_heredoc.py). Corren al construir la

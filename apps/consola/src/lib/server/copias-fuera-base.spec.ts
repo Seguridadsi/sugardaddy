@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las copias fuera de la máquina contra una base de verdad (DATABASE_URL y
  * CLAVE_SECRETOS; si no, se salta): la credencial se guarda cifrada y solo sale

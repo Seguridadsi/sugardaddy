@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La métrica de ruido de los honeypots: cuánto de lo que llega no pide hacer
  * nada. «No accionable» es lo que alguien marcó como falso positivo y lo que

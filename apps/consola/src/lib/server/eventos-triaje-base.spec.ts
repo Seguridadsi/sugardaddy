@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El triaje de eventos y la búsqueda libre, contra Postgres de verdad (lo que
  * el filtrado por estado y el ILIKE sobre la línea firmada no se pueden probar

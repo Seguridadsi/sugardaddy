@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que puede escribir un token con el alcance «write» (tokens.ts), por la API REST y
  * por el MCP: poner o quitar el triaje de un evento (fijarTriaje / quitarTriaje), con
@@ -11,7 +12,7 @@ import { auditar, fijarTriaje, quitarTriaje, type EstadoTriaje } from '../consul
 import { db, schema as s } from '../db';
 import { eq } from 'drizzle-orm';
 import { LIMITE_ESCRITURAS_POR_MINUTO, frenoEscritura, type ContextoApi } from './tokens';
-import { permite, type Herramienta } from './herramientas';
+import { alcancesDe, deAlcance, permite, type Herramienta } from './herramientas';
 
 export const ACCIONES = ['set_triage', 'clear_triage'] as const;
 export type AccionEscritura = (typeof ACCIONES)[number];
@@ -54,11 +55,15 @@ const mal = (estado: 400 | 403 | 404 | 409 | 429, codigo: string, mensaje: strin
 
 /* Una escritura, de principio a fin: alcance, freno, la función de la consola y la auditoría. */
 export async function escribir(ctx: ContextoApi, e: Entrada): Promise<ResultadoEscritura> {
-	/* La ruta ya pidió «write» al autenticar; el MCP solo ofrece estas herramientas con él. Otra vez, por si acaso. */
-	if (!ctx.alcance.includes('write'))
-		return mal(403, 'insufficient_scope', 'This token lacks the write scope.');
-	/* Y la herramienta de esta acción, si el token lleva lista (herramientas.ts). */
+	/* La ruta ya pidió el alcance al autenticar; el MCP solo ofrece estas herramientas con él. Otra vez, por si acaso. */
 	const h = HERRAMIENTA_DE[e.accion];
+	if (!deAlcance(ctx.alcance).includes(h))
+		return mal(
+			403,
+			'insufficient_scope',
+			`This token lacks the ${alcancesDe(h).join(' or ')} scope.`
+		);
+	/* Y la herramienta de esta acción, si el token lleva lista (herramientas.ts). */
 	if (!permite(ctx, h))
 		return mal(403, 'tool_not_allowed', `This token is not allowed to use ${h}.`);
 	if (!frenoEscritura.pasa(ctx.tokenId))

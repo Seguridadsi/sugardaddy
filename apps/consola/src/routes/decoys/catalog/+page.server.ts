@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { tipoEvento } from '@sugardaddy/contrato';
 import { tipoDeServicio } from '@sugardaddy/estilo/pictogramas';
 import { catalogoConSuscripcion, desplegable, porQueNo } from '#lib/server/catalogo.ts';

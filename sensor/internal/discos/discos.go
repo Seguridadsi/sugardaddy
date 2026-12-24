@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package discos da a cada trampa de contenedor un disco de tamaño fijo para
 // sus registros y sus carpetas escribibles (SEN-4, docs/diseno/discos-trampa.md):
 // un fichero ext4 disperso, montado en loop. Haga lo que haga una trampa tomada,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las claves de publicación en las que confía esta aplicación (docs/diseno/claves-y-catalogo.md):
  * PUBLICACION_CLAVES (por uso) y PUBLICACION_CLAVE_PUBLICA (la de legado). Se leen en cada

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { exigir } from '#lib/server/auth/permisos.ts';
 import {
@@ -67,10 +68,15 @@ export const actions = {
 	},
 	desactivar: async ({ locals, request }) => {
 		const u = exigir(locals, 'ajustes');
-		const oid = await oidDe(request);
+		const datos = await request.formData();
+		const oid = String(datos.get('oid') ?? '');
+		const confirmaTokens = datos.get('confirmaTokens') === '1';
 		if (oid === u.oid) return fail(400, { error: 'You cannot disable your own account.' });
-		const r = await desactivar(u.correo, oid);
-		return r.ok ? { mensaje: 'Account disabled and its sessions closed.' } : fail(400, r);
+		const r = await desactivar(u.correo, oid, confirmaTokens);
+		/* Con tokens vivos: la página enseña cuáles y pide confirmar (la misma acción con `confirmaTokens`). */
+		return r.ok
+			? { mensaje: 'Account disabled and its sessions closed.' }
+			: fail(r.tokens ? 409 : 400, { ...r, oid });
 	},
 	reactivar: async ({ locals, request }) => {
 		const u = exigir(locals, 'ajustes');

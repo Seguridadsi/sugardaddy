@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // catalogo calcula las huellas del catálogo firmado (SEN-3, docs/diseno/claves-y-catalogo.md)
 // con el mismo código que usa el sensor para comprobarlas. Lee de la entrada estándar
 // {"<módulo>": [<manifiesto>, …]}, los manifiestos tal como los proyecta la consola para el

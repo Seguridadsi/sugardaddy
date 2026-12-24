@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Arranque de la consola dentro de su imagen: pone la base de datos al día
  * (preparar-base.mjs: migraciones, identidad del nodo, sensor local y

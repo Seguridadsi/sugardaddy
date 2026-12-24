@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las IP a las que sale el propio cliente: sus salidas de avisos, sus conectores de
  * respuesta (destinosDeSalidas, que en Community no da nada), el webhook de eventos y

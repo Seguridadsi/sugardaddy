@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La detección de la red de los instaladores, ejecutada con bash y un ip
  * falso que contesta como el de una máquina de verdad.

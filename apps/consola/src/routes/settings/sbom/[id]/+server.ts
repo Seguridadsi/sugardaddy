@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error } from '@sveltejs/kit';
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { sbomDe } from '#lib/server/sbom.ts';

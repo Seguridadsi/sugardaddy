@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La página Destinos (docs/diseno/modulo-despliegue.md §5.3 y paso 7): el
  * formulario corto, los hechos de cada destino con su fuente, «Qué puedes
@@ -7,6 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import MINIMO from '../motor-minimo.json';
 import { borrarAuditoriaDePrueba } from './db/pruebas-auditoria';
 
 let hayBase = false;
@@ -101,7 +103,7 @@ function estado013(motor: Record<string, unknown> = {}, hechos: Record<string, u
 		motor: {
 			tipo: 'docker',
 			modo: 'rootful',
-			version: '27.3.1',
+			version: MINIMO.docker,
 			api: '1.47',
 			apiMotor: '1.47',
 			apiMinima: '1.24',

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI) — here-documents en la shell de Cowrie.
 #
 # Cowrie v3.1.2 no entiende «cat > f <<'EOF' ... EOF» (su analizador lo cuenta

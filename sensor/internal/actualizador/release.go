@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package actualizador cambia las imágenes de los servicios del nodo a las de
 // una versión firmada, y vuelve atrás si la nueva no arranca sana.
 //
@@ -58,11 +60,19 @@ type Release struct {
 	// llaves raíz, dice qué claves de trabajo valen y hasta cuándo. Un nodo con ancla
 	// (PUBLICACION_RAIZ) la exige; los de antes la ignoran.
 	Raiz *RaizFirmada `json:"raiz,omitempty"`
-	// Los certificados de partner que SeguridadSI ha retirado antes de que caduquen (clave del
-	// partner robada, contrato roto): el sha256 en hex del texto de cada delegación. El sensor
-	// para sus trampas y no las arranca (catalogo.ReglaCaducadas y Regla). Los nodos de antes
-	// lo ignoran y solo las paran al caducar.
+	// La lista de revocación (docs/diseno/revocacion.md): sha256 en hex de los certificados de
+	// delegación (MSP, partner, registro) y de las claves que SeguridadSI retira antes de que
+	// caduquen. El sensor para las trampas de un partner retirado y no las arranca
+	// (catalogo.ReglaCaducadas y Regla). Gemela de paquetes/canal/src/revocados.ts.
+	Revocados []string `json:"revocados,omitempty"`
+	// El nombre de antes (0.32.1, solo partner): se sigue leyendo, unido (TodosRevocados).
 	PartnersRetirados []string `json:"partnersRetirados,omitempty"`
+}
+
+// Revocado: si la huella está en la lista de revocación de la versión, con el nombre de hoy o
+// con el de antes.
+func (r Release) Revocado(huella string) bool {
+	return huella != "" && (slices.Contains(r.Revocados, huella) || slices.Contains(r.PartnersRetirados, huella))
 }
 
 // ConfianzaNueva es la lista de claves que una versión deja en el .env, y si retira la de legado.

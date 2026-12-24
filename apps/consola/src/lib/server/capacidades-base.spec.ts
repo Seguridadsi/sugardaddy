@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Capacidades en la consola (docs/diseno/modulo-despliegue.md §4.3, §4.4 y
  * paso 6): lo que cuenta cada sensor de su máquina por las rutas de verdad

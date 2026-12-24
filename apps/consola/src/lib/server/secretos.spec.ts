@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los secretos de las salidas, cifrados con la clave del nodo: se leen con
  * la misma clave y para el mismo dueño, y con otra (o sin ninguna) se dice

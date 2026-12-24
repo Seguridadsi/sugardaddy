@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las listas de ThreatDefence (agentic-attack-detections, MIT) que usa cada nodo para nombrar a
  * quien le ataca: IP donde responde la consola de un framework de ataque con IA, e IP que un

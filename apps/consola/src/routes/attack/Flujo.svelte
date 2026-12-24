@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * El flujo país → trampa → tipo de evento → táctica, en SVG a mano: cada nodo es una

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // La CA de sensores en el HTTPS de la consola (docs/diseno/mtls-sensores.md).

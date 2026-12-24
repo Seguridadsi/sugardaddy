@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Mismo dato, un solo criterio (auditoría del 2026-11-14, h02): dejar de
  * enviar lo de un sensor o un honeypot a una salida pide `ajustes`, como en la

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Cortafuegos estricto de la máquina (docs/diseno/cortafuegos-anfitrion.md, plan

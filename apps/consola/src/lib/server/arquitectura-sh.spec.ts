@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La comprobación de arquitectura del instalador del sensor remoto, ejecutada
  * con bash y un docker (o un dpkg) falso que dice qué motor hay.

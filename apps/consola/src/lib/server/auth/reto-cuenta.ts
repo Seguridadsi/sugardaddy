@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El reto de WebAuthn de «añadir una passkey» en Mi cuenta: en memoria, de un
  * solo uso y atado al usuario que lo pidió (retos.ts).

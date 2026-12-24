@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La comprobación de versión de un nodo sin panel: qué queda apuntado para Ajustes según lo
  * que se pudo leer. La red, la base y la versión firmada se sustituyen.

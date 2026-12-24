@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La auditoría inmutable, del lado de la consola (docs/diseno/auditoria-inmutable.md).
  * La cadena de hash la pone la base (migración 0058); aquí:

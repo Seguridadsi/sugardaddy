@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Banco de pruebas de una trampa: la despliega con el mismo código que el
 // sensor (endurecida, en su red aislada), la ataca desde contenedores con las
 // órdenes de su prueba y comprueba que sus registros dan los eventos
@@ -21,8 +23,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/accesos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/adaptador"
 	"github.com/kinomakino/sugardaddy/sensor/internal/despliegue"
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
@@ -35,6 +39,12 @@ var conservar bool
 
 // lleno: llenar el espacio acotado de la trampa antes de atacarla (lleno.go).
 var lleno bool
+
+// accesosLinux: un probartrampa para Linux que hace de sensor de los accesos cebo
+// desde un contenedor. En macOS (OrbStack, Docker Desktop) un contenedor no llega a
+// un socket unix creado en el anfitrión; sí a uno creado por otro contenedor en la
+// misma carpeta compartida. probar-trampa.sh lo pasa solo en macOS.
+var accesosLinux string
 
 // El banco del modo «IP propia» (docs/diseno/red.md §5, manual H76 §2.4): la
 // subred fija de pruebas del banco (la del ejemplo del manual), donde la
@@ -60,8 +70,9 @@ type Prueba struct {
 	// ${sd.migas} («modulo,ip,puerto;…»). Vacíos: la trampa no marca ni nombra.
 	Marca string `json:"marca"`
 	Migas string `json:"migas"`
-	// Accesos: lo que la consola mandaría en ${sd.accesos} (claves de 64 hex de
-	// las trampas que reparten accesos cebo). Vacío: no acepta ninguno.
+	// Accesos: lo que la consola mandaría al sensor para ${sd.accesos} (claves de
+	// 64 hex de las trampas que reparten accesos cebo). El banco hace de sensor:
+	// se quedan aquí y la trampa pregunta por su socket. Vacío: no acepta ninguno.
 	Accesos string `json:"accesos"`
 	// Segundos que se deja arrancar a la trampa antes de atacarla.
 	Arranque int      `json:"arranque"`
@@ -109,7 +120,14 @@ func main() {
 	flag.BoolVar(&conservar, "conservar", false, "no retirar la trampa al acabar (para mirar qué ha pasado)")
 	flag.BoolVar(&soloCanario, "solo-canario", false, "solo desplegarla y comprobar el toque del canario, sin atacarla (herramientas/probar-canario.sh)")
 	flag.BoolVar(&lleno, "lleno", false, "llenar antes sus tmpfs con ficheros viejos y darle tiempo a recuperarse (docs/diseno/espacio-trampas.md)")
+	flag.StringVar(&accesosLinux, "accesos-linux", "", "probartrampa para Linux con el que hacer de sensor de los accesos cebo desde un contenedor (macOS)")
+	servir := flag.String("servir-accesos", "", "solo hacer de sensor de los accesos cebo en esta carpeta, con las claves de SD_CLAVES (lo lanza -accesos-linux)")
 	flag.Parse()
+	if *servir != "" {
+		srv := accesos.Nuevo(func(t string, n int) { fmt.Println("aviso: tope de preguntas de accesos cebo:", t, n) })
+		srv.Poner(map[string]accesos.Trampa{"banco": {Dir: *servir, Claves: os.Getenv("SD_CLAVES")}})
+		select {}
+	}
 	if err := probar(*rutaM, *rutaP, *imagen, *atacante, *socket, *motorSeguro, *datos, *licenciaRuta); err != nil {
 		fmt.Fprintln(os.Stderr, "FALLA:", err)
 		os.Exit(1)
@@ -281,6 +299,34 @@ func probar(rutaM, rutaP, imagen, atacante, socket, motorSeguro, datos, licencia
 	if strings.HasPrefix(donde, "error") {
 		return errors.New(donde)
 	}
+	// Hace de sensor con los accesos cebo: las claves se quedan aquí y la trampa
+	// pregunta por su socket (docs/diseno/claves-accesos-cebo.md).
+	if p.Accesos != "" {
+		dir := despliegue.Registros(o, trampa.ID)
+		if accesosLinux == "" {
+			srv := accesos.Nuevo(func(t string, n int) { fmt.Println("aviso: tope de preguntas de accesos cebo:", t, n) })
+			defer srv.Cerrar()
+			srv.Poner(map[string]accesos.Trampa{trampa.ID: {Dir: dir, Claves: p.Accesos}})
+		} else {
+			id, err := d.Crear(ctx, fmt.Sprintf("sd-banco-accesos-%d", time.Now().UnixNano()), map[string]any{
+				"Image": atacante, "User": "root",
+				"Entrypoint": []string{"/sd-accesos"}, "Cmd": []string{"-servir-accesos", dir},
+				"Env":    []string{"SD_CLAVES=" + p.Accesos},
+				"Labels": map[string]string{"sugardaddy.banco": "accesos"},
+				"HostConfig": map[string]any{
+					"NetworkMode": "none", "LogConfig": docker.RegistrosAcotados(),
+					"Binds": []string{accesosLinux + ":/sd-accesos:ro", dir + ":" + dir},
+				},
+			})
+			if err != nil {
+				return fmt.Errorf("sensor de accesos: %w", err)
+			}
+			defer func() { _ = d.Borrar(context.WithoutCancel(ctx), id) }()
+			if err := d.Arrancar(ctx, id); err != nil {
+				return fmt.Errorf("sensor de accesos: %w", err)
+			}
+		}
+	}
 	time.Sleep(time.Duration(max(p.Arranque, 3)) * time.Second)
 	// Una pasada: los ataques y, en lo que la trampa apunte desde pos, los
 	// eventos esperados. Devuelve hasta dónde leyó.
@@ -442,15 +488,26 @@ func atacar(ctx context.Context, d *docker.Cliente, imagen string, orden []strin
 }
 
 // legiblesPorTodos comprueba que el registro y todo lo que el sensor tomaría por
-// un rotado suyo (lo que empieza por su nombre) se puede leer sin ser su dueño.
-// En un nodo el sensor no es root ni el usuario de la trampa: un 0640 o un 0600
-// ahí deja la trampa sin eventos, y este banco, que lee como su dueño, no lo veía
-// (mysql, receptor-balizas y router-upnp callados en la 0.32.1).
+// un rotado suyo (lo que empieza por su nombre) lo puede leer el sensor sin ser su
+// dueño: con lectura para otros (0644) o, en la carpeta con setgid que deja sd-motor
+// (3777, del sensor), con lectura para el grupo y el grupo de la carpeta (0640; el
+// sensor lo lee por el grupo). En un nodo el sensor no es root ni el usuario de la
+// trampa: un 0600 o un 0640 de otro grupo ahí deja la trampa sin eventos, y este
+// banco, que lee como su dueño, no lo veía (mysql, receptor-balizas y router-upnp
+// callados en la 0.32.1).
 func legiblesPorTodos(ruta string) error {
 	dir, base := filepath.Dir(ruta), filepath.Base(ruta)
 	entradas, err := os.ReadDir(dir)
 	if err != nil {
 		return err
+	}
+	fd, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	grupoCarpeta := -1
+	if st, ok := fd.Sys().(*syscall.Stat_t); ok && fd.Mode()&os.ModeSetgid != 0 {
+		grupoCarpeta = int(st.Gid)
 	}
 	for _, e := range entradas {
 		if !strings.HasPrefix(e.Name(), base) || !e.Type().IsRegular() {
@@ -460,9 +517,13 @@ func legiblesPorTodos(ruta string) error {
 		if err != nil {
 			continue
 		}
-		if fi.Mode().Perm()&0o004 == 0 {
-			return fmt.Errorf("%s tiene permisos %v: el sensor, sin root, no lo puede leer (el registro y lo que empieza por su nombre van 0644)", e.Name(), fi.Mode().Perm())
+		if fi.Mode().Perm()&0o004 != 0 {
+			continue
 		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && fi.Mode().Perm()&0o040 != 0 && int(st.Gid) == grupoCarpeta {
+			continue
+		}
+		return fmt.Errorf("%s tiene permisos %v: el sensor, sin root, no lo puede leer (el registro y lo que empieza por su nombre van 0640 del grupo de su carpeta, con setgid, o 0644)", e.Name(), fi.Mode().Perm())
 	}
 	return nil
 }

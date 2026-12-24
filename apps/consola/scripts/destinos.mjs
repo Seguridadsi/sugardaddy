@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Destinos de los sensores (docs/diseno/modulo-despliegue.md §5 y §9.1).
  *

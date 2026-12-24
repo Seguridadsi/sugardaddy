@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package despliegue
 
 import (
@@ -314,7 +316,9 @@ func TestHuecoMigas(t *testing.T) {
 	}
 }
 
-// ${sd.accesos}: solo claves de 64 hex separadas por comas llegan a la trampa.
+// ${sd.accesos}: las claves nunca llegan a la trampa. Con claves de 64 hex separadas
+// por comas, la trampa recibe la ruta del socket del sensor en su carpeta de
+// registros; si no, nada.
 func TestHuecoAccesos(t *testing.T) {
 	var c plan.Contenedor
 	if err := json.Unmarshal([]byte(`{
@@ -326,8 +330,8 @@ func TestHuecoAccesos(t *testing.T) {
 	k := strings.Repeat("ab", 32)
 	muchas := strings.TrimSuffix(strings.Repeat(k+",", maxAccesos+1), ",")
 	for _, caso := range []struct{ accesos, quiero string }{
-		{k, "ACCESOS=" + k},
-		{k + "," + strings.Repeat("0", 64), "ACCESOS=" + k + "," + strings.Repeat("0", 64)},
+		{k, "ACCESOS=/log/.accesos.sock"},
+		{k + "," + strings.Repeat("0", 64), "ACCESOS=/log/.accesos.sock"},
 		{"", "ACCESOS="},
 		{k + ",", "ACCESOS="},
 		{strings.ToUpper(k), "ACCESOS="},

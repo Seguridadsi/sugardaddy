@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package relevo pasa un nodo (o un sensor remoto) de la 0.11 a la
 // configuración firmada, una sola vez y sin que nadie reinstale.
 //

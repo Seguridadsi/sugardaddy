@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que entra en el instalador del sensor remoto, que corre como root en otra
  * máquina (C03 de la auditoría 2026-11-14): la credencial que da el panel sin

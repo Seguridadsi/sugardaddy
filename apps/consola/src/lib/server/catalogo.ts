@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { realpathSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { EJECUTORES_CONECTOR } from './ejecutores-conector';
 import { eq } from 'drizzle-orm';

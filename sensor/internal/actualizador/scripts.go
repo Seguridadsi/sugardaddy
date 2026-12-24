@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Los scripts de copias del nodo (docs/diseno/ca-nodo.md).

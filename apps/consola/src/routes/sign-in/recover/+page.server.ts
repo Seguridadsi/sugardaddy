@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail, redirect } from '@sveltejs/kit';
 import { loginLocalHabilitado, MIN_CLAVE } from '#lib/server/auth/local.ts';
 import { canjearCodigo, MINUTOS_CODIGO, pedirCodigo } from '#lib/server/auth/recuperar.ts';

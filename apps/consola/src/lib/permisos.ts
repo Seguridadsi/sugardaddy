@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Qué puede hacer cada rol. Los roles son app roles del registro de la
  * aplicación en Entra; el administrador de cada cliente los reparte entre sus

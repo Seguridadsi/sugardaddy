@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Hash de contraseñas con scrypt y sal por cuenta, compartido por el login local
  * de la consola y la entrada de emergencia del panel central.

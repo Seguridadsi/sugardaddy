@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Desde un clon del repositorio Community, deja al lado del instalador un imagenes.env con
 # las imágenes de la versión FIRMADA (ultima-community.json, en ghcr.io por digest), para

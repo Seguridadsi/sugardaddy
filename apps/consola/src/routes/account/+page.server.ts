@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail, redirect } from '@sveltejs/kit';
 import {
 	MIN_CLAVE,
@@ -13,6 +14,7 @@ import { cambiarCorreoSesiones, renombrarSesiones, sesionActual } from '#lib/ser
 import { zonaValida } from '#lib/fechas.ts';
 import { guardarZona } from '#lib/server/zona-horaria.ts';
 import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { origenDePeticion, rpIdDe } from '#lib/server/origen-peticion.ts';
 import { qrDataUri } from '#lib/server/qr.ts';
 import { generarSecreto, secretoLegible, uriOtpauth } from '#lib/server/auth/totp.ts';
 import {
@@ -37,10 +39,11 @@ function idLocal(locals: App.Locals): string | null {
 	return oid.slice('local:'.length);
 }
 
-export const load = async ({ locals, url }) => {
+export const load = async ({ locals, url, request }) => {
 	const id = idLocal(locals);
 	if (!id) redirect(303, '/');
 	const correo = locals.usuario!.correo;
+	const direccion = rpIdDe(await origenDePeticion({ url, request }));
 	return {
 		usuario: (await pendientesAlEntrar(id))?.usuario ?? '',
 		nombre: locals.usuario!.nombre,
@@ -55,7 +58,9 @@ export const load = async ({ locals, url }) => {
 			codigos: await codigosRestantes(id),
 			exigido: await exigido(),
 			totp: totpDisponible(),
-			porIp: sinLlavePorIp(url.hostname)
+			porIp: sinLlavePorIp(direccion),
+			/* El nombre al que queda atada una passkey nueva: solo vale entrando por él. */
+			direccion
 		}
 	};
 };

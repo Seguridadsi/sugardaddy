@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La red que cuenta el instalador de un sensor remoto (POST /api/sensor/red),
  * por la ruta de verdad. Contra una base de datos de verdad (DATABASE_URL de

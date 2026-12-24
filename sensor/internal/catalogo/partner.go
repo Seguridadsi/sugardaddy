@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package catalogo
 
 // Trampas de partner: PIEZA DE CLOUD (docs/diseno/trampas-de-partner.md, en el

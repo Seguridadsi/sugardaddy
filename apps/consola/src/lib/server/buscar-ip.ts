@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Una IP escrita en el buscador de Events. Quien pega «88.21.10.197» busca los
  * eventos que vienen de esa dirección, no un texto: se filtra por el origen,

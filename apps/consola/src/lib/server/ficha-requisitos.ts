@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { CargaContenedor, Honeycosa } from '@sugardaddy/contrato';
 import { honeycosas } from './catalogo';
 import { contarTrampasDe } from './consultas';

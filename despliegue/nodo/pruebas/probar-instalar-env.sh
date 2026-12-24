@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # shellcheck disable=SC2034 # NOMBRE is read by the line of instalar.sh that eval runs
 # Prueba, sin instalar nada, dos cosas de instalar.sh que escriben el .env del nodo:
 #   1. El nombre del cliente (texto libre) entra en el .env sin romper el entrecomillado, y
 #      un salto de línea o un carácter de control se rechaza (abriría líneas nuevas del .env).
 #   2. El umask 077 se pone antes de crear ningún .env.tmp, también al reinstalar encima.
+#   4. Reinstalar encima renueva el acceso al registro: la contraseña nueva sustituye a la de
+#      antes y el docker login se reintenta mientras el registro aún no la acepta.
 #
 #   despliegue/nodo/pruebas/probar-instalar-env.sh
 set -uo pipefail
@@ -61,6 +64,31 @@ grep -qx "EXO_IMAGEN=r.azurecr.io/sugardaddy-exo@sha256:$H" <<< "$salida" || mal
 grep -qx "SD_MOTOR_IMAGEN=r.azurecr.io/s@sha256:$H" <<< "$salida" || mal "falta SD_MOTOR_IMAGEN: $salida"
 grep -qE '^(CONSOLA|SENSOR|MALO)_IMAGEN' <<< "$salida" && mal "sobran imágenes: $salida"
 [[ -z "$(python3 -I -c "$py" "$T/firmada.json" 9.9.9)" ]] || mal "se escriben imágenes de otra versión"
+
+# 4. La renovación del acceso al registro (365 días) es una línea de instalación nueva encima.
+bloque_env="$(sed -n '/^# Reinstalar encima: el panel entrega una contraseña/,/^fi$/p' "$SCRIPT")"
+bloque_login="$(sed -n '/^# Con imágenes privadas, docker necesita el token/,/^fi$/p' "$SCRIPT")"
+if [[ -z "$bloque_env" || -z "$bloque_login" ]]; then
+	mal "instalar.sh no tiene el bloque de la contraseña del registro o el de docker login"
+else
+	mkdir -p "$T/nodo/bin"
+	printf 'REGISTRO=r.azurecr.io\nREGISTRO_USUARIO=cliente-a\nREGISTRO_TOKEN=vieja\nOTRA=1\n' > "$T/nodo/.env"
+	# Un docker que rechaza las dos primeras veces, como el registro el primer minuto.
+	cat > "$T/nodo/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+n=$(($(cat "$CUENTA" 2>/dev/null || echo 0) + 1)); echo "$n" > "$CUENTA"
+read -r clave; [[ "$clave" == nueva && "$*" == "login r.azurecr.io -u cliente-a --password-stdin" && $n -ge 3 ]]
+DOCKER
+	chmod +x "$T/nodo/bin/docker"
+	(cd "$T/nodo" && DIR="$T/nodo" REGISTRO=r.azurecr.io REGISTRO_USUARIO=cliente-a REGISTRO_TOKEN=nueva \
+		CUENTA="$T/nodo/cuenta" PATH="$T/nodo/bin:$PATH" bash -euc "sleep() { :; }; $bloque_env
+$bloque_login") || mal "reinstalar encima no entra en el registro con la contraseña nueva"
+	if [[ "$(grep -c '^REGISTRO_TOKEN=' "$T/nodo/.env")" != 1 ]] || ! grep -qx 'REGISTRO_TOKEN=nueva' "$T/nodo/.env"; then
+		mal "el .env no se queda con la contraseña nueva: $(grep '^REGISTRO_TOKEN=' "$T/nodo/.env")"
+	fi
+	grep -qx 'OTRA=1' "$T/nodo/.env" || mal "reinstalar encima pierde el resto del .env"
+	[[ "$(cat "$T/nodo/cuenta")" == 3 ]] || mal "docker login no se reintentó: $(cat "$T/nodo/cuenta") intentos"
+fi
 
 [[ $MAL == 0 ]] && echo "TODO BIEN"
 exit $MAL

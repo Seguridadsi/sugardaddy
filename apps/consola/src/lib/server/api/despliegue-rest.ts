@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Desplegar por la API REST, para quien automatiza sin un agente de IA (un
  * script, una pipeline). Es la misma puerta que el MCP, no otra más ancha:
@@ -111,7 +112,7 @@ export async function servirDespliegue(
 				r = errorJson(500, 'internal_error', 'Internal error.');
 			} else r = errorJson(e.estado, e.codigo, e.message);
 		}
-	await auditarUso(a.ctx, {
+	auditarUso(a.ctx, {
 		via: 'api',
 		recurso: `${event.request.method} ${event.url.pathname}`.slice(0, 300),
 		estado: r.status,

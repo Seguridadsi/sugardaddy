@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los toques de «Prueba mi detección» que hace el sensor (prueba-deteccion.ts
  * y, en el sensor, cmd/sensor/toques.go): la consola los deja aquí, el sensor

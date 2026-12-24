@@ -1,0 +1,39 @@
+Sugardaddy Community
+Copyright (c) 2026 SeguridadSI
+
+This product is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3 only
+(SPDX: AGPL-3.0-only). See the LICENSE file. The source files carry the line
+"SPDX-License-Identifier: AGPL-3.0-only".
+
+Not covered by that license: the name "Sugardaddy", the logo and the bee
+(trademarks of SeguridadSI) and the closed-source images of the registration
+decoys (see README.md, "License").
+
+Third-party software in the container images
+--------------------------------------------
+
+The images published for this product include software from their base
+images, each under its own license. Some of it is GPL or LGPL (for example
+BusyBox in Alpine Linux, and GNU tools and libraries in Debian). We have not
+modified those components. Their corresponding source code is available from
+the upstream projects:
+
+  - sugardaddy-consola, sugardaddy-actualizador: Alpine Linux (node:22-alpine
+    and alpine:3.22, pinned by digest in apps/consola/Dockerfile and
+    sensor/Dockerfile.actualizador).
+    Source packages: https://gitlab.alpinelinux.org/alpine/aports and
+    https://dl-cdn.alpinelinux.org/alpine/ (the "main" and "community"
+    repositories carry the source of each package, with its APKBUILD).
+  - Cowrie decoy: built from the Dockerfile of the Cowrie project
+    (https://github.com/cowrie/cowrie, docker/Dockerfile), on a Debian base.
+    Source packages: https://sources.debian.org/ and https://deb.debian.org/.
+  - Decoys written in Go and the sensor: static binaries on distroless or an
+    empty image. The image contains our code and its Go dependencies, with
+    their licenses; the source is in this repository.
+
+Written offer: if you hold a copy of one of these images and want the source
+code of any GPL or LGPL component in it, write to contacto@seguridadsi.com
+naming the image (name and version or digest). We will send you that source
+code, or tell you where to download the exact version, for at least three
+years after the version was published and for as long as we offer it.

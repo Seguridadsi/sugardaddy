@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
 	import type { EsquemaParametros } from '@sugardaddy/contrato';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * mTLS de los sensores remotos (docs/diseno/mtls-sensores.md), en la base de
  * verdad: la CA de sensores, el certificado del instalador, lo que deja entrar

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Contraseñas que prueban los atacantes y alertas por el nombre de la empresa.
  *

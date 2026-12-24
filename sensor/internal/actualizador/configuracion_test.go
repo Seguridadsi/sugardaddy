@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 import (
@@ -597,6 +599,27 @@ func TestExportarRaizConLaCAPropiaNoLeeLaDeCaddy(t *testing.T) {
 	llamadas := leer(t, n.dir, ".llamadas")
 	if strings.Contains(llamadas, "pki/authorities/local") {
 		t.Fatalf("no se lee la CA local de Caddy:\n%s", llamadas)
+	}
+}
+
+// Sin CA_NODO en el .env pero con ca-raiz.crt ya la raíz propia: el nodo firma
+// con ella (la línea se perdió). Ni se lee la CA local de Caddy ni se publica.
+func TestExportarRaizSinLaLineaNoVuelveACaddy(t *testing.T) {
+	n := nuevoNodo(t)
+	ca, err := canodo.Generar(filepath.Join(n.dir, DirCA), "consola.aldanza.local", "nodo-x", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(n.dir, "ca-raiz.crt"), ca.RaizPEM(), 0o644)
+	n.app.exportarRaiz(context.Background())
+	if got := leer(t, n.dir, "ca-raiz.crt"); got != string(ca.RaizPEM()) {
+		t.Fatalf("ca-raiz.crt tiene que seguir siendo la raíz propia:\n%s", got)
+	}
+	if strings.Contains(leer(t, n.dir, ".llamadas"), "pki/authorities/local") {
+		t.Fatal("no se lee la CA local de Caddy")
+	}
+	if env, _ := LeerEnv(filepath.Join(n.dir, ".env")); env["CA_NODO"] != "nodo" {
+		t.Fatalf("CA_NODO=nodo tiene que volver al .env: %v", env)
 	}
 }
 

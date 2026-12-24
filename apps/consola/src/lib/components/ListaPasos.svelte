@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Los pasos de una trampa a mano tal como se guardaron (docs/diseno/

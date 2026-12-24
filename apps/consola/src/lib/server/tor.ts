@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Nodos de salida de Tor en el nodo. Llegan del panel, firmados, una vez al
  * día; se guardan aparte de las listas negras del cliente. Marcan los eventos

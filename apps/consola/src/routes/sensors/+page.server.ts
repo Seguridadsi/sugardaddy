@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { estadoSensoresMtls, leerPolitica } from '#lib/server/ca-sensores.ts';
 import { SIN_IDENTIFICADOR, identificador } from '#lib/identificador.ts';

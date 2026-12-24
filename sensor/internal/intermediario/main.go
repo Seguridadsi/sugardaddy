@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -189,21 +191,22 @@ func reglaCatalogo(firmado, estado string) (func(plan.Manifiesto) string, func(s
 		if err != nil {
 			return "cannot check the signed decoy catalog on this machine (" + err.Error() + ")"
 		}
-		if c == nil {
-			return ""
-		}
 		var p *catalogo.Partner
 		var errP error
 		if lp != nil {
 			p, errP = lp.Leer()
 		}
-		return catalogo.Regla(c, p, errP, nil)(plan.TrampaPlan{Manifiesto: m})
+		r := catalogo.Regla(c, p, errP, nil)
+		if r == nil {
+			return ""
+		}
+		return r(plan.TrampaPlan{Manifiesto: m})
 	}, llamadas
 }
 
 // cortafuegosSimulador: la tabla nftables del simulador la pone el auxiliar «cortafuegos-simulador»
 // de la imagen del actualizador de la versión firmada (en el banco, la de -imagen-actualizador).
-func cortafuegosSimulador(firmado, socket, imagenBanco string) func(context.Context, []int, []netip.Prefix) error {
+func cortafuegosSimulador(firmado, socket, imagenBanco string) func(context.Context, []int, []netip.Prefix, []netip.Addr) error {
 	imagen := func() string { return imagenBanco }
 	if firmado != "" {
 		l := &catalogo.Lector{Ruta: firmado, Confianza: actualizador.ConfianzaDelEntorno(os.Getenv), Edicion: actualizador.EdicionDelNodo(os.Getenv)}
@@ -215,12 +218,12 @@ func cortafuegosSimulador(firmado, socket, imagenBanco string) func(context.Cont
 			return c.Servicio("actualizador")
 		}
 	}
-	return func(ctx context.Context, puertos []int, alcance []netip.Prefix) error {
+	return func(ctx context.Context, puertos []int, alcance []netip.Prefix, rele []netip.Addr) error {
 		i := imagen()
 		if i == "" {
 			return errors.New("no updater image in the signed version")
 		}
-		r := actualizador.CortafuegosSimulador(ctx, docker.Nuevo(socket).ConUsernsAnfitrion(), i, puertos, alcance)
+		r := actualizador.CortafuegosSimulador(ctx, docker.Nuevo(socket).ConUsernsAnfitrion(), i, puertos, alcance, rele)
 		slog.Info("sd-motor: simulator firewall", "estado", r.Estado, "detalle", r.Detalle)
 		if r.Estado != cortafuegos.Aplicada {
 			return errors.New(r.Detalle)

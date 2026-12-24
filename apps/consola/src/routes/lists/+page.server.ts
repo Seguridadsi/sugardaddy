@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { isIP } from 'node:net';
 import { exigir } from '#lib/server/auth/permisos.ts';
@@ -8,6 +9,7 @@ import { fijarTopeListaComun, listaComunEnEspera } from '#lib/server/inteligenci
 import { cambiarUsoTor, listaTor, usoTor } from '#lib/server/tor.ts';
 import { USUARIO_EDL, tokenEdl } from '#lib/server/edl-acceso.ts';
 import { puede } from '#lib/permisos.ts';
+import { definirEdl, estadoEdl } from '#lib/server/edl-definida.ts';
 
 /* Una IP, una red en CIDR o un dominio. Devuelve además el valor ya normalizado
  * (el dominio en minúsculas, sin punto final). null si no es nada de eso. */
@@ -70,6 +72,8 @@ export const load = async ({ url, locals }) => {
 						dominios: `${url.origin}/api/edl/dominios`,
 						usuario: USUARIO_EDL,
 						configurada: !!tokenEdl(),
+						/* Sin encenderla, la lista sale vacía: el cliente define esa respuesta (definida.ts). */
+						estado: await estadoEdl(),
 						token: puede(locals.usuario?.roles ?? [], 'listas') ? tokenEdl() : null
 					}
 				: null,
@@ -117,6 +121,12 @@ export const actions = {
 		});
 		if (!nuevo) return fail(400, { error: 'It is already on the list.', valor, motivo });
 		return { anadido: valor };
+	},
+
+	edl: async ({ request, locals }) => {
+		const u = exigir(locals, 'listas');
+		await definirEdl((await request.formData()).get('edl') === 'on', u.correo);
+		return { guardadoEdl: true };
 	},
 
 	tor: async ({ request, locals }) => {

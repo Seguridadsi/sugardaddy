@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* La parte de lista-condicional.ts que no necesita la base. */
 
 /* El ETag tal como lo manda la central ("abc", W/"abc") sin comillas ni prefijo; null si no vale. */

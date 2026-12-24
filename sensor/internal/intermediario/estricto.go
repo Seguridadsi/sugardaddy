@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -216,13 +218,13 @@ func grupoVetado(u string, numeros []string) bool {
 
 // gruposDeLaMaquina: el grupo dueño del socket de Docker (el «docker» de esta
 // máquina, sea cual sea su número): una trampa con él llega al motor si un
-// montaje se le escapa. El grupo del sensor (65532, el que usa el socket de
-// sd-motor) no se veta aquí porque tres trampas corren hoy como 65532:65532
-// (correo, retencion-web, retencion-ssh); pasarlas a 65534 y vetarlo queda en
-// la auditoría del 2026-11-26.
+// montaje se le escapa. Y el grupo del sensor (65532, el que usa el socket de
+// sd-motor, grupoMotor): ninguna trampa corre ya con él (ZS-4).
 func gruposDeLaMaquina(socketDocker string, grupoMotor int) []string {
 	var g []string
-	_ = grupoMotor
+	if grupoMotor > 0 {
+		g = append(g, strconv.Itoa(grupoMotor))
+	}
 	if fi, err := os.Stat(socketDocker); err == nil {
 		if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Gid != 0 {
 			g = append(g, strconv.FormatUint(uint64(st.Gid), 10))

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Las plantillas de trampas vienen en Sugardaddy Cloud: en Community no hay ninguna. */
 export const plantillasDisponibles = () => false;
 export const nombresDePlantillas = async (): Promise<Record<string, string>> => ({});

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La vía manual en la consola (docs/diseno/modulo-despliegue.md §6.3, paso
  * 11): la ficha de una trampa a mano con sus pasos, sus descargas, «Ya está

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ningún campo de texto de la consola ni del panel llama al gestor de
  * contraseñas, salvo los de esta lista. Recorre todos los .svelte de las dos

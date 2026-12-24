@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas de dejar actuar en Cowrie: la subida de privilegios fingida
 # (sugardaddy_escalada.py, copiado a commands/sd_escalada.py). Corren al
 # construir la imagen, con el resto de sd-pruebas.

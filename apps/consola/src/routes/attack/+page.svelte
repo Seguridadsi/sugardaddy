@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Tácticas: lo que han hecho los atacantes contado con MITRE ATT&CK. La matriz dice

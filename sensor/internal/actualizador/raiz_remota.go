@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Las raíces en las que confía un sensor remoto (docs/diseno/ca-nodo.md).

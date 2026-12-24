@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El ritmo de cada agente de IA (idea 13 de docs/diseno/artexpot-nebusec.md): cuánto
  * tarda entre una acción y la siguiente. En el estudio de NebuSec, el mismo agente

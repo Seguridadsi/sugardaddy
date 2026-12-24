@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package seguidor lee lo nuevo de un fichero de registro desde donde se
 // quedó la última vez. Solo entrega líneas completas: lo que va detrás del
 // último salto de línea se lee en la siguiente vuelta.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El suelo de la política de cambios desde la instalación (docs/diseno/politica-cambios.md),
  * en bash: ACTUALIZACION_POLITICA, ACTUALIZACION_RETARDO_HORAS y ACTUALIZACION_VENTANA por

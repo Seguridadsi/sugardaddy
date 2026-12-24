@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // El registro de transparencia (docs/diseno/firmas-raiz.md §4): gemelo de
@@ -16,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -183,6 +186,36 @@ const (
 	RegistroSinPrueba   = "sin-prueba"   // no se ha podido saber (sin red): según REGISTRO_EXIGIR
 )
 
+// ExigirRegistro dice si una versión sin prueba (no se ha podido mirar) espera: lo que diga
+// REGISTRO_EXIGIR ("1" o "0") y, sin ella, sí en Cloud y no en Community (aud. 26-nov ZT-8).
+func ExigirRegistro(valor, edicion string) bool {
+	switch strings.TrimSpace(valor) {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	return edicion == "cloud"
+}
+
+// DecidirRegistro dice si se instala una versión según lo que salió del registro y si se
+// avisa. Lo ausente nunca. Lo que no se ha podido mirar, si no se exige o hasta graciaHasta
+// (la gracia firmada en la marca, ver GraciaRegistroHasta), con aviso.
+func DecidirRegistro(estado string, exigir bool, graciaHasta, ahora time.Time) (instalar, avisar bool) {
+	switch estado {
+	case RegistroAusente:
+		return false, true
+	case RegistroSinPrueba:
+		return !exigir || ahora.Before(graciaHasta), true
+	}
+	return true, false
+}
+
+// GraciaRegistroHasta es hasta cuándo vale la gracia de la última versión mirada: la de la
+// marca cuya cabeza contaba, solo si la prueba no se pudo bajar (copia pública sin red). Sin
+// marca con cabeza o con cabezas incoherentes, ninguna (cero).
+func (v *Vigia) GraciaRegistroHasta() time.Time { return v.regGracia }
+
 // ComprobarRegistro mira si la versión (su texto firmado) está en el registro. La cabeza que
 // cuenta es la de la marca de la copia estática si se ha podido bajar; la del panel o la
 // guardada solo si no: así un panel tomado no puede enseñar un registro distinto a quien
@@ -196,6 +229,7 @@ func (v *Vigia) ComprobarRegistro(ctx context.Context, edicion, textoVersion str
 	if v.regHuella == huella && v.regEstado != RegistroIncluida && ahora.Sub(v.regCuando) < 10*time.Minute {
 		return v.regEstado, v.regDetalle
 	}
+	v.regGracia = time.Time{}
 	estado, detalle := v.comprobarRegistro(ctx, edicion, textoVersion, huella, ahora)
 	v.regHuella, v.regEstado, v.regDetalle, v.regCuando = huella, estado, detalle, ahora
 	return estado, detalle
@@ -229,6 +263,9 @@ func (v *Vigia) comprobarRegistro(ctx context.Context, edicion, textoVersion, hu
 		v.registro = "a version offered to this node (" + huella[:16] + ") is not in the public transparency log: it was not installed"
 	default:
 		v.registro = "could not check the transparency log: " + motivo
+		if e, _, err := m.Marca.fechas(); err == nil {
+			v.regGracia = e.Add(time.Duration(m.Marca.GraciaRegistroHoras) * time.Hour)
+		}
 	}
 	return estado, v.registro
 }

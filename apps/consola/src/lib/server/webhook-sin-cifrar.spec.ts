@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Endurecimiento de la auditoría del 2026-11-14 (h04): el webhook community
  * por http:// solo sale a direcciones privadas, como Avisos y SIEM. Sin base:

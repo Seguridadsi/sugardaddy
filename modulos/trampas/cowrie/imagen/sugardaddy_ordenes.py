@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI) — las órdenes que un agente de IA prueba y Cowrie
 # no sabía hacer.
 #

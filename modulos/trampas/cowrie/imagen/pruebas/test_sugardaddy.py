@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas del parche de Sugardaddy sobre Cowrie. preparar.sh las copia a
 # sd-pruebas/ y corren al construir la imagen (docker/Dockerfile, etapa
 # builder), con PYTHONPATH=src:

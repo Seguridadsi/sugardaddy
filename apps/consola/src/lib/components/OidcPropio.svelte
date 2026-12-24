@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Ajustes → «Sign in with your identity provider (OIDC)»: Okta, Ping, ADFS,
 	Keycloak… Se guarda pendiente y una entrada de prueba con rol admin lo

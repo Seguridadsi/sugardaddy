@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un almacén de retos de un solo uso, en memoria, con caducidad y con tope.
  * Pedir un reto no exige sesión: sin tope, quien los pida en bucle llena la

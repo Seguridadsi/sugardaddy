@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La vista Live (en-directo.ts) contra una base de verdad: lo último (sin el canario), lo
  * que entra después sin repetir (también lo que llega con la misma hora de llegada), y las cifras de la última hora sin pruebas ni escáneres. DATABASE_URL

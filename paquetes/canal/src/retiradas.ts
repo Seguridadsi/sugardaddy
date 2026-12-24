@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Imágenes retiradas (respuesta a incidentes, manual 3: registro de imágenes comprometido;
  * herramientas/retirar-imagen.ts). Una lista firmada de digests (`sha256:…`) que los nodos de

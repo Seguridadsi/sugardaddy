@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cuánto guarda la consola los eventos. De lo que recogen las trampas el
  * responsable es el cliente (docs/negocio/legal/plantilla-eipd-cliente.md):

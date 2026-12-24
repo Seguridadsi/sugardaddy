@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package plan es lo que la consola le pide al sensor: qué trampas tener en
 // marcha y con qué parámetros. Es un subconjunto del manifiesto del contrato;
 // el sensor ignora lo que no necesita.
@@ -114,10 +116,11 @@ type TrampaPlan struct {
 	Mundo string `json:"mundo,omitempty"`
 	// Accesos son las claves (64 hex, separadas por comas, hasta 32) de las
 	// trampas del nodo que reparten accesos cebo (Tmp- de las migas, las
-	// credenciales del portal de agentes, los ficheros cebo). Rellena
-	// ${sd.accesos}: con ellas la trampa de destino comprueba que un acceso salió
-	// de verdad de una trampa del nodo. Vacío (una consola anterior): no acepta
-	// ninguno, y el intento es un inicio de sesión fallido más.
+	// credenciales del portal de agentes, los ficheros cebo). Se quedan en el
+	// sensor (internal/accesos): ${sd.accesos} es la ruta del socket por el que
+	// la trampa de destino pregunta si un acceso salió de verdad de una trampa del
+	// nodo. Vacío (una consola anterior): no acepta ninguno, y el intento es un
+	// inicio de sesión fallido más.
 	Accesos string `json:"accesos,omitempty"`
 }
 
@@ -246,6 +249,10 @@ type Simulacion struct {
 	// alcance autorizado (rangos y puertos aprobados), con cuentas de prueba; Objetivos no se
 	// usa. Vacío: fase 3 (solo las trampas del propio nodo, por Objetivos).
 	Alcance *AlcanceSimulacion `json:"alcance,omitempty"`
+	// Rele: la baliza (forma baliza-c2). Con él, el ejercicio no ataca al alcance sino que
+	// late hacia el relé de Sugardaddy: su nombre y sus IPv4 ya resueltas por la consola (las
+	// que abre el cortafuegos del simulador). El resto de formas no lo llevan.
+	Rele *ReleSimulacion `json:"rele,omitempty"`
 	// Orden: la orden de activación firmada con la clave `delegaciones`, tal cual
 	// ({orden, firma, firmas}). El sensor no la verifica: la pasa a sd-motor.
 	Orden json.RawMessage `json:"orden,omitempty"`
@@ -274,6 +281,13 @@ type AlcanceSimulacion struct {
 // CuentaSimulacion: una cuenta de prueba. ClaveCifrada solo la llevan las formas que la
 // necesitan: la consola la cifra para este sensor (simulacion.DescifrarClave) y nunca viaja ni
 // se guarda en claro en el plan.
+// ReleSimulacion: el relé de la baliza (forma baliza-c2). La consola pone el nombre del relé
+// del nodo y lo resuelve a IPv4 (las mismas que abre el cortafuegos del simulador).
+type ReleSimulacion struct {
+	Host string   `json:"host"`
+	IPs  []string `json:"ips"`
+}
+
 type CuentaSimulacion struct {
 	Usuario      string `json:"usuario"`
 	Dominio      string `json:"dominio"`
@@ -300,7 +314,10 @@ type ParametrosPrueba struct {
 	PausaMs  int    `json:"pausaMs,omitempty"`
 	Ruta     string `json:"ruta,omitempty"`
 	Metodo   string `json:"metodo,omitempty"`
-	// Fase 4: el dominio del directorio (LDAP, Kerberos) y, para kerberoasting, los SPN.
+	// Fase 4: el dominio del directorio (LDAP, Kerberos, túnel DNS) y, para kerberoasting, los SPN.
 	Dominio string   `json:"dominio,omitempty"`
 	Spns    []string `json:"spns,omitempty"`
+	// Fase 4, baliza (baliza-c2): el jitter (por ciento) y cuántos latidos.
+	JitterPct int `json:"jitterPct,omitempty"`
+	Latidos   int `json:"latidos,omitempty"`
 }

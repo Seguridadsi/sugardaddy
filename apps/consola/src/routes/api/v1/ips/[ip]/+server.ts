@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Todo lo que el nodo sabe de una IP (lib/server/api/investigar.ts). */
 import { servir } from '#lib/server/api/http.ts';
 import { buscarIp } from '#lib/server/api/investigar.ts';

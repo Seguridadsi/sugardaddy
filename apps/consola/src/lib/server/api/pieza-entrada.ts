@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La forma de una trampa que pide un agente (MCP y REST): una sola definición
  * para las dos puertas, para que no se separen.

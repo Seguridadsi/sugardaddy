@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	La película del ataque de una dirección (lib/pelicula.ts): el resumen en llano,
 	hasta qué fase de ATT&CK llegó y la línea de tiempo por escenas.

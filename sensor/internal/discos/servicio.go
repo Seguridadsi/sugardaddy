@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package discos
 
 // El servicio de discos del anfitrión (docs/diseno/aislamiento-trampas.md §5).

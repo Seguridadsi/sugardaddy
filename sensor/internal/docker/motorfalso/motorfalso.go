@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package motorfalso ayuda a las pruebas a hacerse pasar por un motor de
 // contenedores concreto: contesta a GET /version como él y, como él, rechaza
 // lo que se le pida en una versión de la API que no admite. Lo demás se lo
@@ -46,10 +48,15 @@ var (
 	Podman3      = Motor{"linux/amd64/ubuntu-22.04", "3.4.4", "1.40", "1.24", "Podman Engine"}
 )
 
-// JSON de GET /version.
+// JSON de GET /version. Docker cuenta además su containerd y su runc (unos
+// cualesquiera: aquí solo importa que se lean).
 func (m Motor) JSON() string {
-	return fmt.Sprintf(`{"Platform":{"Name":%q},"Components":[{"Name":%q,"Version":%q}],"Version":%q,"ApiVersion":%q,"MinAPIVersion":%q,"Os":"linux","Arch":"amd64","KernelVersion":"6.8.0-45-generic"}`,
-		m.Nombre, m.Componente, m.Version, m.Version, m.API, m.APIMinima)
+	piezas := ""
+	if m.Componente == "Engine" {
+		piezas = `,{"Name":"containerd","Version":"v1.7.27"},{"Name":"runc","Version":"1.2.5"}`
+	}
+	return fmt.Sprintf(`{"Platform":{"Name":%q},"Components":[{"Name":%q,"Version":%q}%s],"Version":%q,"ApiVersion":%q,"MinAPIVersion":%q,"Os":"linux","Arch":"amd64","KernelVersion":"6.8.0-45-generic"}`,
+		m.Nombre, m.Componente, m.Version, piezas, m.Version, m.API, m.APIMinima)
 }
 
 var prefijo = regexp.MustCompile(`^/v(\d+\.\d+)(/.*)$`)

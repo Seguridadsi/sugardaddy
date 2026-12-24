@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // La raíz de firma fuera de línea (docs/diseno/firmas-raiz.md §2): gemelo de

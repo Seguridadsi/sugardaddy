@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Sin base de datos: lo usan también las decisiones puras (lista-comun-frenos.ts). */
 import { isIP } from 'node:net';
 

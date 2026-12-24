@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Los eventos de auditd de la máquina, a la consola (docs/diseno/cortafuegos-anfitrion.md,

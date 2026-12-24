@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que el latido lleva al panel de la integridad del nodo y de la entrega de los sensores
  * (F33, F34; paquetes/canal, leerIntegridadLatido y leerEntregaLatido). Solo números: el

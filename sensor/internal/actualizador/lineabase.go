@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // La línea base de la máquina virtual (docs/diseno/cortafuegos-anfitrion.md, «La línea

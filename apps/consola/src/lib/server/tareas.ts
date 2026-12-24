@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las tareas en segundo plano de la consola (hooks.server.ts) y cómo van
  * (docs/diseno/salud.md, «Procesos»): cuándo empezó y acabó bien cada una por

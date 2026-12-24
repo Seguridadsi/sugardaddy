@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { db } from './db';

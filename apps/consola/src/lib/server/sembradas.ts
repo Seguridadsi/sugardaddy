@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo sembrado que avisa por otra trampa (docs/diseno/modulo-despliegue.md §8.5, paso 13):
  * una credencial puesta a mano (credencial-ssh, -rdp, -smb…) no tiene señal propia; avisa
@@ -8,8 +9,9 @@
  *
  * Es de la edición Community: las credenciales sembradas a mano son libres.
  */
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Marca } from '@sugardaddy/contrato';
+import { ENTRADAS_KEEPASS } from './balizas';
 import { db, schema as s } from './db';
 import type { Bd } from './destinos';
 
@@ -40,7 +42,55 @@ export async function sembradasPorObjetivo(bd: Bd = db): Promise<Map<string, Sem
 		lista.push({ id: f.id, nombre: f.nombre, destino: f.destino, marca });
 		r.set(f.objetivo, lista);
 	}
+	await sembradasDeBaliza(bd, r);
 	return r;
+}
+
+/*
+ * Los cebos de baliza que también dejan credenciales (no tienen trampa objetivo propia):
+ * usar contra una trampa de red lo que dejan se atribuye al cebo.
+ *  - keepass-cebo (H91): el usuario de cada entrada de su base, contra la trampa de su módulo.
+ *  - sysvol-cebo (H90): el usuario del Groups.xml (parámetro `usuario`), contra cualquier trampa
+ *    de red: quien lo descifra lo prueba donde le abran una puerta (RDP, SMB, SSH…).
+ * Solo los cebos dados de alta: uno retirado no se atribuye nada.
+ */
+async function sembradasDeBaliza(bd: Bd, r: Map<string, Sembrada[]>) {
+	const cebos = await bd
+		.select({
+			id: s.trampas.id,
+			nombre: s.trampas.nombre,
+			modulo: s.trampas.modulo,
+			parametros: s.trampas.parametros,
+			destino: s.destinos.nombre
+		})
+		.from(s.trampas)
+		.leftJoin(s.destinos, eq(s.destinos.id, s.trampas.destino))
+		.where(
+			and(eq(s.trampas.activo, true), inArray(s.trampas.modulo, ['keepass-cebo', 'sysvol-cebo']))
+		);
+	if (!cebos.length) return;
+	const red = await bd
+		.select({ id: s.trampas.id, modulo: s.trampas.modulo })
+		.from(s.trampas)
+		.where(and(eq(s.trampas.activo, true), eq(s.trampas.tipo, 'contenedor')));
+	const anadir = (objetivo: string, x: Sembrada) => {
+		const lista = r.get(objetivo) ?? [];
+		lista.push(x);
+		r.set(objetivo, lista);
+	};
+	for (const c of cebos) {
+		const base = { id: c.id, nombre: c.nombre, destino: c.destino };
+		if (c.modulo === 'keepass-cebo') {
+			for (const e of ENTRADAS_KEEPASS)
+				for (const o of red.filter((x) => x.modulo === e.modulo))
+					anadir(o.id, { ...base, marca: { campo: 'origen.usuario', igual: e.usuario } });
+			continue;
+		}
+		const usuario = c.parametros?.usuario;
+		if (typeof usuario !== 'string' || !usuario) continue;
+		for (const o of red)
+			anadir(o.id, { ...base, marca: { campo: 'origen.usuario', igual: usuario } });
+	}
 }
 
 /* La alerta del evento: qué credencial y dónde estaba sembrada. */

@@ -21,20 +21,28 @@ RUN cd apps/consola && npx svelte-kit sync && npx vite build \
 # en el pie de la consola (routes/+layout.svelte) cuando estas bases están.
 FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS geo
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
+# Fijadas por mes y por suma SHA-256 (herramientas/fijar-dbip.sh): sin la suma que
+# coincide, la construcción falla en vez de meter una base que nadie ha mirado.
+ARG DBIP_MES=2026-12
+ARG DBIP_SHA256_country=377db6bea7629904eace4bfc84291d1bf9008bc05c71a1b24af2ffa37b10c521
+ARG DBIP_SHA256_asn=40a9148609ed5ac359333ef25ded3c15d96ec81f5a54379e2b656c35f56fb83f
+ARG DBIP_SHA256_city=2abbd3e236894e0ac2e4c618da9a9eb107409a9a672dc6cdb23537bb08882584
 WORKDIR /geo
 RUN set -e; for f in country asn; do \
-		for mes in "$(date +%Y-%m)" "$(date -d "@$(( $(date +%s) - 2592000 ))" +%Y-%m)"; do \
-			wget -qO- "https://download.db-ip.com/free/dbip-$f-lite-$mes.mmdb.gz" | gunzip > "dbip-$f-lite.mmdb" && [ -s "dbip-$f-lite.mmdb" ] && break; \
-		done; \
+		eval "sha=\$DBIP_SHA256_$f"; \
+		wget -qO "dbip-$f-lite.mmdb.gz" "https://download.db-ip.com/free/dbip-$f-lite-$DBIP_MES.mmdb.gz"; \
+		echo "$sha  dbip-$f-lite.mmdb.gz" | sha256sum -c -; \
+		gunzip -c "dbip-$f-lite.mmdb.gz" > "dbip-$f-lite.mmdb"; \
 		[ -s "dbip-$f-lite.mmdb" ]; \
 	done
 # Para el mapa de España: de DB-IP City Lite solo se queda la comunidad autónoma
 # de cada rango español (espana.bin, unos 700 KB; la base entera pesa cientos de MB).
 COPY apps/consola/scripts/geo-espana.mjs /tmp/
-RUN set -e; for mes in "$(date +%Y-%m)" "$(date -d "@$(( $(date +%s) - 2592000 ))" +%Y-%m)"; do \
-		wget -qO- "https://download.db-ip.com/free/dbip-city-lite-$mes.csv.gz" | gunzip \
-			| awk -F, '$4=="ES"' | node /tmp/geo-espana.mjs espana.bin && break; \
-	done; \
+RUN set -e; \
+	wget -qO city.csv.gz "https://download.db-ip.com/free/dbip-city-lite-$DBIP_MES.csv.gz"; \
+	echo "$DBIP_SHA256_city  city.csv.gz" | sha256sum -c -; \
+	gunzip -c city.csv.gz | awk -F, '$4=="ES"' | node /tmp/geo-espana.mjs espana.bin; \
+	rm city.csv.gz; \
 	[ -s espana.bin ]
 
 # Del catálogo solo viajan los manifiestos y las plantillas de los ficheros cebo.
@@ -82,5 +90,5 @@ RUN mkdir -p /datos/artefactos && chown node:node /datos/artefactos && chmod 070
 # Sin root y sin nada más que escribir: el contenedor puede ir en solo lectura.
 USER node
 EXPOSE 3000
-LABEL org.opencontainers.image.title="Sugardaddy consola" org.opencontainers.image.version=$VERSION
+LABEL org.opencontainers.image.title="Sugardaddy console" org.opencontainers.image.version=$VERSION
 CMD ["node", "scripts/arrancar.mjs"]

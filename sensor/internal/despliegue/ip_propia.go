@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // El modo de red «IP propia» dentro del despliegue (docs/diseno/red.md): lo
 // que cambia para las trampas que lo piden y SOLO para ellas. Las demás van
 // igual que siempre: puente aislado, CapDrop ALL, puertos publicados.
@@ -91,7 +93,8 @@ var (
 		mac        map[string]string
 		siguiente  map[string]int
 		acumuladas map[string]int
-	}{por: map[string]string{}, de: map[string]string{}, mac: map[string]string{}, siguiente: map[string]int{}, acumuladas: map[string]int{}}
+		sinSondeo  map[string]string
+	}{por: map[string]string{}, de: map[string]string{}, mac: map[string]string{}, siguiente: map[string]int{}, acumuladas: map[string]int{}, sinSondeo: map[string]string{}}
 )
 
 // addrsDelAnfitrion y sondeoLibre son las funciones de verdad, variables solo
@@ -205,7 +208,7 @@ func IPPropia(o Opciones, s plan.TrampaPlan) (string, error) {
 	if quedaba {
 		sitio = iba
 	}
-	hallada := ""
+	hallada, sinSondeo := "", ""
 	sondadas := 0
 	for i := range cupo {
 		candidato := deBinaria(base + uint32((sitio+i)%cupo))
@@ -230,8 +233,9 @@ func IPPropia(o Opciones, s plan.TrampaPlan) (string, error) {
 			// Sin sondeo (sin NET_RAW en el anfitrión, o sin AF_PACKET) no
 			// se paraliza el modo por eso: la IP viene de un rango RESERVADO
 			// por el cliente, el vigilante escucha los reclamos y la
-			// trampa misma apunta los anuncios de IP ajena. Se sigue.
-			hallada = candidato.String()
+			// trampa misma apunta los anuncios de IP ajena. Se sigue, y el
+			// estado de la trampa lo dice a la consola (avisosIPPropia).
+			hallada, sinSondeo = candidato.String(), err.Error()
 			break
 		}
 		acumuladas++
@@ -271,9 +275,31 @@ func IPPropia(o Opciones, s plan.TrampaPlan) (string, error) {
 	muIP.Lock()
 	delete(ipsPropias.siguiente, s.ID)
 	ipsPropias.acumuladas[s.ID] = 0
+	if sinSondeo != "" {
+		ipsPropias.sinSondeo[s.ID] = sinSondeo
+	} else {
+		delete(ipsPropias.sinSondeo, s.ID)
+	}
 	muIP.Unlock()
 	apuntarIP(s.ID, hallada)
 	return hallada, nil
+}
+
+// CodigoIPSinSondeo: la IP propia de la trampa se dio sin poder comprobar por ARP
+// que estaba libre (sin NET_RAW o sin AF_PACKET en la máquina).
+const CodigoIPSinSondeo = "red.ip-sin-sondeo"
+
+// avisosIPPropia: lo que dice el estado de una trampa con IP propia (avisoSegmento) y,
+// si su IP se dio sin sondeo, ese aviso con su código.
+func avisosIPPropia(id string) (string, []string) {
+	muIP.Lock()
+	motivo, sin := ipsPropias.sinSondeo[id]
+	ip := ipsPropias.por[id]
+	muIP.Unlock()
+	if !sin {
+		return avisoSegmento, nil
+	}
+	return avisoSegmento + " · warning: its IP " + ip + " was not checked as free on the network (ARP probe: " + motivo + "); if another device has it, both lose connections", []string{CodigoIPSinSondeo}
 }
 
 // SoltarIP olvida la IP de una trampa (salga del plan o la reclame otro
@@ -288,6 +314,7 @@ func SoltarIP(id string) {
 	delete(ipsPropias.mac, id)
 	delete(ipsPropias.siguiente, id)
 	delete(ipsPropias.acumuladas, id)
+	delete(ipsPropias.sinSondeo, id)
 }
 
 // SoltarIPsFuera olvida las IP (y MAC) de las trampas que ya no están en el
@@ -306,6 +333,7 @@ func SoltarIPsFuera(quedan map[string]bool) {
 		delete(ipsPropias.mac, id)
 		delete(ipsPropias.siguiente, id)
 		delete(ipsPropias.acumuladas, id)
+		delete(ipsPropias.sinSondeo, id)
 	}
 }
 

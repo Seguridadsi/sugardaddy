@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las IP del propio despliegue, que nada automático puede bloquear: ni el motor de respuesta
  * (EVT-5, respuesta/guardas.ts) ni la lista común en el EDL (docs/diseno/frenos-del-nodo.md).

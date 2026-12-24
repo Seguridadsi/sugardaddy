@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El único sitio donde se le da formato a una fecha que lee una persona: puro,
  * sin base de datos ni petición, vale en el servidor y en el navegador.

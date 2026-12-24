@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La configuración inicial en la base de verdad: qué se guarda al confirmar y al dejar
  * para más adelante, qué no se deja, cuándo se puede terminar y cuándo se lleva a alguien

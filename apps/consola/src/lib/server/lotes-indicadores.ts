@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los indicadores que se suben al panel, en lotes que el panel acepta enteros. El panel
  * corta cada petición de un nodo a 64 KiB (413 si pasa) y de cada subida se queda con

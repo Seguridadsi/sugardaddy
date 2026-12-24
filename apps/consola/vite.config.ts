@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
@@ -36,6 +37,12 @@ export default defineConfig(({ command, mode }) => {
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 				adapter: adapter(),
+				/*
+				 * La comprobación del Origin de los formularios se hace en hooks.server.ts
+				 * (origen-formularios.ts), con la misma regla y el nombre público del nodo
+				 * como única excepción: Kit solo admite una lista fija al construir.
+				 */
+				csrf: { trustedOrigins: ['*'] },
 				/*
 				 * Esta consola pinta texto que escribe el atacante (usuarios, comandos,
 				 * URLs). Svelte lo escapa, nunca se usa {@html}, y si aun así se colara

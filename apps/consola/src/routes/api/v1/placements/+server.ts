@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El inventario de colocaciones (D7): cada copia de un cebo puesta en algún
  * sitio, abierta o ya retirada. ?decoy=<id>&state=open|closed.

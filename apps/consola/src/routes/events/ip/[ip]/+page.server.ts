@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error, fail } from '@sveltejs/kit';
 import { isIP } from 'node:net';
 import { exigir } from '#lib/server/auth/permisos.ts';
@@ -13,16 +14,22 @@ import { pelicula } from '#lib/pelicula.ts';
 import { migrados, origenDe } from '#lib/server/origenes-comun.ts';
 import { infraestructuraDe } from '#lib/server/infraestructura-atacante-db.ts';
 
+import { edlDefinida } from '#lib/server/edl-definida.ts';
 export const load = async ({ params, url }) => {
+	const tab = url.searchParams.get('tab');
 	/* SvelteKit ya entrega el parámetro decodificado; no se vuelve a decodificar. */
 	const ip = params.ip.trim();
 	const perfil = await perfilDeIp(ip);
 	if (!perfil) error(404, 'There are no events for that IP.');
+	const nombres = await nombresTrampas();
+	/* Las pestañas «Attack story» y «What it knows» leen los mismos eventos: una sola vez. */
+	const eventos = tab === 'story' || tab === 'knows' ? await eventosParaPelicula(ip) : null;
+	const historia = eventos ? pelicula(eventos) : null;
 	return {
 		ahora: Date.now(),
 		ip,
 		...perfil,
-		nombres: await nombresTrampas(),
+		nombres,
 		modulos: etiquetasModulos(),
 		/* «Es mío» solo donde hay Orígenes conocidos (no en community). */
 		origenes: !!(await migrados()),
@@ -30,10 +37,7 @@ export const load = async ({ params, url }) => {
 		/* Lo que el atacante dejó en las trampas (infraestructura-atacante.ts). */
 		infraestructura: await infraestructuraDe({ ip }),
 		/* La película (pestaña «Attack story»): solo cuando se pide, que lee muchos eventos. */
-		pelicula:
-			url.searchParams.get('tab') === 'story'
-				? { ...pelicula(await eventosParaPelicula(ip)), tope: MAX_EVENTOS_PELICULA }
-				: null
+		pelicula: tab === 'story' && historia ? { ...historia, tope: MAX_EVENTOS_PELICULA } : null
 	};
 };
 
@@ -60,6 +64,6 @@ export const actions = {
 			motivo: 'blocked from the IP profile',
 			caduca: dias > 0 ? new Date(Date.now() + dias * 86_400_000) : null
 		});
-		return nuevo ? { bloqueada: ip } : { yaEstaba: true };
+		return nuevo ? { bloqueada: ip, sinFeed: !(await edlDefinida()) } : { yaEstaba: true };
 	}
 };

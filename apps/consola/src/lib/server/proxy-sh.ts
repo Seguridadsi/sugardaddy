@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Proxy de salida y CA corporativa (docs/diseno/proxy-salida.md), en bash.
  *

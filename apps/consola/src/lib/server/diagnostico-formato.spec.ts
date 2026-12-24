@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import {
 	armarDiagnostico,
@@ -281,6 +282,21 @@ describe('armarDiagnostico: lo que nunca sale', () => {
 		e.trampas[0].id = `ssh ${ATACANTE_V4} x`;
 		const d = JSON.parse(serializarDiagnostico(armarDiagnostico(e)));
 		expect(d.decoys[0].id).toBe('[invalid-id]');
+	});
+
+	it('los nombres de sensores y trampas solo salen si se pide, y limpios', () => {
+		const e = base();
+		e.sensores[0].nombre = `Sede ${ATACANTE_V4} ${CORREO}`;
+		e.trampas[0].nombre = 'SSH sede norte';
+		const sin = serializarDiagnostico(armarDiagnostico(e));
+		expect(sin).not.toContain('Sede');
+		expect(sin).not.toContain('sede norte');
+		expect(JSON.parse(sin).includesNames).toBe(false);
+		const con = armarDiagnostico(e, { nombres: true });
+		expect(con.includesNames).toBe(true);
+		expect(con.sensors[0].name).toBe('Sede [ip] [email]');
+		expect(con.decoys[0].name).toBe('SSH sede norte');
+		expect(serializarDiagnostico(con)).not.toContain(ATACANTE_V4);
 	});
 
 	it('acota las listas', () => {

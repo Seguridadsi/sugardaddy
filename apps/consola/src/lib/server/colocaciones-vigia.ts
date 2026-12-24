@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cada minuto (hooks.server.ts): las trampas sembradas cuya caducidad ha pasado se retiran
  * (D7) y los conectores hacen lo suyo (colocar lo pendiente, retirar, rotar y comprobar,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El dominio del cliente en la base de verdad: lo que se propone a una trampa nueva sin
  * repetir nombres, y a qué trampas ya puestas se les aplica. El cambio en sí va por

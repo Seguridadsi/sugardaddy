@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Ajustes → «Entrar con Microsoft»: el cliente conecta la consola con SU
 	Entra ID. Le damos la URL de retorno y un script para Cloud Shell que crea

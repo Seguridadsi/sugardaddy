@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El registro gratuito de Community (docs/diseno/registro-community.md).
  *

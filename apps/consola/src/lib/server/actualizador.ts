@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La puerta local del actualizador: el proceso aparte que tiene el socket de
  * Docker y cambia las imágenes. La consola nunca toca Docker; solo le dice qué

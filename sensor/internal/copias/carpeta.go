@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // Un destino que es una carpeta montada: la de la carpeta compartida SMB, tal

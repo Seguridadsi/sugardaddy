@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Recuperación de acceso por la MÁQUINA del nodo (login local), para cuando
  * nadie puede entrar en la consola y no hay (o no sirve) una llave de emergencia

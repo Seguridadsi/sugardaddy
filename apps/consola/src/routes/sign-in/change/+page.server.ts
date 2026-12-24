@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail, redirect } from '@sveltejs/kit';
 import { volverSeguro } from '@sugardaddy/entra';
 import {
@@ -24,7 +25,7 @@ export const load = async ({ url, cookies, locals }) => {
 	const id = await retoCambioVigente(cookies.get(COOKIE_CAMBIO));
 	const pendientes = id ? await pendientesAlEntrar(id) : null;
 	if (!pendientes) {
-		cookies.delete(COOKIE_CAMBIO, { path: '/sign-in' });
+		cookies.delete(COOKIE_CAMBIO, { path: '/', secure: true });
 		redirect(303, '/sign-in');
 	}
 	return {
@@ -42,7 +43,7 @@ export const actions = {
 		const id = await retoCambioVigente(reto);
 		const pendientes = id ? await pendientesAlEntrar(id) : null;
 		if (!id || !pendientes) {
-			cookies.delete(COOKIE_CAMBIO, { path: '/sign-in' });
+			cookies.delete(COOKIE_CAMBIO, { path: '/', secure: true });
 			return fail(400, { error: 'The change has expired. Sign in again.', correo: '' });
 		}
 		const f = await request.formData();
@@ -75,7 +76,7 @@ export const actions = {
 		/* Hecho: se gasta el reto, se cierra la cookie y ya sí se entra (el segundo factor ya pasó antes). */
 		const factor = factorRetoCambio(reto) as Factor | null;
 		cerrarRetoCambio(reto);
-		cookies.delete(COOKIE_CAMBIO, { path: '/sign-in' });
+		cookies.delete(COOKIE_CAMBIO, { path: '/', secure: true });
 		await entrar(cookies, r.identidad, factor);
 		redirect(303, volverA);
 	}

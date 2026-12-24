@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package copias saca las copias de seguridad del nodo de la máquina, al
 // almacén del cliente (docs/diseno/copias-fuera.md; plan de fortificación §8.2).
 //

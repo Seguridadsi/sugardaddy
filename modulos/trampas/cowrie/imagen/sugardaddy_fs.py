@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI) — SEN-8: identidad del sistema simulado por Cowrie,
 # derivada de una semilla propia de cada instancia, para que la trampa no se
 # reconozca por huella. De aquí salen el usuario del sistema, su hash de

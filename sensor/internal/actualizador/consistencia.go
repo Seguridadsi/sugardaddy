@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Prueba de consistencia entre dos tamaños del registro de transparencia (RFC 6962 §2.1.2,

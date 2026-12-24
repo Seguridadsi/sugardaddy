@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las copias del nodo, fuera de la máquina (docs/diseno/copias-fuera.md; plan de
  * fortificación §8.2). copia.sh las crea cada noche; el actualizador las sube al

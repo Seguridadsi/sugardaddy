@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Entrar con el proveedor de identidad DEL CLIENTE por OpenID Connect: Okta,
  * Ping, ADFS, Keycloak, Auth0, Google Workspace… (plan de fortificación §4.2).
@@ -38,7 +39,8 @@ import { loginLocalHabilitado } from './local';
 /* Lo leen también entra-propio.ts y sesion.ts (sin importar este módulo): si cambia aquí, allí. */
 export const AJUSTE_OIDC = 'oidc_propio';
 const CONTEXTO = 'oidc-propio';
-export const COOKIE_OIDC_PROPIO = 'sd_oidc_propio';
+/* `__Host-`, como COOKIE_OIDC (entra.ts): sin firmar, no la debe poder fijar otro nombre. */
+export const COOKIE_OIDC_PROPIO = '__Host-sd_oidc_propio';
 
 export type MapaRoles = Partial<Record<Rol, string[]>>;
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ninguna salida hacia un agente lleva cadenas cebo (honeytokens §3.1, mejora 14).
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que el actualizador ve de la máquina del nodo frente a su versión firmada
  * (sensor/internal/actualizador/integridad.go): cada pocos minutos manda lo que

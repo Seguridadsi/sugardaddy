@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { rango } from '@sugardaddy/canal';
 import { exigir } from '#lib/server/auth/permisos.ts';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * CON-8 del análisis de seguridad (docs/seguridad): el secreto con el que el
  * webhook de eventos firma cada envío se guarda cifrado con la clave del nodo

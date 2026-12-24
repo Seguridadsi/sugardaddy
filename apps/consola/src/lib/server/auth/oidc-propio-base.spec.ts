@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El OIDC propio contra una base de datos de verdad: guardar (pendiente, con el
  * secreto cifrado), activar tras la prueba, la identidad con roles y MFA, y que

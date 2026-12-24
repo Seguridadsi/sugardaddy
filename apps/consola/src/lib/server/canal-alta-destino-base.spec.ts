@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El alta en la Central pasa por la guarda de destinos: una dirección de metadatos
  * de la nube, de enlace local o reservada no recibe nunca el código de alta, ni

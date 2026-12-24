@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // Un bucket compatible con S3 (AWS, MinIO, Wasabi, Ceph, Cloudflare R2…), con

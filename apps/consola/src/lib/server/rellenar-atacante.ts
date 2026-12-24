@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Rellena eventos.atacante_clase y eventos.atacante en los eventos de antes de la
  * migración 0076, que se guardaron sin ellos (docs/diseno/agentes-ataque-threatdefence.md,

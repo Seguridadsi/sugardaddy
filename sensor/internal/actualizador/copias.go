@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Quitar la CA de Caddy de las copias de seguridad (docs/diseno/ca-nodo.md).
@@ -12,6 +14,13 @@ package actualizador
 // reescrita se firma con la clave de firma del nodo (clave-firma-copias), igual
 // que copia.sh firma las de age: restaurar.sh comprueba la firma antes de abrirla.
 //
+// Lo que se reescribe ahora lleva además un HMAC-SHA256 (encrypt-then-MAC): la
+// marca «SDHMAC1\n», el cuerpo de openssl enc y 32 bytes de etiqueta que cubren las
+// dos cosas, con una clave aparte derivada de clave-copias (SHA-256 de una etiqueta
+// y la clave). Se comprueba ANTES de descifrar, así que un byte cambiado se rechaza
+// sin pasar por el relleno ni por tar. Las copias de antes (sin marca) se siguen
+// leyendo, con aviso, y al reescribirlas quedan ya autenticadas.
+//
 // Una copia así ya no tiene ninguna CA con la que arrancar: se le pone la
 // propia (ca-nodo/, la raíz en ca-raiz.crt y CA_NODO=nodo en su .env), y al
 // restaurarla en otra máquina sigue valiendo la raíz que tienen los equipos.
@@ -25,11 +34,13 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path"
@@ -45,7 +56,17 @@ import (
 const (
 	iteracionesCopia = 200000
 	cabeceraSal      = "Salted__"
+	marcaHMAC        = "SDHMAC1\n"
+	etiquetaClaveMAC = "sugardaddy-backup-mac-v1\n"
+	tamEtiqueta      = sha256.Size
 )
+
+// claveMAC es la clave del HMAC: distinta de la de cifrado (que sale de PBKDF2 con
+// la sal de cada copia). restaurar.sh la calcula igual con sha256 de la misma cadena.
+func claveMAC(clave string) []byte {
+	h := sha256.Sum256([]byte(etiquetaClaveMAC + clave))
+	return h[:]
+}
 
 // claveDeCopias lee la contraseña como la lee openssl con -pass file: la
 // primera línea, sin el salto.
@@ -88,12 +109,46 @@ type descifrador struct {
 	fin     bool
 	errFin  error
 	entrada []byte
+	// Sin autenticar: la copia es del formato de antes (AES-CBC sin HMAC).
+	Legado bool
 }
 
-func nuevoDescifrador(r io.Reader, clave string) (*descifrador, error) {
+// nuevoDescifrador abre una copia. Con la marca del HMAC, la etiqueta se comprueba
+// leyendo la copia entera antes de descifrar nada.
+func nuevoDescifrador(r io.ReadSeeker, clave string) (*descifrador, error) {
 	cab := make([]byte, 16)
 	if _, err := io.ReadFull(r, cab); err != nil {
 		return nil, errors.New("not an encrypted backup")
+	}
+	var src io.Reader = r
+	legado := true
+	if string(cab[:len(marcaHMAC)]) == marcaHMAC {
+		fin, err := r.Seek(0, io.SeekEnd)
+		if err != nil || fin < int64(len(marcaHMAC)+16+tamEtiqueta) {
+			return nil, errors.New("the backup is truncated")
+		}
+		if _, err := r.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		mac := hmac.New(sha256.New, claveMAC(clave))
+		if _, err := io.CopyN(mac, r, fin-tamEtiqueta); err != nil {
+			return nil, err
+		}
+		etiqueta := make([]byte, tamEtiqueta)
+		if _, err := io.ReadFull(r, etiqueta); err != nil {
+			return nil, err
+		}
+		if !hmac.Equal(mac.Sum(nil), etiqueta) {
+			return nil, errors.New("the backup does not authenticate: it was changed, or the key is wrong")
+		}
+		if _, err := r.Seek(int64(len(marcaHMAC)), io.SeekStart); err != nil {
+			return nil, err
+		}
+		src = io.LimitReader(r, fin-int64(len(marcaHMAC))-tamEtiqueta)
+		legado = false
+		if _, err := io.ReadFull(src, cab); err != nil {
+			return nil, errors.New("not an encrypted backup")
+		}
 	}
 	if string(cab[:8]) != cabeceraSal {
 		return nil, errors.New("not an encrypted backup (no salt header)")
@@ -102,7 +157,7 @@ func nuevoDescifrador(r io.Reader, clave string) (*descifrador, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &descifrador{src: r, modo: cipher.NewCBCDecrypter(b, iv), entrada: make([]byte, 64*1024)}, nil
+	return &descifrador{src: src, modo: cipher.NewCBCDecrypter(b, iv), entrada: make([]byte, 64*1024), Legado: legado}, nil
 }
 
 func (d *descifrador) Read(p []byte) (int, error) {
@@ -151,10 +206,13 @@ func (d *descifrador) Read(p []byte) (int, error) {
 }
 
 // cifrador escribe en el formato de openssl enc; Close pone el relleno.
+// Lleva delante la marca del HMAC y detrás la etiqueta.
 type cifrador struct {
 	dst       io.Writer
 	modo      cipher.BlockMode
 	pendiente []byte
+	mac       hash.Hash
+	salida    io.Writer
 }
 
 func nuevoCifrador(w io.Writer, clave string) (*cifrador, error) {
@@ -166,10 +224,12 @@ func nuevoCifrador(w io.Writer, clave string) (*cifrador, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := w.Write(append([]byte(cabeceraSal), sal...)); err != nil {
+	mac := hmac.New(sha256.New, claveMAC(clave))
+	dst := io.MultiWriter(w, mac)
+	if _, err := dst.Write(append([]byte(marcaHMAC+cabeceraSal), sal...)); err != nil {
 		return nil, err
 	}
-	return &cifrador{dst: w, modo: cipher.NewCBCEncrypter(b, iv)}, nil
+	return &cifrador{dst: dst, modo: cipher.NewCBCEncrypter(b, iv), mac: mac, salida: w}, nil
 }
 
 func (c *cifrador) Write(p []byte) (int, error) {
@@ -192,6 +252,10 @@ func (c *cifrador) Close() error {
 	c.modo.CryptBlocks(c.pendiente, c.pendiente)
 	_, err := c.dst.Write(c.pendiente)
 	c.pendiente = nil
+	if err != nil {
+		return err
+	}
+	_, err = c.salida.Write(c.mac.Sum(nil))
 	return err
 }
 
@@ -217,6 +281,8 @@ type ResultadoCopias struct {
 	Ilegibles []string `json:"ilegibles,omitempty"`
 	// Limpias que no se pudieron firmar (sin clave-firma-copias en el nodo).
 	SinFirma []string `json:"sinFirma,omitempty"`
+	// Leídas en el formato de antes, sin HMAC: no se pudo comprobar que nadie las cambiara.
+	SinAutenticar []string `json:"sinAutenticar,omitempty"`
 }
 
 // caParaCopias son los ficheros de la CA propia que se ponen en una copia
@@ -295,10 +361,14 @@ func LimpiarCopias(dir string) (ResultadoCopias, error) {
 		return r, nil
 	}
 	for _, c := range copias {
+		legada := sinMarcaHMAC(c)
 		quitado, err := limpiarCopia(c, clave, ca)
 		if err != nil {
 			r.Ilegibles = append(r.Ilegibles, filepath.Base(c))
 			continue
+		}
+		if legada {
+			r.SinAutenticar = append(r.SinAutenticar, filepath.Base(c))
 		}
 		if quitado {
 			r.Limpias++
@@ -337,6 +407,18 @@ func firmarCopiaVieja(dir, ruta string) bool {
 	return true
 }
 
+// sinMarcaHMAC dice si una copia es del formato de antes (sin HMAC).
+func sinMarcaHMAC(ruta string) bool {
+	f, err := os.Open(ruta)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	cab := make([]byte, len(marcaHMAC))
+	_, err = io.ReadFull(f, cab)
+	return err == nil && string(cab) != marcaHMAC
+}
+
 // conCANodo es el .env de una copia con CA_NODO=nodo.
 func conCANodo(env []byte) []byte {
 	var lineas []string
@@ -364,7 +446,7 @@ func limpiarCopia(ruta, clave string, ca *caParaCopias) (bool, error) {
 		return false, err
 	}
 	defer origen.Close()
-	d, err := nuevoDescifrador(bufio.NewReader(origen), clave)
+	d, err := nuevoDescifrador(origen, clave)
 	if err != nil {
 		return false, err
 	}

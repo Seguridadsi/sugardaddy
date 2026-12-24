@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El marco de cada respuesta de la API pública v1: autenticar el token,
  * contestar en JSON con su versión, y dejar el uso en la auditoría.
@@ -20,6 +21,7 @@ import {
 	auditarUso,
 	autenticar,
 	frenoEscritura,
+	type Alcance,
 	type ContextoApi,
 	type FalloApi
 } from './tokens';
@@ -133,7 +135,7 @@ export async function servir(
 				r = errorJson(500, 'internal_error', 'Internal error.');
 			} else r = errorJson(e.estado, e.codigo, e.message);
 		}
-	await auditarUso(a.ctx, {
+	auditarUso(a.ctx, {
 		via: 'api',
 		recurso: `${event.request.method} ${event.url.pathname}${event.url.search}`.slice(0, 300),
 		estado: r.status,
@@ -224,10 +226,12 @@ export async function leerCuerpo(
 export async function servirEscritura(
 	event: Pick<RequestEvent, 'request' | 'url' | 'getClientAddress'>,
 	permitidos: readonly string[],
-	armar: (cuerpo: Record<string, string>) => Entrada
+	armar: (cuerpo: Record<string, string>) => Entrada,
+	/* Los alcances que valen para esta ruta; uno basta. */
+	alcance: Alcance | readonly Alcance[] = 'write'
 ): Promise<Response> {
 	const ip = ipDe(event);
-	const a = await autenticar(event.request, 'write', ip);
+	const a = await autenticar(event.request, alcance, ip);
 	if (!a.ok) return respuestaFallo(a.fallo);
 	let r: Response;
 	const no = rutaNoPermitida(a.ctx, event.url.pathname);
@@ -245,7 +249,7 @@ export async function servirEscritura(
 				r = errorJson(500, 'internal_error', 'Internal error.');
 			} else r = errorJson(e.estado, e.codigo, e.message);
 		}
-	await auditarUso(a.ctx, {
+	auditarUso(a.ctx, {
 		via: 'api',
 		recurso: `${event.request.method} ${event.url.pathname}`.slice(0, 300),
 		estado: r.status,
@@ -411,7 +415,7 @@ export async function servirCon(
 				r = errorJson(500, 'internal_error', 'Internal error.');
 			} else r = errorJson(e.estado, e.codigo, e.message);
 		}
-	await auditarUso(a.ctx, {
+	auditarUso(a.ctx, {
 		via: 'api',
 		recurso: `${event.request.method} ${event.url.pathname}`.slice(0, 300),
 		estado: r.status,

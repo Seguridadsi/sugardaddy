@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Qué módulos autoriza la consola (catalogo.ts → autorizados), sin tocar el
  * sistema de ficheros del catálogo: la lista la manda el panel por el ajuste

@@ -1,0 +1,17 @@
+{
+	"docker": "29.8.2",
+	"containerd": "2.4.2",
+	"runc": "1.3.6",
+	"excepciones": [
+		{
+			"id": "CVE-2026-135124",
+			"revisar": "2027-03-20",
+			"motivo": "docker cp hacia un contenedor en marcha con montajes de solo lectura. El nodo solo copia al contenedor https parado al restaurar (restaurar.sh) y sd-motor rechaza PUT /containers/{id}/archive al sensor. Arreglado en 29.10.1: subir el fijado del appliance (construir.sh + fijar-motor.sh) en la próxima tanda del appliance y quitar esta excepción."
+		},
+		{
+			"id": "CVE-2026-115538",
+			"revisar": "2027-03-20",
+			"motivo": "Solo redes overlay cifradas de Swarm con firewalld. Ni el nodo ni el appliance usan Swarm. Arreglado en 29.9.3."
+		}
+	]
+}

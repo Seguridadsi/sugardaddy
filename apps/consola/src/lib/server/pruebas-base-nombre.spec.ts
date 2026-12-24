@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un spec que usa la base de datos se llama *-base.spec.ts (vite.config.ts): esos van de uno en
  * uno porque comparten Postgres; los demás se reparten entre procesos y chocarían con ellos.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que se lee del canario (canario.ts): la última comprobación de punta a punta
  * de cada trampa, para la pestaña «Health», y sus avisos de salud. Aparte del

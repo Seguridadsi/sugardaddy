@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que el cliente decide enseñar a quien le vigila (docs/diseno/vista-soc.md): sus
  * incidentes, para que salgan en la vista del panel. Apagado por defecto. Solo el origen,

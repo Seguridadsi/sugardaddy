@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -52,6 +53,17 @@ describe('marca de tiempo', () => {
 		expect(verificarMarca(c, [], deCloud, AHORA, 'community').ok).toBe(false);
 		const deLicencias = firmar(marca(), firmanteDePrivada(licencias.privada, licencias.publica));
 		expect(verificarMarca(c, [], deLicencias, AHORA).ok).toBe(false);
+	});
+
+	it('la gracia del registro va de 0 a 72 horas, entera', () => {
+		const vale = (g: number) =>
+			verificarMarca(sinClaves, [marcas.publica], firmar(marca({ graciaRegistroHoras: g })), AHORA)
+				.ok;
+		expect(vale(24)).toBe(true);
+		expect(vale(0)).toBe(true);
+		expect(vale(73)).toBe(false);
+		expect(vale(-1)).toBe(false);
+		expect(vale(1.5)).toBe(false);
 	});
 
 	it('no vale tocada, eterna, del futuro ni con una edición rara', () => {

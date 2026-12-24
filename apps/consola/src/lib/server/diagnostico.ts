@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El paquete de diagnóstico para soporte (Ajustes → Diagnostics): recoge de la base
  * lo mínimo para que alguien de soporte entienda en qué estado está un nodo sin
@@ -59,6 +60,7 @@ export async function recogerDiagnostico(): Promise<EntradaDiagnostico> {
 		},
 		sensores: sensores.map((x) => ({
 			id: x.id,
+			nombre: x.nombre,
 			remoto: x.remoto,
 			entorno: x.entorno,
 			retirado: x.retirado,
@@ -78,6 +80,7 @@ export async function recogerDiagnostico(): Promise<EntradaDiagnostico> {
 		muestras,
 		trampas: trampas.map((t) => ({
 			id: t.id,
+			nombre: t.nombre,
 			modulo: t.modulo,
 			tipo: t.tipo,
 			sensor: t.sensor,
@@ -112,10 +115,10 @@ export async function recogerDiagnostico(): Promise<EntradaDiagnostico> {
 }
 
 /* El fichero, listo para descargar, y su hash; queda en la auditoría. */
-export async function generarDiagnostico(quien: string) {
-	const cuerpo = serializarDiagnostico(armarDiagnostico(await recogerDiagnostico()));
+export async function generarDiagnostico(quien: string, nombres = false) {
+	const cuerpo = serializarDiagnostico(armarDiagnostico(await recogerDiagnostico(), { nombres }));
 	const sha256 = createHash('sha256').update(cuerpo).digest('hex');
-	await auditar(quien, ACCION_DIAGNOSTICO, { bytes: Buffer.byteLength(cuerpo), sha256 });
+	await auditar(quien, ACCION_DIAGNOSTICO, { bytes: Buffer.byteLength(cuerpo), sha256, nombres });
 	return { cuerpo, sha256 };
 }
 

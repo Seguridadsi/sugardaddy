@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail } from '@sveltejs/kit';
 import { tipoDeServicio } from '@sugardaddy/estilo/pictogramas';
 import { exigir } from '#lib/server/auth/permisos.ts';

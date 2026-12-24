@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El SBOM firmado de una imagen, leído del registro (docs/administrador/publicar/atestaciones.md).
  * Cada imagen de Cloud lleva junto a ella, en la etiqueta sha256-<huella>.att, sus atestaciones

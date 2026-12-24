@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package despliegue
 
 import (
@@ -103,5 +105,33 @@ func TestPrepararRegistrosLaCreaSdMotor(t *testing.T) {
 	}
 	if fi, _ := os.Lstat(filepath.Join(reg, "t2")); fi.Mode().Perm() != 0o700 {
 		t.Fatalf("la que ya existe no se toca: %v", fi.Mode())
+	}
+}
+
+// La carpeta de registros de una trampa lleva setgid: lo que crea la trampa (con su
+// usuario, en 0640) es del grupo del sensor, que lo lee por el grupo; otros, no. Una
+// que ya existía con la forma de antes (1777, del sensor) lo gana al desplegar.
+func TestPrepararRegistrosConSetgid(t *testing.T) {
+	datos := t.TempDir()
+	o := Opciones{Datos: datos}
+	if err := prepararRegistros(o, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	quiere := os.ModeDir | os.ModeSticky | os.ModeSetgid | 0o777
+	if fi, _ := os.Lstat(filepath.Join(datos, "registros", "t1")); fi == nil || fi.Mode() != quiere {
+		t.Fatalf("la nueva: %v", fi)
+	}
+	vieja := filepath.Join(datos, "registros", "t2")
+	if err := os.Mkdir(vieja, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(vieja, 0o777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepararRegistros(o, "t2"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(vieja); fi == nil || fi.Mode() != quiere {
+		t.Fatalf("la de antes: %v", fi)
 	}
 }

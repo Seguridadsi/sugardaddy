@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La infraestructura que el atacante nos da sin querer (idea 7 de
  * docs/diseno/honey-artex.md): de todo lo que escribe en una trampa, los campos

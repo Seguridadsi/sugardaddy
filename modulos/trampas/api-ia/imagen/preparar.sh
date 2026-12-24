@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Prepara el contexto con el que se construye nuestra imagen de la trampa de
 # API de IA. El código es PROPIO (no se clona nada de fuera): se copian

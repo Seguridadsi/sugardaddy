@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Lo que no existe en la API, en JSON como el resto: no la página de error de la consola. */
 import { errorJson } from '#lib/server/api/http.ts';
 

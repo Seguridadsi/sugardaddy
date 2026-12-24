@@ -204,7 +204,7 @@ the backups folder in place.
 
 ## License
 
-The code in this repository is released under **AGPL-3.0-only** (SPDX: `AGPL-3.0-only`; see [LICENSE](LICENSE)). The
+The code in this repository is released under **AGPL-3.0-only** (SPDX: `AGPL-3.0-only`; see [LICENSE](LICENSE) and [NOTICE](NOTICE), which also tells where to get the source of the GPL software inside the images). The
 images of the registration decoys are closed-source and are not covered by that license. The
 name "Sugardaddy", the logo and the bee are trademarks of SeguridadSI and are not covered either.
 

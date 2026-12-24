@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que un nodo enseña a quien le vigila, con el latido de verdad y un panel de mentira:
  * apagado no sube nada; encendido, solo lo que toca y sin nada del atacante; lo que no llega

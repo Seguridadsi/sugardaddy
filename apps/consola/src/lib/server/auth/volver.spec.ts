@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Adónde se vuelve tras entrar (volverSeguro, @sugardaddy/entra): solo a rutas
  * de la propia consola o del panel, también con lo que el navegador quita al

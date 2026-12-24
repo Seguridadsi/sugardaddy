@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las líneas del mapa del despliegue: de las cajas que mide la página a los
  * trazos del SVG. Es un árbol, así que nunca se cruzan: la consola arriba, una

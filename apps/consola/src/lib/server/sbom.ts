@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los SBOM de lo que este nodo tiene instalado, para que el cliente los baje desde su
  * consola (docs/administrador/publicar/atestaciones.md). Las imágenes salen de la versión

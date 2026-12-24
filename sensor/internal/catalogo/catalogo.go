@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package catalogo es lo único que el sensor puede arrancar (SEN-3,
 // docs/diseno/claves-y-catalogo.md): las huellas de los manifiestos de cada módulo que
 // trae la versión firmada instalada. El actualizador deja esa versión tal cual en la
@@ -189,10 +191,10 @@ func (c *Catalogo) Llamadas(modulo, arq string) []string {
 	return c.release.ListaSeccomp(modulo, arq)
 }
 
-// PartnerRetirado: si la versión firmada retira el certificado de partner con esa huella
+// PartnerRetirado: si la lista de revocación de la versión firmada retira el certificado de partner con esa huella
 // (HuellaDelegacion). Con el catálogo nil, nada está retirado.
 func (c *Catalogo) PartnerRetirado(huella string) bool {
-	return c != nil && huella != "" && slices.Contains(c.release.PartnersRetirados, huella)
+	return c != nil && c.release.Revocado(huella)
 }
 
 // Motivo dice por qué no se puede arrancar esa trampa ("" si se puede). Con el catálogo

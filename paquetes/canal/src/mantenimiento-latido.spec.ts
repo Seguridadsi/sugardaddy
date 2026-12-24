@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Lo que el panel acepta de la ventana de mantenimiento del latido (puro). */
 import { describe, expect, it } from 'vitest';
 import { enMantenimiento, leerMantenimientoLatido } from './index.ts';

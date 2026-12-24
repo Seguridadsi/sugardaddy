@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La lista global con respuesta condicional. La central responde a /api/nodo/lista con un ETag
  * y contesta 304 a quien le manda el de la última que aplicó, sin lista ni firma que verificar

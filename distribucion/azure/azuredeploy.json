@@ -5,7 +5,7 @@
 		"_generator": {
 			"name": "bicep",
 			"version": "0.47.16.16243",
-			"templateHash": "17889026913642512490"
+			"templateHash": "12923980711504441966"
 		}
 	},
 	"parameters": {
@@ -63,7 +63,7 @@
 		}
 	},
 	"variables": {
-		"$fxv#0": "#!/bin/bash\n# La ejecuta la extensión CustomScript de la VM de Azure (main.bicep): instala la última\n# Community FIRMADA. Si falla, sale con error y el despliegue del portal lo enseña.\n# Lo que imprime se ve en el portal: la contraseña inicial NO sale por aquí, solo al registro.\nset -euo pipefail\nREGISTRO=/var/log/sugardaddy-install.log\ninstall -m 600 /dev/null \"$REGISTRO\"\ntrap 'echo \"Sugardaddy could not be installed. Last lines of $REGISTRO:\" >&4; grep -v -i \"password\\|emergency code\" \"$REGISTRO\" | tail -25 >&4' ERR\nexec 3>&1 4>&2 >>\"$REGISTRO\" 2>&1\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -qq\napt-get install -y -qq git python3 openssl\nrm -rf /opt/sugardaddy-src\ngit clone --filter=blob:none https://github.com/Seguridadsi/sugardaddy.git /opt/sugardaddy-src\ncd /opt/sugardaddy-src\n# El código de la versión firmada, no el último de main: entre subir una versión y firmarla\n# pasan horas, y en ese rato main lleva una versión que aún no tiene imágenes firmadas.\ngit checkout -q \"$(git log -1 --format=%H -- ultima-community.json)\"\nbash despliegue/nodo/imagenes-firmadas.sh || { echo \"The signed Community version could not be verified.\"; false; }\nLOGIN_LOCAL=1 bash despliegue/nodo/instalar.sh /opt/sugardaddy azure-node '__EMPRESA__' '__DOMINIO__'\necho \"Sugardaddy $(cat despliegue/nodo/VERSION) installed: https://__DOMINIO__\" >&3\n",
+		"$fxv#0": "#!/bin/bash\n# SPDX-License-Identifier: AGPL-3.0-only\n# La ejecuta la extensión CustomScript de la VM de Azure (main.bicep): instala la última\n# Community FIRMADA. Si falla, sale con error y el despliegue del portal lo enseña.\n# Lo que imprime se ve en el portal: la contraseña inicial NO sale por aquí, solo al registro.\nset -euo pipefail\nREGISTRO=/var/log/sugardaddy-install.log\ninstall -m 600 /dev/null \"$REGISTRO\"\ntrap 'echo \"Sugardaddy could not be installed. Last lines of $REGISTRO:\" >&4; grep -v -i \"password\\|emergency code\" \"$REGISTRO\" | tail -25 >&4' ERR\nexec 3>&1 4>&2 >>\"$REGISTRO\" 2>&1\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -qq\napt-get install -y -qq git python3 openssl\nrm -rf /opt/sugardaddy-src\ngit clone --filter=blob:none https://github.com/Seguridadsi/sugardaddy.git /opt/sugardaddy-src\ncd /opt/sugardaddy-src\n# El código de la versión firmada, no el último de main: entre subir una versión y firmarla\n# pasan horas, y en ese rato main lleva una versión que aún no tiene imágenes firmadas.\ngit checkout -q \"$(git log -1 --format=%H -- ultima-community.json)\"\nbash despliegue/nodo/imagenes-firmadas.sh || { echo \"The signed Community version could not be verified.\"; false; }\nLOGIN_LOCAL=1 bash despliegue/nodo/instalar.sh /opt/sugardaddy azure-node '__EMPRESA__' '__DOMINIO__'\necho \"Sugardaddy $(cat despliegue/nodo/VERSION) installed: https://__DOMINIO__\" >&3\n",
 		"nombre": "[toLower(parameters('vmName'))]",
 		"etiquetaDns": "[toLower(format('{0}-{1}', take(variables('nombre'), 40), uniqueString(resourceGroup().id, variables('nombre'))))]",
 		"fqdn": "[format('{0}.{1}.cloudapp.azure.com', variables('etiquetaDns'), parameters('location'))]",

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La lista global con respuesta condicional, contra una base de verdad (DATABASE_URL del
  * entorno o de .env; si no hay, se salta) y una central simulada: 200 con ETag, 304, sin ETag

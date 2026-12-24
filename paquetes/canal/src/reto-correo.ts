@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La prueba de trabajo de los caminos abiertos que mandan correo (hallazgos C50 y
  * V17 de la auditoría de código del 2026-11-27): el registro de Community, la baja

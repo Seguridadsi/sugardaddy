@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El detalle de los eventos que sube el nodo al panel si el administrador lo ha encendido
  * en Settings (ajuste `compartir-detalle`, apagado de serie): cada evento con su contenido

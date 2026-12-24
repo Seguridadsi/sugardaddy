@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ajustes → Diagnostics: el paquete de diagnóstico para soporte
  * (lib/server/diagnostico.ts). Qué lleva, qué no y las descargas anteriores. La

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Estadísticas de uso anónimas de Community: el embudo medido (Kino, 2026-11-28,
  * docs/diseno/estadisticas-uso.md).

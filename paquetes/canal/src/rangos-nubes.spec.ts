@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { motivoNoCompartible, nubeDeIp } from './index.ts';
 import { RANGOS_NUBES } from './rangos-nubes-datos.ts';

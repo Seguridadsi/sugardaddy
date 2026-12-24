@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { redirect } from '@sveltejs/kit';
 import {
 	CONTEXTO_AUTH,
@@ -9,6 +10,7 @@ import {
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { COOKIE_OIDC } from '#lib/server/auth/entra.ts';
 import { configActiva, configPropia } from '#lib/server/auth/entra-propio.ts';
+import { origenDePeticion } from '#lib/server/origen-peticion.ts';
 
 /*
  * Ida a Microsoft. Con ?probar, un administrador ya dentro prueba el Entra
@@ -18,7 +20,7 @@ import { configActiva, configPropia } from '#lib/server/auth/entra-propio.ts';
  * autenticación que se quiera usar (?contexto=c1): solo se guarda si el token
  * vuelve con MFA.
  */
-export const GET = async ({ url, cookies, locals }) => {
+export const GET = async ({ url, request, cookies, locals }) => {
 	const probar = url.searchParams.has('probar');
 	if (probar) exigir(locals, 'ajustes');
 	else if (locals.usuario) redirect(303, '/');
@@ -48,10 +50,15 @@ export const GET = async ({ url, cookies, locals }) => {
 		}),
 		{ path: '/', httpOnly: true, sameSite: 'lax', secure: true, maxAge: 600 }
 	);
+	/*
+	 * La vuelta, al nombre por el que se ha entrado (el público del nodo o el de siempre):
+	 * la cookie de arriba es de ese nombre. Tiene que estar en la app de Entra.
+	 */
+	const origen = await origenDePeticion({ url, request });
 	redirect(
 		303,
 		await urlDeAutorizacion(config, {
-			redirectUri: `${url.origin}/auth/callback`,
+			redirectUri: `${origen}/auth/callback`,
 			estado,
 			nonce,
 			verificador

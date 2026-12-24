@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La máquina del nodo (docs/diseno/cortafuegos-anfitrion.md, plan de fortificación
  * §1.1, §1.3, §1.5 y §1.6).

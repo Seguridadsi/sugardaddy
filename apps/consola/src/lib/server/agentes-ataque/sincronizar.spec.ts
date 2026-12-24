@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La renovación de las listas de ThreatDefence entre versiones, sin base: los ajustes y la
  * auditoría van a memoria (_probar). Firma mala, lista vieja, demasiado grande, sin conexión,

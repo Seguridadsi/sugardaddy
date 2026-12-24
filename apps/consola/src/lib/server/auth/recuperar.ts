@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «¿Has olvidado la contraseña?» del login local: un código de 6 cifras al
  * correo de recuperación del usuario. El nodo genera el código y guarda solo su

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La licencia de las trampas de pago (docs/diseno/licencias-de-pago.md).
  *

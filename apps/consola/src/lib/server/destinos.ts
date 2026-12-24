@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Destinos: los sitios donde se pone algo (docs/diseno/modulo-despliegue.md
  * §5). Una máquina con sensor se crea con su sensor (crearSensor); el resto

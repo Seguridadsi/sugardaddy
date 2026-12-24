@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El paquete de diagnóstico contra Postgres (diagnostico.ts): con una base que tiene
  * eventos de un atacante, credenciales capturadas, trampas con parámetros secretos y

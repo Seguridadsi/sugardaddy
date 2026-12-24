@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El equipo que puso la baliza, si su URL lo lleva: las trampas que reparte Intune
  * (intune@1, docs/diseno/intune.md) añaden /d/<nombre del equipo> tras el token, y el relé

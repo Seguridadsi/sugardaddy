@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Revisión de accesos de la consola (plan de fortificación §4.6, ver
  * lib/revision-accesos.ts para las reglas):
@@ -14,7 +15,7 @@
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema as s } from './db';
 import { auditar } from './consultas';
-import { revocarTokensApiDeOid } from './auth/revocar-tokens';
+import { revocarTokensApiDeOid, tokensVivosDeOid } from './auth/revocar-tokens';
 import {
 	DIAS_INACTIVIDAD_POR_DEFECTO,
 	aDesactivar,
@@ -149,21 +150,41 @@ export async function desactivarInactivas(ahora = Date.now()) {
 	return fuera.length;
 }
 
-export type ResultadoCuenta = { ok: true } | { ok: false; error: string };
+export type TokenAfectado = { id: string; nombre: string; tipo: string };
+export type ResultadoCuenta = { ok: true } | { ok: false; error: string; tokens?: TokenAfectado[] };
 
-export async function desactivar(quien: string, oid: string): Promise<ResultadoCuenta> {
+/*
+ * Con tokens de API vivos, desactivar pide antes la confirmación (`confirmaTokens`): sin ella
+ * no se toca nada y se devuelve qué tokens se revocarán. Con ella, quedan en la auditoría.
+ */
+export async function desactivar(
+	quien: string,
+	oid: string,
+	confirmaTokens = false
+): Promise<ResultadoCuenta> {
 	const filas = await cuentas();
 	const c = filas.find((f) => f.oid === oid);
 	if (!c) return { ok: false, error: 'That account is not in the list.' };
 	if (c.desactivada) return { ok: false, error: 'That account is already disabled.' };
 	if (esUltimoAdmin(filas.map(comoCuenta), oid))
 		return { ok: false, error: 'This is the last active administrator: it cannot be disabled.' };
+	const tokens = await tokensVivosDeOid(oid);
+	if (tokens.length && !confirmaTokens)
+		return {
+			ok: false,
+			error: `Disabling this account will revoke ${tokens.length} API ${tokens.length === 1 ? 'token' : 'tokens'}. Confirm to continue.`,
+			tokens
+		};
 	await db
 		.update(s.usuariosAcceso)
 		.set({ desactivada: new Date(), desactivadaPor: quien, motivo: 'manual' })
 		.where(eq(s.usuariosAcceso.oid, oid));
 	await cerrarSesiones(oid);
-	await auditar(quien, 'user disabled', { usuario: c.correo, oid });
+	await auditar(quien, 'user disabled', {
+		usuario: c.correo,
+		oid,
+		tokensRevocados: tokens.map((x) => ({ id: x.id, nombre: x.nombre, tipo: x.tipo }))
+	});
 	/*
 	 * Sus tokens personales y las cuentas de servicio de las que es propietario se
 	 * revocan de verdad: si no, quien se va guarda el secreto de una y sigue

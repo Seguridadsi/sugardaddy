@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Poner un borrador ya validado por el alta normal, pieza a pieza. Lo usan
  * aprobar una petición (peticiones.ts, con el administrador como quien la

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Qué direcciones no entran nunca en la lista común (docs/diseno/frenos-del-nodo.md, R1-B y
  * R3-C del análisis del 2026-11-14). Lo comprueban el panel antes de propagar y el nodo antes

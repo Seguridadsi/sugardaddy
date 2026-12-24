@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package estado guarda lo poco que el sensor tiene que recordar entre
 // arranques: por dónde va leyendo cada registro, el último hash de su cadena
 // y hasta dónde ha entregado. Si se pierde, la cadena se rompe y la consola

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Tokens de la API pública y del MCP de control (D8). Van en las dos ediciones
  * (Kino, 2026-11-28); construir-community.sh solo quita lo que se apoya en piezas
@@ -54,6 +55,7 @@ import { entradaValida } from '../acceso';
 import { normalizarIp } from '../buscar-ip';
 import { quitarDeCentral } from './push-central';
 import { leerHerramientas } from './herramientas';
+import { anotarUso } from './uso-api';
 
 /* Quitar de la central, por detrás: revocar no espera a la red (lo que no llegue se reintenta). */
 const soltarDeCentral = (pushTokens: string[]) =>
@@ -77,6 +79,13 @@ const soltarDeCentral = (pushTokens: string[]) =>
  * token robado no puede apagar la detección.
  */
 /*
+ * «test» (Kino, 2026-12-20) deja una sola cosa: probar una trampa con el toque
+ * inocuo (probar-decoy.ts), para un agente que solo verifica
+ * cobertura y no debe poder cerrar alertas. «write» sigue dándola (ya la daba
+ * antes): no se rompe ningún token. Como el alcance es una lista JSON, no hay
+ * migración. Un token con «write» no necesita «test» y no se le añade.
+ */
+/*
  * «deploy» (Kino, 2026-11-28) se añade aparte, solo si quien lo crea lo marca,
  * y SOLO en un token personal: despliega trampas sin aprobación
  * (deploy_decoys, desplegar.ts), con las mismas comprobaciones que aprobar una
@@ -86,7 +95,7 @@ const soltarDeCentral = (pushTokens: string[]) =>
  * administradores por sus salidas. Desplegar solo añade trampas: no quita,
  * para ni cambia ninguna, ni toca ajustes.
  */
-export const ALCANCES = ['read', 'propose', 'write', 'deploy'] as const;
+export const ALCANCES = ['read', 'propose', 'write', 'test', 'deploy'] as const;
 export type Alcance = (typeof ALCANCES)[number];
 export const esAlcance = (x: unknown): x is Alcance =>
 	typeof x === 'string' && (ALCANCES as readonly string[]).includes(x);
@@ -115,6 +124,9 @@ export const GRACIAS_ROTAR_HORAS = [0, 24] as const;
 /* La huella de un secreto de cuenta de servicio, distinta de la de un token personal. */
 export const PREFIJO_HUELLA_SERVICIO = 'svc:';
 export const huellaServicio = (t: string) => PREFIJO_HUELLA_SERVICIO + hashToken(t);
+/* Una cuenta de servicio con «write» sin redes de origen no escribe. */
+export const SIN_REDES_ESCRIBE =
+	'A service account with the write scope needs at least one source address or network.';
 /* Desde cuántos días antes de caducar se avisa en la lista. */
 export const AVISO_CADUCIDAD_DIAS = 7;
 
@@ -148,15 +160,17 @@ export type Creador = {
 
 export type ResultadoCrear = { ok: true; token: string; id: string } | { ok: false; error: string };
 
-/* Lectura siempre; proponer, escribir y desplegar, solo si quien lo crea lo marca. */
+/* Lectura siempre; proponer, escribir, probar y desplegar, solo si quien lo crea lo marca. */
 const alcanceDe = (d: {
 	proponer?: boolean;
 	escribir?: boolean;
+	probar?: boolean;
 	desplegar?: boolean;
 }): Alcance[] => [
 	'read',
 	...(d.proponer ? (['propose'] as const) : []),
 	...(d.escribir ? (['write'] as const) : []),
+	...(d.probar && !d.escribir ? (['test'] as const) : []),
 	...(d.desplegar ? (['deploy'] as const) : [])
 ];
 
@@ -178,9 +192,12 @@ const prefijoDe = (token: string) => token.slice(0, PREFIJO.length + 6);
 
 type DatosToken = {
 	nombre: string;
-	caducaDias: number | null;
+	/* Siempre caduca, también el de un creador local (auditoría 2026-11-26, ZC-5). */
+	caducaDias: number;
 	proponer?: boolean;
 	escribir?: boolean;
+	/* Solo probar trampas (alcance «test»); sin efecto si ya lleva «write». */
+	probar?: boolean;
 	/* Desplegar sin aprobación: solo en un token personal, y con caducidad. */
 	desplegar?: boolean;
 	/* Solo estas herramientas, dentro de su alcance (herramientas.ts); null o sin poner: todas. */
@@ -203,20 +220,11 @@ export async function comprobarCrearToken(
 	const nombre = datos.nombre.trim();
 	if (!nombre || nombre.length > MAX_NOMBRE)
 		return `Give the token a name (up to ${MAX_NOMBRE} characters).`;
-	if (
-		datos.caducaDias !== null &&
-		!(CADUCIDADES_DIAS as readonly number[]).includes(datos.caducaDias)
-	)
+	if (!(CADUCIDADES_DIAS as readonly number[]).includes(datos.caducaDias))
 		return 'Choose one of the expiry options.';
-	if (
-		!esCreadorLocal(u.oid) &&
-		(datos.caducaDias === null || datos.caducaDias > CADUCIDAD_MAX_ENTRA_DIAS)
-	)
+	if (!esCreadorLocal(u.oid) && datos.caducaDias > CADUCIDAD_MAX_ENTRA_DIAS)
 		return `Tokens created with a Microsoft Entra account must expire within ${CADUCIDAD_MAX_ENTRA_DIAS} days.`;
-	if (
-		datos.desplegar &&
-		(datos.caducaDias === null || datos.caducaDias > CADUCIDAD_MAX_DESPLEGAR_DIAS)
-	)
+	if (datos.desplegar && datos.caducaDias > CADUCIDAD_MAX_DESPLEGAR_DIAS)
 		return `A token that deploys without approval must expire within ${CADUCIDAD_MAX_DESPLEGAR_DIAS} days.`;
 	const activos = await db
 		.select({ id: s.tokensApi.id })
@@ -246,8 +254,7 @@ export async function crearToken(
 	if (!hs.ok) return hs;
 	const nombre = datos.nombre.trim();
 	const token = nuevoSecreto();
-	const caduca =
-		datos.caducaDias === null ? null : new Date(ahora.getTime() + datos.caducaDias * 86_400_000);
+	const caduca = new Date(ahora.getTime() + datos.caducaDias * 86_400_000);
 	const [f] = await db
 		.insert(s.tokensApi)
 		.values({
@@ -269,7 +276,7 @@ export async function crearToken(
 		nombre,
 		alcance,
 		herramientas: hs.herramientas,
-		caduca: caduca?.toISOString() ?? null
+		caduca: caduca.toISOString()
 	});
 	return { ok: true, token, id: f.id };
 }
@@ -312,6 +319,7 @@ export async function crearCuentaServicio(
 		caducaDias: number;
 		proponer?: boolean;
 		escribir?: boolean;
+		probar?: boolean;
 		redes?: string;
 		herramientas?: string[] | null;
 	},
@@ -335,6 +343,8 @@ export async function crearCuentaServicio(
 		};
 	const r = leerRedes(datos.redes ?? '');
 	if (!r.ok) return r;
+	/* Una cuenta que escribe no tiene a nadie detrás en cada petición: solo vale desde las redes que se le dan. */
+	if (alcance.includes('write') && !r.redes.length) return { ok: false, error: SIN_REDES_ESCRIBE };
 	const activas = await db
 		.select({ id: s.tokensApi.id, nombre: s.tokensApi.nombre })
 		.from(s.tokensApi)
@@ -720,7 +730,8 @@ async function filaDe(token: string, ahora: Date) {
  */
 export async function autenticar(
 	request: Request,
-	alcance: Alcance,
+	/* Uno de estos basta (la prueba de una trampa vale con «write» o con «test»). */
+	alcance: Alcance | readonly Alcance[],
 	ip: string | null,
 	ahora = new Date()
 ): Promise<{ ok: true; ctx: ContextoApi } | { ok: false; fallo: FalloApi }> {
@@ -792,13 +803,20 @@ export async function autenticar(
 				reintentar: 60
 			}
 		};
-	if (!f.alcance.includes(alcance))
+	/* Las de servicio con «write» y sin redes (las de antes de exigirlas) leen, pero no escriben. */
+	const alcances =
+		f.tipo === 'servicio' && !f.redes?.length ? f.alcance.filter((x) => x !== 'write') : f.alcance;
+	const piden = typeof alcance === 'string' ? [alcance] : alcance;
+	if (!piden.some((a) => alcances.includes(a)))
 		return {
 			ok: false,
 			fallo: {
 				estado: 403,
 				codigo: 'insufficient_scope',
-				mensaje: `This token lacks the ${alcance} scope.`
+				mensaje:
+					piden.includes('write') && f.alcance.includes('write') && !alcances.includes('write')
+						? SIN_REDES_ESCRIBE
+						: `This token lacks the ${piden.join(' or ')} scope.`
 			}
 		};
 	await db
@@ -810,7 +828,7 @@ export async function autenticar(
 		ctx: {
 			tokenId: f.id,
 			nombre: f.nombre,
-			alcance: f.alcance,
+			alcance: alcances,
 			herramientas: f.herramientas ?? null,
 			tipo: f.tipo,
 			creadorOid: f.creadorOid,
@@ -822,10 +840,10 @@ export async function autenticar(
 	};
 }
 
-/* Cada uso, a la auditoría: qué se pidió y con qué token, nunca el token. */
-export async function auditarUso(
+/* Cada uso, a la auditoría: qué se pidió y con qué token, nunca el token. Agregado por minuto (uso-api.ts). */
+export function auditarUso(
 	ctx: ContextoApi,
 	detalle: { via: 'api' | 'mcp'; recurso: string; estado: number; ip: string | null }
 ) {
-	await auditar(ctx.quien, 'API request', { token: ctx.tokenId, ...detalle });
+	anotarUso(ctx, detalle);
 }

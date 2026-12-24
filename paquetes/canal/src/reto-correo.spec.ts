@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buscarNonce, cumpleReto, leerReto, resolverReto, sha256 } from './reto-correo.ts';

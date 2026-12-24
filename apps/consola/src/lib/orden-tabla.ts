@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ordenar una tabla por varias columnas a la vez. El orden es una lista de
  * claves: la primera manda y las siguientes deshacen los empates.

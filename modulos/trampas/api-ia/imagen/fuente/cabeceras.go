@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // Pieza COPIADA tal cual en cada trampa web que guarda los nombres de las

@@ -1,7 +1,7 @@
 {
 	"amd64": {
-		"etiqueta": "3.1.2-sd23",
-		"fecha": "2026-12-11",
+		"etiqueta": "3.1.2-sd24",
+		"fecha": "2026-12-22",
 		"llamadas": [
 			"accept4",
 			"access",

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error } from '@sveltejs/kit';
 import { puertosPublicados, tipoEvento, validarParametros } from '@sugardaddy/contrato';
 import type { CargaContenedor } from '@sugardaddy/contrato';

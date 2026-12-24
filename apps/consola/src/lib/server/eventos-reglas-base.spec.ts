@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Perfil de una IP, CRUD de reglas de triaje y aplicación del triaje automático,
  * contra Postgres de verdad (lo que las agregaciones y el onConflictDoNothing no

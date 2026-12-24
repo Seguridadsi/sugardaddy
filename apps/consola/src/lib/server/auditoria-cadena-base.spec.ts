@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La auditoría inmutable contra una base de verdad (migración 0058). DATABASE_URL
  * (del entorno o de .env); si no hay, se salta.

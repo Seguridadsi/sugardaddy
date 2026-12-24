@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El catálogo con su ficha y si este nodo puede desplegar cada trampa
  * (lib/server/api/investigar.ts). ?type=service|file|token|identity&available_only=true

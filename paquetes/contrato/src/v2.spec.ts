@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -346,8 +347,13 @@ describe('manifiesto v2: lo que se rechaza', () => {
 		const conDefault = credencial();
 		conDefault.parametros.properties.usuario.default = 'svc_backup';
 		expect(errores(conDefault)).toEqual([
-			'parametros.usuario: x-aleatorio no admite default (la consola propone un valor distinto en cada trampa)'
+			"parametros.usuario: x-aleatorio solo admite default '' (la consola propone un valor distinto en cada trampa)"
 		]);
+		/* El vacío sí: es el de las trampas puestas antes de que el módulo tuviera el parámetro. */
+		const conVacio = credencial();
+		conVacio.parametros.properties.usuario.default = '';
+		conVacio.parametros.properties.usuario.pattern = '^([a-z_][a-z0-9_-]{2,31})?$';
+		expect(errores(conVacio)).toEqual([]);
 		const conEspacio = credencial();
 		conEspacio.parametros.properties.usuario['x-aleatorio'].bases.push('svc backup');
 		expect(errores(conEspacio)).toEqual([

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El código de emergencia contra una base de datos de verdad: el que crea el
  * instalador (scripts/codigo-emergencia.mjs) entra por la consola, vale una vez,

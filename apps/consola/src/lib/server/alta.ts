@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Poner y modificar una trampa con el elector (docs/diseno/modulo-despliegue.md
  * §7.3, pasos 9 y 11). El alta tiene dos pasos: «¿dónde?», cada destino activo
@@ -10,6 +11,7 @@
  * una a mano (manual@1) se guarda con sus pasos, generados con los datos del
  * destino y de la trampa a la que apunta.
  */
+import { avisoMarcaExpuesta } from '#lib/marca-fabricante.ts';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	EJECUTORES,
@@ -282,11 +284,15 @@ export async function formaEn(h: Honeycosa, destino: string, preferida?: string)
 		destino: resumenDestino(f, d),
 		eleccion,
 		bloqueo: via ? bloqueoDeAlta(via.ejecutor, d) : null,
+		/* Marca de fabricante de cara a internet: avisa, no impide. */
+		marca: avisoMarcaExpuesta(h.id, f.sensor?.entorno),
 		manifiesto,
 		pasos: via?.ejecutor === 'manual@1' ? pasosDeVia(h, via) : null,
 		objetivos: { ...opcionesDeObjetivo(h, contexto.trampas), ...(await opcionesDeProducto(h)) },
 		/* Las direcciones de esa máquina entre las que elegir dónde escucha; vacía si no se elige. */
-		direcciones: via ? direccionesParaElegir(via, d) : []
+		direcciones: via ? direccionesParaElegir(via, d) : [],
+		/* A qué receptor de balizas puede apuntar el documento; null si solo hay un camino. */
+		receptores: null as { defecto: string; opciones: { valor: string; texto: string }[] } | null
 	};
 }
 
@@ -502,9 +508,7 @@ async function conPasos(
 		senalTrampa = o.id;
 	} else if (fuente.tipo === 'rele') {
 		/*
-		 * Una baliza de fichero la recibe el sensor con el receptor del nodo, que
-		 * puede no ser el del destino donde se deja el documento (un fileserver
-		 * sin sensor). Su señal la recibe ese sensor.
+		 * Una baliza de fichero la recibe el sensor con el receptor del nodo.
 		 */
 		const r = await receptorDelNodo(tx);
 		if (!r) return fallo(['This node has no deployed and verified beacon receiver.']);
@@ -540,6 +544,8 @@ export async function darDeAlta(
 		plantilla?: string;
 		/* La dirección de la máquina en la que se publica (contenedor); sin ella, en todas. */
 		escucha?: string | null;
+		/* A qué receptor apunta un documento con baliza (una trampa receptora o RECEPTOR_RELE); sin él, el de serie. */
+		receptor?: string | null;
 	}
 ): Promise<'creada' | 'con-pasos' | FalloAlta> {
 	const h = v.honeycosa;

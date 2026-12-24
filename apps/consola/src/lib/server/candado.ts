@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El candado de licencia en la consola (capa 4, defensa en profundidad): qué
  * trampas de PAGO cubre la licencia que llegó del panel. La de verdad está
@@ -22,6 +23,7 @@ import {
 	huellaTexto,
 	licenciaDeRegistro,
 	licenciaFunciona,
+	delegacionRevocada,
 	licenciaPermite,
 	revocacionDe,
 	verificarLicencia,
@@ -33,7 +35,9 @@ import {
 import { env } from '#lib/server/entorno.ts';
 import { esDePartner } from './catalogo-partner';
 import { confianza } from './claves';
+import { estadosVisibles } from './colocacion';
 import { db, schema as s } from './db';
+import { revocadosVigentes } from './revocados';
 import { esCommunity } from './edicion';
 import { esDePago, esDeRegistro } from './modulos-gratis';
 
@@ -41,6 +45,29 @@ import { esDePago, esDeRegistro } from './modulos-gratis';
 export async function licenciaGuardada(): Promise<LicenciaFirmada | null> {
 	const [f] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'licencia'));
 	return (f?.valor as LicenciaFirmada | undefined) ?? null;
+}
+
+/* Los estados en los que una trampa corre (colocacion.ts): puesta, comprobada o degradada. */
+const CORRE = new Set(['colocada', 'comprobada', 'degradada']);
+
+/*
+ * Lo que va en el latido sobre la licencia (aud. 14-nov R9): su huella (sha256 del texto
+ * firmado, la que nombra una revocación) y qué módulos de pago corren aquí. Nada del cliente.
+ * El panel ve así la misma licencia en dos nodos. Sin licencia ni módulos de pago, nada.
+ */
+export async function licenciaParaLatido() {
+	const lic = await licenciaGuardada();
+	const estados = await estadosVisibles();
+	const filas = await db.select({ id: s.trampas.id, modulo: s.trampas.modulo }).from(s.trampas);
+	const modulos = [
+		...new Set(
+			filas
+				.filter((f) => esDePago(f.modulo) && CORRE.has(estados.get(f.id)?.estado ?? ''))
+				.map((f) => f.modulo)
+		)
+	].sort();
+	if (!lic && !modulos.length) return {};
+	return { licencia: { huella: lic ? huellaTexto(lic.licencia) : null, modulos } };
 }
 
 /* Las revocaciones de licencias que ha entregado el panel (canal.ts, guardarRevocaciones). */
@@ -187,7 +214,8 @@ export async function coberturaLicencia(): Promise<
 	const autentica = lic ? verificarLicencia(clave, lic, 0) : null;
 	const revocada =
 		lic && autentica?.ok
-			? !!revocacionDe(clave, await revocacionesGuardadas(), lic, autentica.licencia)
+			? !!revocacionDe(clave, await revocacionesGuardadas(), lic, autentica.licencia) ||
+				delegacionRevocada(lic, await revocadosVigentes())
 			: false;
 	/* Lo que el actualizador ha dicho que no vale por no estar en el registro de transparencia. */
 	const sinRegistro = lic ? bloqueadaPorRegistro(lic, await registroDocumentos()) : false;

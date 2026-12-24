@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que enseñan las páginas de Destinos y lo que se puede elegir en su
  * formulario corto (docs/diseno/modulo-despliegue.md §5.1 y §5.2). Lo usan

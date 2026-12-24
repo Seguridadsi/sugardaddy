@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La migración 0056: los sensores quitados antes de que existiera «retirado»
  * (solo se les cortaba el token) quedan marcados como retirados, y así su

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { timingSafeEqual } from 'node:crypto';
 import { redirect } from '@sveltejs/kit';
 import { canjear, volverSeguro } from '@sugardaddy/entra';
@@ -14,10 +15,11 @@ import { soporte } from '#lib/server/soporte.ts';
 import { abrir } from '#lib/server/auth/sesion.ts';
 import { auditar } from '#lib/server/consultas.ts';
 import { operador } from '#lib/server/operador.ts';
+import { origenDePeticion } from '#lib/server/origen-peticion.ts';
 
 export const GET = async ({ url, cookies, request, locals }) => {
 	const guardado = cookies.get(COOKIE_OIDC);
-	cookies.delete(COOKIE_OIDC, { path: '/' });
+	cookies.delete(COOKIE_OIDC, { path: '/', secure: true });
 	if (!guardado) {
 		if (!url.search) redirect(303, '/sign-in?salida=1');
 		await auditar('anonymous', 'sign-in denied', {
@@ -52,7 +54,8 @@ export const GET = async ({ url, cookies, request, locals }) => {
 	}
 	const codigo = url.searchParams.get('code');
 	if (!codigo) fuera('caducado');
-	const redirectUri = `${url.origin}/auth/callback`;
+	/* La misma que en la ida (auth/login): la del nombre por el que se ha vuelto. */
+	const redirectUri = `${await origenDePeticion({ url, request })}/auth/callback`;
 
 	/*
 	 * La prueba del Entra propio: la hace un administrador que ya está dentro, y

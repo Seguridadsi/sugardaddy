@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «Probar» (docs/diseno/modulo-despliegue.md §8.3, paso 12), sin base de
  * datos: qué da «Probar» en cada trampa (comoProbar), de qué prueba es un

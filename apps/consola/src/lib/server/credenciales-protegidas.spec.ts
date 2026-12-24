@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las credenciales capturadas (B-09): la línea se guarda enmascarada, el valor va
  * en un sobre ligado al hash del evento, la huella agrupa sin descifrar, y sin
@@ -214,6 +215,13 @@ describe('enmascararLinea: la cuarentena y las filas antiguas', () => {
 		expect(r).not.toContain('abcdefghijkl');
 		expect(r).toContain(mascara('Primavera2026'));
 		expect(enmascararLinea('basura sin credenciales')).toBe('basura sin credenciales');
+	});
+
+	it('por texto, un campo de traductor con guion también se tapa', () => {
+		const cortada = '{"detalle":{"x-clave-ftp":"Primavera2026","token":"abcdefghijkl';
+		const r = enmascararLinea(cortada, ['x-clave-ftp']);
+		expect(r).not.toContain('Primavera2026');
+		expect(r).toContain(mascara('Primavera2026'));
 	});
 
 	it('por texto, un valor con escapes sigue siendo JSON y se tapa leído', () => {

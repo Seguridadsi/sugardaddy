@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package discos
 
 // Lo que hace el auxiliar (orden «disco» del actualizador): crear, comprobar,
@@ -503,7 +505,8 @@ func entregarRegistros(c *carpeta, m Montaje) error {
 	if err := carpetaPlana(c.raiz, reg); err != nil {
 		return err
 	}
-	if err := c.raiz.Chmod(reg, 0o777|os.ModeSticky); err != nil {
+	// Con setgid: lo que crea el honeypot (0640) es del grupo del sensor (prepararRegistros).
+	if err := c.raiz.Chmod(reg, 0o777|os.ModeSticky|os.ModeSetgid); err != nil {
 		return err
 	}
 	if os.Geteuid() == 0 {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Códigos de un solo uso por tiempo (TOTP, RFC 6238 sobre HOTP, RFC 4226): lo
  * que enseñan Microsoft Authenticator, Google Authenticator, 1Password y las

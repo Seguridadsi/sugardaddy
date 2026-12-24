@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La dirección del panel por orden firmada (docs/administrador/panel/perder-la-region.md): el
  * nodo solo cambia de panel con una orden firmada con una clave de publicación de uso

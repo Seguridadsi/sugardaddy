@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los iconos del menú lateral, los mismos en la consola y en el panel central.
  * Cada uno es una lista de trazos sobre una rejilla de 24×24, para pintarlos

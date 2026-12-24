@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error } from '@sveltejs/kit';
 import { readFileSync } from 'node:fs';
 import { env } from '#lib/server/entorno.ts';

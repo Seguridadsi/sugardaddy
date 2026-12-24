@@ -7,6 +7,26 @@ latest version yourself, run `despliegue/nodo/verificar-version.sh`.
 Fixes go into the latest version only (see [SECURITY.md](SECURITY.md)): keep the updater on, or
 update by hand as described in [docs/INSTALL.md](docs/INSTALL.md#update).
 
+## 0.33.29 — 2026-12-24
+
+Node and Community:
+
+- **Nothing acts on your network until you define the response.** The firewall feed (EDL) is served empty until you turn it on. If your firewalls already read it, **turn it on after updating** in Lists → Firewall feed: the console shows it as paused.
+- **Container engine check**: the console warns when Docker Engine, containerd or runc are older than the minimum supported version.
+- Backups are authenticated: the copy is checked before it is decrypted. Older copies are still read, with a warning.
+- The updater follows a revocation list and an emergency rotation of the Central keys, both signed offline.
+- Personal API tokens always expire, and a separate `test` scope lets a token test a decoy and nothing else.
+- Decoys: log files are no longer readable by other users of the machine, limits per IP address are shared more fairly, and the RDP and Redis decoys answer closer to the real product.
+- Every source file carries its licence header, and the source offer for the GPL software in the images is included.
+
+Cloud only:
+
+- **Response**: new actions for AWS WAF, AWS IAM, Sophos Central, Bitdefender GravityZone and CrowdStrike Falcon. Approving an action requires its rule to be still in force, an IPv6 attacker is blocked by its /64, and pending approvals have a limit per rule and hour.
+- **Reports**: the monthly report and the SOC view include detection time, ATT&CK coverage, dwell time and what was fixed; the IP page shows what the attacker already knows.
+- **Captured samples** can be exported as a password-protected ZIP with its manifest, or sent to your MISP.
+- **Validation**: DNS tunnel and C2 beacon simulations.
+- **Beacon receiver**: with more than one receiver, choose which one a bait document reports to when you place it. Placements shows where each copy points.
+
 ## 0.33.28 — 2026-12-19
 
 Node and Community:

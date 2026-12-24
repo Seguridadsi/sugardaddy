@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Triaje automático (gratis): marcar solos, al recibirlos, los eventos nuevos
  * que casan una regla, para que el operador no tenga que triajar a mano lo

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El inventario de colocaciones (D7, docs/diseno/inventario-colocaciones.md): cada copia de un
  * cebo puesta en algún sitio, con su ruta exacta, la versión de la plantilla, cuándo se sembró,
@@ -379,6 +380,8 @@ export type FilaInventario = {
 	/* El código de por qué se retiró (manual, caducada, rotada, trampa-retirada): la API y el CSV. */
 	retiradaCodigo: string | null;
 	sha256: string | null;
+	/* Adónde avisa su baliza: «Sensor <nombre>», «Relay» o «Removed receiver»; nula sin baliza. */
+	receptor: string | null;
 	/* El registro del ejemplar (D7): ver idsDeEjemplar, validacionDe y evidenciaDe. */
 	tokenId: string | null;
 	artifactId: string | null;
@@ -481,6 +484,10 @@ export async function inventario(
 		filas.map(({ c }) => c),
 		ahora
 	);
+	const receptores = await receptoresDeBalizas(
+		bd,
+		filas.map(({ c }) => c.baliza)
+	);
 	const catalogo = new Map(honeycosas().map((h) => [h.id, h]));
 	return filas.map(({ c, caduca, rotarDias }) => {
 		const h = catalogo.get(c.modulo);
@@ -518,6 +525,7 @@ export async function inventario(
 			retiradaPor: c.retiradaPor ? (RETIRADA_POR[c.retiradaPor] ?? c.retiradaPor) : null,
 			retiradaCodigo: c.retiradaPor,
 			sha256: c.sha256,
+			receptor: (c.baliza && receptores.get(c.baliza)) ?? null,
 			...idsDeEjemplar(c.baliza, c.sha256),
 			validacion: validaciones.get(c.id) ?? null,
 			evidencia: evidencias.get(c.id) ?? SIN_EVIDENCIA
@@ -526,6 +534,38 @@ export async function inventario(
 }
 
 type FilaColocacionBd = typeof s.colocaciones.$inferSelect;
+
+/*
+ * Adónde avisa la baliza de cada token (docs/diseno/receptor-baliza.md, «Varios receptores
+ * en un nodo»): el sensor de su receptor, el relé (sin receptor y con URL https: la del
+ * receptor de la red es http) o un receptor que ya se retiró.
+ */
+async function receptoresDeBalizas(bd: Bd, tokens: (string | null)[]) {
+	const lista = [...new Set(tokens.filter((t): t is string => !!t))];
+	const res = new Map<string, string>();
+	if (!lista.length) return res;
+	const filas = await bd
+		.select({
+			token: s.balizas.token,
+			receptor: s.balizas.receptor,
+			url: s.balizas.url,
+			sensor: s.sensores.nombre
+		})
+		.from(s.balizas)
+		.leftJoin(s.trampas, eq(s.trampas.id, s.balizas.receptor))
+		.leftJoin(s.sensores, eq(s.sensores.id, s.trampas.sensor))
+		.where(inArray(s.balizas.token, lista));
+	for (const f of filas)
+		res.set(
+			f.token,
+			f.receptor
+				? `Sensor ${f.sensor ?? f.receptor}`
+				: f.url.startsWith('https://')
+					? 'Relay'
+					: 'Removed receiver'
+		);
+	return res;
+}
 
 /* Validación (solo de las abiertas con trampa) y evidencia de cada colocación, en dos consultas. */
 async function registroDeEjemplares(bd: Bd, filas: FilaColocacionBd[], ahora: Date) {

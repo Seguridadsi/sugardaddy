@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // La CA propia del nodo (docs/diseno/ca-nodo.md).
@@ -282,6 +284,31 @@ func (c *CambioCA) volver(ctx context.Context, huella, motivo string, hayVieja b
 	return c.resultado(CAFallida, detalle, huella, ResultadoCopias{})
 }
 
+// lineaCANodoPerdida: el .env no dice CA_NODO=nodo, pero el nodo ya firma con su CA
+// propia (ca-raiz.crt, la raíz que publica, es la suya: lo deja así el cambio).
+// Falla cerrado: vuelve a poner la línea. Si no, se tomaría por un nodo con la CA de
+// Caddy: se publicaría su raíz local, sin límite de nombres, y se pediría confirmar
+// otro cambio (aud. 14-nov h23). Caddy, sin la CA local, ya firma con la propia (compose.yml).
+func lineaCANodoPerdida(local string, env map[string]string, log func(string, ...any)) bool {
+	if env["CA_NODO"] == "nodo" || (env["TLS_MODO"] != "" && env["TLS_MODO"] != "interno") {
+		return false
+	}
+	ca, err := canodo.Leer(filepath.Join(local, DirCA))
+	if err != nil {
+		return false
+	}
+	publicada, err := os.ReadFile(filepath.Join(local, "ca-raiz.crt"))
+	if err != nil || !bytes.Equal(publicada, ca.RaizPEM()) {
+		return false
+	}
+	if err := fijarEnv(filepath.Join(local, ".env"), "CA_NODO", "nodo"); err != nil {
+		log("CA_NODO=nodo is missing from .env and could not be put back", "err", err)
+	} else {
+		log("CA_NODO=nodo was missing from .env although the node already uses its own CA: put back")
+	}
+	return true
+}
+
 // conservarCA lee la CA de ahora antes de que una versión vuelva atrás y la
 // pone otra vez después (docs/diseno/ca-nodo.md). La copia a la que se vuelve
 // puede ser de antes del cambio de CA (la de una pasada que se quedó a
@@ -528,6 +555,9 @@ func (c *CANodo) vuelta(ctx context.Context) error {
 	}
 	direccion := env["CONSOLA_DOMINIO"]
 	dir := filepath.Join(c.Local, DirCA)
+	if lineaCANodoPerdida(c.Local, env, c.log) {
+		env["CA_NODO"] = "nodo"
+	}
 	if env["CA_NODO"] == "nodo" {
 		inf := informeCA{Modo: "propia", Direccion: direccion}
 		ca, err := canodo.Leer(dir)

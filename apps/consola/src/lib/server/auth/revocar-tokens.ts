@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Revocar los tokens de API de una persona (local:<id>, Entra u OIDC): la usan
  * auth/local.ts (restablecer, quitar admin, retirar), la recuperación por correo
@@ -20,16 +21,25 @@ import { auditar } from '../consultas';
  * (rotar es hacerse cargo: pasan a depender de ese). Así una cuenta de servicio
  * no sirve para que quien ya no debe entrar se quede dentro por la API.
  */
+const deLaPersona = (oid: string) =>
+	and(
+		isNull(s.tokensApi.revocado),
+		sql`(case when ${s.tokensApi.tipo} = 'servicio' then coalesce(${s.tokensApi.propietarioOid}, ${s.tokensApi.creadorOid}) else ${s.tokensApi.creadorOid} end) = ${oid}`
+	);
+
+/* Lo que revocaría revocarTokensApiDeOid, sin tocarlo: para avisar antes de desactivar la cuenta. */
+export async function tokensVivosDeOid(oid: string) {
+	return db
+		.select({ id: s.tokensApi.id, nombre: s.tokensApi.nombre, tipo: s.tokensApi.tipo })
+		.from(s.tokensApi)
+		.where(deLaPersona(oid));
+}
+
 export async function revocarTokensApiDeOid(quien: string, oid: string, motivo: string) {
 	const revocados = await db
 		.update(s.tokensApi)
 		.set({ revocado: new Date(), revocadoPor: quien, anteriorHash: null, anteriorHasta: null })
-		.where(
-			and(
-				isNull(s.tokensApi.revocado),
-				sql`(case when ${s.tokensApi.tipo} = 'servicio' then coalesce(${s.tokensApi.propietarioOid}, ${s.tokensApi.creadorOid}) else ${s.tokensApi.creadorOid} end) = ${oid}`
-			)
-		)
+		.where(deLaPersona(oid))
 		.returning({ id: s.tokensApi.id, nombre: s.tokensApi.nombre, tipo: s.tokensApi.tipo });
 	for (const t of revocados)
 		await auditar(

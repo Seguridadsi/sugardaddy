@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El triaje de un evento: PUT lo pone (o lo cambia), DELETE lo quita. Alcance
  * «write» (lib/server/api/escritura.ts). Es la marca del operador; no cambia

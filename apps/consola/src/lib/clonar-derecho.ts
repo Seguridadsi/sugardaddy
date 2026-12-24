@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Petición de clonado de una página para una trampa (H125, /decoys/clone).
  * Antes de clonar, quien despliega confirma que tiene derecho a copiar esa

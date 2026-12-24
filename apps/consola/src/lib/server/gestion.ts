@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Gestión del día a día del nodo: sensores, estado de las trampas y lectura
  * de la auditoría. Toda escritura deja su línea en auditoría, en la misma

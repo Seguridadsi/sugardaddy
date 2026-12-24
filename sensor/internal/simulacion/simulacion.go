@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package simulacion: la simulación de adversarios es una PIEZA DE CLOUD. En la edición
 // Community no se crea ningún simulador: aquí queda solo lo que el sensor y sd-motor esperan.
 package simulacion
@@ -59,6 +61,11 @@ func Alcance(string) ([]netip.Prefix, error) {
 }
 
 func PuertosDestinos(string) ([]int, error) {
+	return nil, errors.New("adversary simulation comes with Sugardaddy Cloud")
+}
+
+// ReleIPs: lo usa sd-motor con la baliza del simulador, que aquí nunca se crea.
+func ReleIPs(string) ([]netip.Addr, error) {
 	return nil, errors.New("adversary simulation comes with Sugardaddy Cloud")
 }
 

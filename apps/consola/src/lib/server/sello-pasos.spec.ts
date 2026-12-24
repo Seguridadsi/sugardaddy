@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it, vi } from 'vitest';
 
 /* El nodo de prueba tiene su CLAVE_SECRETOS; se cambia para los casos sin clave o con otra. */

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un proxy HTTP de prueba (solo para las pruebas: no lo importa la aplicación).
  * Apunta lo que le llega (la primera línea y las cabeceras) y contesta lo que

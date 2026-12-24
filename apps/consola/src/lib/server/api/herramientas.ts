@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las herramientas del MCP de control y a cuáles puede llegar un token.
  *
- * El alcance (tokens.ts: read, propose, write, deploy) dice qué bloque de herramientas
+ * El alcance (tokens.ts: read, propose, write, test, deploy) dice qué bloque de herramientas
  * tiene un token. Encima, un token puede llevar su lista de herramientas
  * (columna tokens_api.herramientas): entonces solo esas, para dar a cada
  * cliente o agente lo mínimo (uno que solo resume alertas no necesita
@@ -39,6 +40,12 @@ export const HERRAMIENTAS_PROPONER = ['request_approval'] as const;
 /* Solo con el alcance «write». */
 export const HERRAMIENTAS_ESCRIBIR = ['triage_event'] as const;
 /*
+ * Solo con el alcance «test» (Kino, 2026-12-20), y también con «write», que ya
+ * la daba antes de que existiera «test» y no se quita para no romper tokens:
+ * probar una trampa con un toque inocuo, sin poder cerrar alertas ni triar.
+ */
+export const HERRAMIENTAS_PROBAR = [] as const;
+/*
  * También con «write», pero solo por la API, nunca por el MCP: el script de
  * colocar de un cebo lleva su baliza entera, y un agente no debe tenerla (lo
  * usa la GitHub Action que lo pone en un repositorio, herramientas/accion-canario).
@@ -51,6 +58,7 @@ export const TODAS = [
 	...HERRAMIENTAS_LEER,
 	...HERRAMIENTAS_PROPONER,
 	...HERRAMIENTAS_ESCRIBIR,
+	...HERRAMIENTAS_PROBAR,
 	...HERRAMIENTAS_SOLO_API,
 	...HERRAMIENTAS_DESPLEGAR
 ] as const;
@@ -62,9 +70,14 @@ export const esHerramienta = (x: unknown): x is Herramienta =>
 export const POR_ALCANCE: Record<Alcance, readonly Herramienta[]> = {
 	read: HERRAMIENTAS_LEER,
 	propose: HERRAMIENTAS_PROPONER,
-	write: [...HERRAMIENTAS_ESCRIBIR, ...HERRAMIENTAS_SOLO_API],
+	write: [...HERRAMIENTAS_ESCRIBIR, ...HERRAMIENTAS_PROBAR, ...HERRAMIENTAS_SOLO_API],
+	test: HERRAMIENTAS_PROBAR,
 	deploy: HERRAMIENTAS_DESPLEGAR
 };
+
+/* Los alcances que dan una herramienta (para decir cuál falta). */
+export const alcancesDe = (h: Herramienta): Alcance[] =>
+	(Object.keys(POR_ALCANCE) as Alcance[]).filter((a) => POR_ALCANCE[a].includes(h));
 
 export const deAlcance = (alcance: readonly string[]): Herramienta[] =>
 	TODAS.filter((h) =>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // Espacios de nombre de los eventos del registro. Todo lo que el adaptador

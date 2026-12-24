@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Las IP de los destinos propios del cliente (destinos-propios.ts): lo puro, con un DNS falso. */
 import { describe, expect, it, vi } from 'vitest';
 

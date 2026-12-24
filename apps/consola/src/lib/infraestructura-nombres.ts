@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las clases de la infraestructura del atacante (server/infraestructura-atacante.ts)
  * y su nombre en pantalla. Aparte para que lo use también la ficha, en el navegador.

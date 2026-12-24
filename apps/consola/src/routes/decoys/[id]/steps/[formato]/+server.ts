@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { operador } from '#lib/server/operador.ts';
 import { error } from '@sveltejs/kit';
 import type { FormatoPasos, PartePasos } from '@sugardaddy/contrato';
@@ -52,6 +53,11 @@ export const GET = async ({ params, url, locals }) => {
 		error(
 			409,
 			'The key this honeypot\'s task signs its alerts with cannot be read on this node (its key for secrets, CLAVE_SECRETOS, is missing or has changed), so the deploy script cannot be downloaded. Click "Generate steps that sign" on its page to get a new key and new steps.'
+		);
+	if (r === 'secreto-viejo')
+		error(
+			409,
+			"These steps are from an older version that put the key the honeypot's task signs its alerts with in the deploy script. Regenerate them on the honeypot's page: the new script carries a one-time enrollment code instead, and the task already in place keeps working."
 		);
 	return new Response(Buffer.from(r.contenido), {
 		headers: {

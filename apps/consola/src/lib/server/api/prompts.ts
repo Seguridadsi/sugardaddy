@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Plantillas de conversación del MCP de control (`prompts/list`, `prompts/get`).
  * Una sola por ahora: revisar la cobertura contra lo que ha pasado (pendientes: «Caso de uso:

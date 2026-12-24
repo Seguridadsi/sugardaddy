@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Detalles de pantalla del repaso de KEBAPS como un cliente (2026-12-03). Se
  * comprueban sobre el código de las páginas, sin comentarios, como en

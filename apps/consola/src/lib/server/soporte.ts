@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Acceso de soporte de SeguridadSI, decidido por el cliente.
  *

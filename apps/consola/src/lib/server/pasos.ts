@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los pasos de una trampa a mano (manual@1, docs/diseno/modulo-despliegue.md
  * §6.3): lo que enseña su ficha y su descarga. Se enseña y se descarga
@@ -7,6 +8,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import {
 	bloqueDeVariables,
+	SECRETOS,
 	exportar,
 	formatosDe,
 	renderizar,
@@ -32,6 +34,8 @@ import { db, schema as s } from './db';
 import { rotacionEnCurso } from './rotacion-manual';
 import type { Bd } from './destinos';
 import { hechosDe } from './hechos';
+import { ceboSinClave } from './contexto-cebo';
+import { claveNodo } from './marca-secretos-nodo';
 import { contextoCeboDelNodo } from './migas-nodo';
 import { nonceAbierto } from './pruebas';
 import { claveDelNodo } from './secretos';
@@ -182,9 +186,17 @@ export async function generarPasos(
 	 * error: un nodo sin trampas de contenedor sigue pudiendo colocar el fichero.
 	 */
 	const { usos } = variablesDeVia(via, h.parametros);
-	const cebo = usos.some(
-		(u) => u.variable.de === 'contexto' && DE_LAS_TRAMPAS.includes(u.variable.nombre)
-	)
+	const delContexto = usos.flatMap((u) =>
+		u.variable.de === 'contexto' ? [u.variable.nombre] : []
+	);
+	if (ceboSinClave(delContexto, claveNodo()))
+		return {
+			ok: false,
+			errores: [
+				'This node has no key for marking secrets (CLAVE_SECRETOS): a bait file that carries a mark, an access or crumbs cannot be generated without it.'
+			]
+		};
+	const cebo = delContexto.some((n) => DE_LAS_TRAMPAS.includes(n))
 		? await contextoCeboDelNodo(bd, trampa.id, d.id)
 		: null;
 	return renderizar(h, via.id, parametros, {
@@ -264,7 +276,9 @@ export type FichaDePasos = ReturnType<typeof fichaDePasos>;
  * secretos lleva su valor (la clave con que firma la tarea de un vigía, que
  * no se guarda con los pasos ni se enseña en la ficha): si no se puede leer,
  * no se descarga. Cada descarga deja su línea en la auditoría con la huella
- * de lo descargado, nunca el secreto.
+ * de lo descargado, nunca el secreto. Unos pasos con un secreto que ya no existe (los
+ * de antes del código de alta, con «baliza_clave»: la clave misma en el script, ZR-6) no
+ * se descargan: hay que regenerarlos («secreto-viejo»).
  *
  * Antes de servirlos se comprueba su sello (BAL-10): el HMAC con la clave del
  * nodo que autentica que los generó este nodo y nadie los cambió luego en la
@@ -291,6 +305,7 @@ export async function descargarPasos(
 	| 'sello-ilegible'
 	| 'sin-sello'
 	| 'sin-secreto'
+	| 'secreto-viejo'
 > {
 	const [t] = await db
 		.select({ manual: s.trampas.manual })
@@ -317,6 +332,8 @@ export async function descargarPasos(
 		return 'sin-sello';
 	}
 	const conSecretos = parte === 'colocar' && (formato === 'ps1' || formato === 'sh');
+	if (conSecretos && p.secretos?.some((x) => !(SECRETOS as readonly string[]).includes(x)))
+		return 'secreto-viejo';
 	const secretos: Record<string, string> | null | undefined =
 		conSecretos && p.secretos?.length ? null : undefined;
 	if (secretos === null) return 'sin-secreto';

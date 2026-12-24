@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El nombre de agente de IA que se comparte con la central (inteligencia.ts), a
  * partir de lo que dice quienEs. Solo del vocabulario cerrado del canal

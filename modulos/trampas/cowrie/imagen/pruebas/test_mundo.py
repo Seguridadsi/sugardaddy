@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas del mundo común de las trampas del sensor en Cowrie (${sd.mundo},
 # sugardaddy_fs.leer_mundo y lo que cambia en el sistema simulado).
 

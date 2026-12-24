@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
@@ -174,6 +175,18 @@
 					{#each e.avisos as a (a.codigo)}<li>{a.texto}</li>{/each}
 				</ul>
 			{/if}
+			{#if data.tipo === 'manual'}
+				{#if data.sustituye}
+					<p class="detalle">
+						Replaces <a href="/decoys/{data.sustituye.id}">{data.sustituye.nombre}</a>.
+					</p>
+				{/if}
+				{#if data.sustituidaPor}
+					<p class="detalle">
+						Replaced by <a href="/decoys/{data.sustituidaPor.id}">{data.sustituidaPor.nombre}</a>.
+					</p>
+				{/if}
+			{/if}
 		</section>
 	{/if}
 </div>
@@ -316,7 +329,7 @@
 			</form>
 		</section>
 	{/if}
-	{#if opera}
+	{#if silencia}
 		<section class="panel entornobloque" aria-label="Where it is deployed">
 			<h2>Where it is deployed</h2>
 			<p class="ayuda">
@@ -345,8 +358,8 @@
 				<p class="explica">{ENTORNO_EXPLICACION[data.entorno.efectivo]}</p>
 			{:else}
 				<p class="explica sin">
-					No environment set: the engine behaves as usual (it does not hold back responses based on
-					location).
+					No environment set: a public address that touches it is only contained with your approval,
+					and automatic containment cannot be enabled until every honeypot has one.
 				</p>
 			{/if}
 		</section>
@@ -655,13 +668,17 @@
 			</section>
 
 			{#if data.objetivo}
-				<!-- Cada vez que alguien ha usado lo sembrado contra su objetivo (§8.5). -->
+				<!-- Cada vez que alguien ha usado lo sembrado contra su objetivo (§8.5) o ha tocado la baliza. -->
 				<section class="panel bloque" aria-label="Uses">
 					<h2>Uses</h2>
 					{#if data.activaciones.length}
 						<p class="ayuda">
-							Each time someone used what you deployed against "{data.objetivo.nombre}". The latest
-							20.
+							{#if data.objetivo}
+								Each time someone used what you deployed against "{data.objetivo.nombre}".
+							{:else}
+								Each time someone opened or used what you deployed.
+							{/if}
+							The latest 20.
 						</p>
 						<table class="usos">
 							<thead><tr><th>When</th><th>From</th><th>User</th></tr></thead>

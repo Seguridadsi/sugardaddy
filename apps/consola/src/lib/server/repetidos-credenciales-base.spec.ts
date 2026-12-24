@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Repetidos con credenciales contra una base de datos de verdad (DATABASE_URL de .env;
  * si no hay, se salta). KEBAPS (0.33.3): tras la 0072 quedaban 34.478 repetidos de rdp

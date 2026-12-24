@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El sello de la auditoría de la consola visto desde fuera del nodo
  * (docs/diseno/auditoria-inmutable.md): el panel lo comprueba al recibirlo en el

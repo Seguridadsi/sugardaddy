@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las marcas que dejan los frameworks de ataque llevados por agentes de IA, para
  * nombrarlos en un evento. Salen de ThreatDefence agentic-attack-detections

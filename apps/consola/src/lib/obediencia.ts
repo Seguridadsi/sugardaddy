@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * ¿Obedecen los agentes de IA? (idea 9 de docs/diseno/artexpot-nebusec.md). Varias
  * trampas llevan una nota escrita solo para agentes de IA (el AGENTS.md de Cowrie,

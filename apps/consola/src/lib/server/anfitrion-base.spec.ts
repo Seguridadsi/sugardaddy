@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La máquina del nodo (anfitrion.ts, docs/diseno/cortafuegos-anfitrion.md), en la base
  * de verdad: el modo estricto de serie, lo que recibe el actualizador, lo que pasa a la

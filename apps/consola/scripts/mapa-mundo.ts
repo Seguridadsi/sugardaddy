@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Genera src/lib/mapa/mundo.json: el contorno de cada país ya proyectado,
  * para pintar el mapa del Resumen sin pedir nada fuera (ni teselas ni

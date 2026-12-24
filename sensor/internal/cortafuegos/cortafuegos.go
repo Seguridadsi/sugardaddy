@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package cortafuegos deja el puerto de la consola del nodo abierto solo para
 // las IP que diga el cliente (docs/diseno/acceso-consola.md).
 //

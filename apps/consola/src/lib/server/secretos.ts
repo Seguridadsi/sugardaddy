@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los secretos que el cliente pone en su consola (el token de su SIEM, la
  * contraseña de su correo, la URL de su webhook de Teams…), cifrados con la

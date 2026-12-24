@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La descarga del paquete de diagnóstico (lib/server/diagnostico.ts). POST desde el
  * formulario de Ajustes → Diagnostics: la comprobación de origen de SvelteKit la cubre,
@@ -8,9 +9,12 @@
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { generarDiagnostico } from '#lib/server/diagnostico.ts';
 
-export const POST = async ({ locals }) => {
+export const POST = async ({ locals, request }) => {
 	const u = exigir(locals, 'ajustes');
-	const { cuerpo } = await generarDiagnostico(u.correo);
+	const { cuerpo } = await generarDiagnostico(
+		u.correo,
+		(await request.formData()).get('names') === 'on'
+	);
 	const sello = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
 	return new Response(cuerpo, {
 		headers: {

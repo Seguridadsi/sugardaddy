@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El perfil bancario de la consola (plan de fortificación §4.3, §4.4): un botón
  * en Ajustes → General que deja de una vez las tres cosas que pide un banco, y

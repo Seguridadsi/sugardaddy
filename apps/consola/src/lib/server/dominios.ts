@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Dominios para las listas y el feed EDL de dominios. Puro: sin red ni base.
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El paquete de diagnóstico para soporte (Ajustes → Diagnostics): la parte pura,
  * sin base de datos. Aquí vive la regla de lo que NUNCA sale:
@@ -80,6 +81,7 @@ const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOStrin
 
 export type EntradaSensor = {
 	id: string;
+	nombre?: string;
 	remoto: boolean;
 	entorno: string | null;
 	retirado: Date | null;
@@ -126,6 +128,7 @@ export type EntradaMuestra = {
 
 export type EntradaTrampa = {
 	id: string;
+	nombre?: string;
 	modulo: string;
 	tipo: string;
 	sensor: string;
@@ -203,7 +206,12 @@ const ratio = (libre: number | null, total: number | null) =>
 const idSeguro = (v: unknown) =>
 	typeof v === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(v) ? v : '[invalid-id]';
 
-export function armarDiagnostico(e: EntradaDiagnostico) {
+/*
+ * `nombres` (casilla «Include sensor and trap names», apagada de serie, Kino 2026-12-20):
+ * añade `name` a cada sensor y trampa, limpio como cualquier texto libre.
+ */
+export function armarDiagnostico(e: EntradaDiagnostico, opciones: { nombres?: boolean } = {}) {
+	const nombre = (n: string | undefined) => (opciones.nombres ? { name: limpiarTexto(n, 80) } : {});
 	const ultimaPorSensor = new Map<string, EntradaMuestra>();
 	for (const m of e.muestras) {
 		const p = ultimaPorSensor.get(m.sensor);
@@ -214,6 +222,7 @@ export function armarDiagnostico(e: EntradaDiagnostico) {
 		const m = ultimaPorSensor.get(x.id);
 		return {
 			id: idSeguro(x.id),
+			...nombre(x.nombre),
 			remote: x.remoto,
 			environment: x.entorno,
 			retired: x.retirado !== null,
@@ -275,6 +284,7 @@ export function armarDiagnostico(e: EntradaDiagnostico) {
 
 	const trampas = e.trampas.map((t) => ({
 		id: idSeguro(t.id),
+		...nombre(t.nombre),
 		module: idSeguro(t.modulo),
 		type: t.tipo,
 		sensor: idSeguro(t.sensor),
@@ -360,8 +370,8 @@ export function armarDiagnostico(e: EntradaDiagnostico) {
 		})),
 		orders: ordenes,
 		errors: errores,
-		excluded:
-			'No events, captured credentials, decoy parameters, destinations, response targets, output configuration, names, secrets, keys, tokens or IP addresses.'
+		includesNames: !!opciones.nombres,
+		excluded: `No events, captured credentials, decoy parameters, destinations, response targets, output configuration,${opciones.nombres ? '' : ' names,'} secrets, keys, tokens or IP addresses.`
 	};
 }
 

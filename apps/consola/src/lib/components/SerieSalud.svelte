@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Una serie de la pestaña «Health» (salud-maquina.ts): una línea de 0 a 100 %
 	con la raya del umbral del aviso. SVG a mano, sin librerías: la consola va

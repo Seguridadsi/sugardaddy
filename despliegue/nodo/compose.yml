@@ -93,6 +93,9 @@ services:
       # consola, al final de X-Forwarded-For («Probar» la propone).
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: '1'
+      # La IP en que escucha la consola (la de «https», más abajo): el plan no publica ahí
+      # trampas del sensor local, que verían sus cookies. Vacía o 0.0.0.0, todas.
+      CONSOLA_ESCUCHA: ${CONSOLA_ESCUCHA:-}
       # Acceso a la consola por IP (docs/diseno/acceso-consola.md): la lista que
       # dio quien instaló, si la dio, y la IP de su sesión SSH como propuesta.
       # NODO_DIR, para decir dónde está el fichero de emergencia (abrir-consola).
@@ -118,6 +121,7 @@ services:
       SD_SILENCIO_MINUTOS: ${SD_SILENCIO_MINUTOS:-}
       LISTA_COMUN_TOPE_DIA: ${LISTA_COMUN_TOPE_DIA:-}
       ARTEFACTOS_TOPE_SENSOR_MB: ${ARTEFACTOS_TOPE_SENSOR_MB:-}
+      ARTEFACTOS_TOPE_NODO_MB: ${ARTEFACTOS_TOPE_NODO_MB:-}
       # Las claves de publicación en las que se confía, por uso, y la de legado
       # (docs/diseno/claves-y-catalogo.md): las renueva una versión firmada.
       PUBLICACION_CLAVES: ${PUBLICACION_CLAVES:-}
@@ -217,6 +221,15 @@ services:
           echo "CA_NODO is missing from .env but the node CA exists and Caddy's local CA does not: signing with the node CA" >&2
           export CADDY_CA=nodo
         fi
+        # Sin el par del nombre público, o con una clave que no casa con el
+        # certificado (una copia restaurada en otra máquina: certs/ no va en las
+        # copias; un corte a medio cambio), Caddy no arrancaría: sigue sin él y el
+        # actualizador lo vuelve a pedir (docs/diseno/nombre-publico.md). La imagen
+        # no trae openssl: caddy validate carga solo ese par, sin tocar nada más.
+        if [ -n "$$CADDY_PUBLICO" ] && ! printf '%s' '{"apps":{"tls":{"certificates":{"load_files":[{"certificate":"/certs/publico.pem","key":"/certs/publico.key"}]}}}}' | caddy validate --config - >/dev/null 2>&1; then
+          echo "NOMBRE_PUBLICO is set but certs/publico.pem and publico.key are missing or do not match: serving without the public address" >&2
+          export CADDY_PUBLICO=
+        fi
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     mem_limit: ${HTTPS_MEMORIA:-256m}
     pids_limit: ${HTTPS_PROCESOS:-256}
@@ -237,6 +250,10 @@ services:
       # Vacía, Caddy no lo pide.
       CADDY_SENSORES: ${CA_SENSORES:+-si}
       CA_SENSORES: ${CA_SENSORES:-}
+      # El nombre público (docs/diseno/nombre-publico.md): lo pone el actualizador en
+      # .env con certs/publico.pem y publico.key. Vacío, no hay sitio con ese nombre.
+      NOMBRE_PUBLICO: ${NOMBRE_PUBLICO:-}
+      CADDY_PUBLICO: ${NOMBRE_PUBLICO:+-si}
     ports:
       - '${CONSOLA_ESCUCHA:-0.0.0.0}:${CONSOLA_PUERTO:-443}:443'
     volumes:

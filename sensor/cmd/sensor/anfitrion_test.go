@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
@@ -89,6 +91,20 @@ func TestHechosDelAnfitrionSoloAide(t *testing.T) {
 		t.Fatal(err)
 	}
 	quiero := map[string]any{"integridad.aide": map[string]any{"valor": true}}
+	if got := hechosDelAnfitrion(d); !reflect.DeepEqual(got, quiero) {
+		t.Fatalf("hechosDelAnfitrion = %#v, quiero %#v", got, quiero)
+	}
+}
+
+func TestHechosDelAnfitrionReloj(t *testing.T) {
+	d := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(d, "anfitrion"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "anfitrion", "reloj.json"), []byte(`{"reloj.sincronizado":{"valor":false,"motivo":"reloj.desfase"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quiero := map[string]any{"reloj.sincronizado": map[string]any{"valor": false, "motivo": "reloj.desfase"}}
 	if got := hechosDelAnfitrion(d); !reflect.DeepEqual(got, quiero) {
 		t.Fatalf("hechosDelAnfitrion = %#v, quiero %#v", got, quiero)
 	}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La lógica pura del entorno: qué gana al resolver (honeypot sobre sensor) y
  * cuándo se puede contener el origen. Sin base de datos ni red.

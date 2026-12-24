@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los nombres que salen del dominio: creíbles, distintos entre clientes, siempre los
  * mismos para cada uno, y aceptados por lo que admite cada parámetro de cada trampa.

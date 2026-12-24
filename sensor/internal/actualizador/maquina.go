@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Lo que el nodo mira y pone en su máquina (docs/diseno/cortafuegos-anfitrion.md,

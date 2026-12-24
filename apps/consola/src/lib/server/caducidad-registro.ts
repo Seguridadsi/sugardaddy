@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cuándo caduca el token del registro de imágenes de este nodo: lo dice el panel en el estado
  * firmado (registroCaduca) y aquí se guarda. Aparte de caducidades.ts para que canal.ts lo

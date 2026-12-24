@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { logoValido, MAX_LOGO_BYTES } from './logo-valido';

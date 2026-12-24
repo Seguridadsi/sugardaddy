@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 import (
@@ -389,6 +391,24 @@ func TestCANodoRemataUnCambioCortado(t *testing.T) {
 	_ = n.Vuelta(context.Background())
 	if len(*pedidos) != 1 || c.informes[0].Modo != "propia" || c.informes[0].Resultado == nil {
 		t.Fatalf("%+v %+v", *pedidos, c.informes)
+	}
+}
+
+// Si el .env pierde CA_NODO=nodo cuando el nodo ya firma con su CA (ca-raiz.crt es
+// su raíz), no se toma por un nodo con la CA de Caddy: se vuelve a poner la línea y
+// se informa la propia, sin pedir otro cambio (aud. 14-nov h23).
+func TestCANodoSinLaLineaYaCambiada(t *testing.T) {
+	c := &consolaCA{}
+	n, pedidos := caNodoDePrueba(t, c, "TLS_MODO=interno\nCONSOLA_DOMINIO=consola.aldanza.local\n")
+	ca, _ := canodo.Generar(filepath.Join(n.Local, DirCA), "consola.aldanza.local", "", time.Now())
+	_ = os.WriteFile(filepath.Join(n.Local, "ca-raiz.crt"), ca.RaizPEM(), 0o644)
+	c.cambiar = strings.ToLower(ca.Huella())
+	_ = n.Vuelta(context.Background())
+	if env, _ := LeerEnv(filepath.Join(n.Local, ".env")); env["CA_NODO"] != "nodo" {
+		t.Fatalf("CA_NODO=nodo tiene que volver al .env: %v", env)
+	}
+	if len(c.informes) != 1 || c.informes[0].Modo != "propia" || len(*pedidos) != 0 {
+		t.Fatalf("%+v %+v", c.informes, *pedidos)
 	}
 }
 

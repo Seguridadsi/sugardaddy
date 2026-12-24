@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Una plantilla es un grupo de trampas pensado para un entorno («red interna de
  * Microsoft», «servidores Linux»): una receta, no un tipo de trampa. Al aplicarla

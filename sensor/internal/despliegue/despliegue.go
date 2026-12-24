@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package despliegue lleva los contenedores del sensor al estado que pide el
 // plan: crea los que faltan, rehace los que han cambiado y retira los que ya
 // no están. Solo toca contenedores con la etiqueta de Sugardaddy.
@@ -14,6 +16,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -24,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kinomakino/sugardaddy/sensor/internal/accesos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/discos"
 	"github.com/kinomakino/sugardaddy/sensor/internal/docker"
 	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
@@ -315,8 +319,11 @@ func config(o Opciones, sensor, licenciaRuta string, s plan.TrampaPlan, conDisco
 				return ""
 			}
 			if nombre == "sd.accesos" {
+				// Las claves se quedan en el sensor: la trampa recibe la ruta del
+				// socket por el que pregunta (accesos.Socket, en su carpeta de
+				// registros). Sin claves, nada: no acepta ningún acceso.
 				if esAccesos(s.Accesos) {
-					return s.Accesos
+					return path.Join(c.Registros, accesos.Socket)
 				}
 				return ""
 			}
@@ -1131,7 +1138,9 @@ func Aplicar(ctx context.Context, d *docker.Cliente, o Opciones, p plan.Plan) ([
 			// Con IP propia no hay puente que aislar: las trampas van en el
 			// segmento del cliente y se ven entre sí como dos equipos
 			// cualesquiera de esa red. Es lo que hay y se dice.
-			estados[i].Donde += " · " + avisoSegmento
+			texto, codigos := avisosIPPropia(e.ID)
+			estados[i].Donde += " · " + texto
+			estados[i].Avisos = append(estados[i].Avisos, codigos...)
 			continue
 		}
 		if seVen[redes[e.ID]] {
@@ -1737,7 +1746,11 @@ const puertoSonda = "7777"
 // Sin sd-motor (un banco que habla directamente con Docker), la crea el sensor.
 func prepararRegistros(o Opciones, id string) error {
 	dir := registrosAnfitrion(o, id)
-	if _, err := os.Lstat(dir); err == nil {
+	if fi, err := os.Lstat(dir); err == nil {
+		// Una de antes (1777, del sensor) gana el setgid; cualquier otra no se toca.
+		if fi.IsDir() && fi.Mode()&(os.ModePerm|os.ModeSticky|os.ModeSetgid) == 0o777|os.ModeSticky && esMio(fi) {
+			return os.Chmod(dir, modoRegistros)
+		}
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -1746,10 +1759,14 @@ func prepararRegistros(o Opciones, id string) error {
 		}
 		return err
 	}
-	// Con el bit pegajoso: nadie más que su dueño puede apartar o cambiar los
-	// ficheros del honeypot (por ejemplo, poner un FIFO en su lugar).
-	return os.Chmod(dir, 0o777|os.ModeSticky)
+	return os.Chmod(dir, modoRegistros)
 }
+
+// modoRegistros: con el bit pegajoso, nadie más que su dueño puede apartar o cambiar
+// los ficheros del honeypot (por ejemplo, poner un FIFO en su lugar). Con setgid, lo que
+// crea el honeypot es del grupo de la carpeta (el del sensor): lo crea en 0640 y el
+// sensor lo lee por el grupo, sin que lo lea nadie más.
+const modoRegistros = 0o777 | os.ModeSticky | os.ModeSetgid
 
 // reMigas: «modulo,direccion,puerto», hasta 12, separadas por «;». La dirección
 // se comprueba aparte como IP.

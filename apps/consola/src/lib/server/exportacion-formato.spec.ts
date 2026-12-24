@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las piezas de la exportación sin base de datos: el tar lo abre el `tar` del
  * sistema, la firma Ed25519 la comprueba la pública que va dentro, y los ajustes

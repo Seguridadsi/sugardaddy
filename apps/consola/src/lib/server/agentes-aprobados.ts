@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Los agentes de IA aprobados del cliente (lib/agentes-aprobados.ts), en ajustes. */
 import { eq } from 'drizzle-orm';
 import { leerAgentesAprobados } from '#lib/agentes-aprobados.ts';

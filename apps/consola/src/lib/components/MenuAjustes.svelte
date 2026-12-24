@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El menú de Ajustes (lib/ajustes-menu.ts): los grupos de /settings y las
 	páginas de Ajustes que viven aparte. «All» va al final.

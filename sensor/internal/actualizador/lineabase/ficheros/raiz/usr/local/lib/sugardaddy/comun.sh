@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Funciones comunes de los scripts del appliance de Sugardaddy (se cargan con «.»).
 # shellcheck shell=bash
 

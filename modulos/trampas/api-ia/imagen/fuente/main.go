@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Trampa de API de IA expuesta de Sugardaddy (H77). Código propio de
 // SeguridadSI, sin dependencias (solo la biblioteca estándar de Go), escrito
 // desde la documentación pública de la API de Ollama y de la API compatible

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	import { nombreSeveridad } from '#lib/formato.ts';
@@ -79,7 +80,13 @@
 
 {#if form?.bloqueada}
 	<p class="hecho" role="status">
-		IP added to the local blocklist. Your firewalls read it through the external dynamic list (EDL).
+		IP added to the local blocklist.
+		{#if form.sinFeed}
+			Nothing is blocked yet: the firewall feed (EDL) is off until you turn it on in
+			<a href="/lists?lista=edl">Lists</a>.
+		{:else}
+			Your firewalls read it through the external dynamic list (EDL).
+		{/if}
 	</p>
 {:else if form?.yaEstaba}
 	<p class="hecho" role="status">This IP was already on the blocklist.</p>

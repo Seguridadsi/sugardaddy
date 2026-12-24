@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // El contenedor sugardaddy-exo de la respuesta «bloquear-dominio» (pwsh y el

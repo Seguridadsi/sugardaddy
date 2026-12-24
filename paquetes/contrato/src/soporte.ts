@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Fin del periodo de soporte de una versión (CRA art. 13.8 y 13.19;
  * docs/seguridad/politica-soporte.md §3): el mes de su publicación más 60 meses.

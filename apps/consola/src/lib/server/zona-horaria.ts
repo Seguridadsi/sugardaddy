@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La zona horaria de cada persona: la que eligió, o la de su navegador, o
  * Europe/Madrid si su navegador aún no ha dicho nada. Vale igual para login

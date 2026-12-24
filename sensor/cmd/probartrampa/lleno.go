@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // Prueba de espacio lleno (-lleno): antes de atacar, se llena el espacio

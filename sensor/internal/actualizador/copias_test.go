@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 import (
@@ -152,10 +154,96 @@ func TestCompatibleConOpenSSL(t *testing.T) {
 	if err != nil || !bytes.Equal(got, claro) {
 		t.Fatalf("Go cannot read what openssl wrote: %v", err)
 	}
-	_ = os.WriteFile(cif, cifrarGo(t, claro, clave), 0o600)
+	// Lo que escribe Go lleva la marca y la etiqueta: sin ellas es lo que lee openssl enc.
+	nuevo := cifrarGo(t, claro, clave)
+	_ = os.WriteFile(cif, nuevo[len(marcaHMAC):len(nuevo)-tamEtiqueta], 0o600)
 	out, err := exec.Command("openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-pass", "file:"+claveF, "-in", cif).Output()
 	if err != nil || !bytes.Equal(out, claro) {
 		t.Fatalf("openssl cannot read what Go wrote: %v", err)
+	}
+}
+
+// Un byte cambiado, en la marca, la sal, el cuerpo o la etiqueta, se rechaza al abrir,
+// antes de descifrar (siempre, no «casi siempre» como el relleno); y una copia cortada.
+func TestCopiaConHMACRechazaManipulacion(t *testing.T) {
+	claro := tarDeCopia(t, 5000)
+	cif := cifrarGo(t, claro, "clave")
+	if !bytes.HasPrefix(cif, []byte(marcaHMAC)) {
+		t.Fatal("a new backup carries the HMAC mark")
+	}
+	d, err := nuevoDescifrador(bytes.NewReader(cif), "clave")
+	if err != nil || d.Legado {
+		t.Fatalf("a good backup must open as authenticated: %v", err)
+	}
+	for _, pos := range []int{0, 9, 20, len(cif) / 2, len(cif) - 40, len(cif) - 1} {
+		malo := slices.Clone(cif)
+		malo[pos] ^= 1
+		if _, err := nuevoDescifrador(bytes.NewReader(malo), "clave"); err == nil {
+			t.Fatalf("a changed byte at %d must be rejected", pos)
+		}
+	}
+	if _, err := nuevoDescifrador(bytes.NewReader(cif), "otra"); err == nil {
+		t.Fatal("a wrong key must be rejected")
+	}
+	if _, err := nuevoDescifrador(bytes.NewReader(cif[:len(cif)-1]), "clave"); err == nil {
+		t.Fatal("a truncated backup must be rejected")
+	}
+}
+
+// La de antes (sin marca) se sigue leyendo, y se dice que no está autenticada.
+func TestCopiaVieja_SeLeeConAviso(t *testing.T) {
+	cif := cifrarGo(t, []byte("hola"), "clave")
+	viejo := cif[len(marcaHMAC) : len(cif)-tamEtiqueta]
+	d, err := nuevoDescifrador(bytes.NewReader(viejo), "clave")
+	if err != nil || !d.Legado {
+		t.Fatalf("an old backup must open and be marked as not authenticated: %v", err)
+	}
+	if got, _ := io.ReadAll(d); string(got) != "hola" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// restaurar.sh lee lo que escribe Go: comprueba el HMAC antes de descifrar y rechaza un
+// byte cambiado sin abrir nada.
+func TestRestaurarShLeeCopiaConHMAC(t *testing.T) {
+	for _, h := range []string{"openssl", "tar", "bash"} {
+		if _, err := exec.LookPath(h); err != nil {
+			t.Skip(h + " no está en esta máquina")
+		}
+	}
+	dir := t.TempDir()
+	b, err := os.ReadFile("scripts/restaurar.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "restaurar.sh"), b, 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "clave-copias"), []byte("Zm9vYmFyYmF6cXV4\n"), 0o600)
+	contenido := t.TempDir()
+	for f, v := range map[string]string{"consola.dump": "volcado", ".env": "X=1\n", "versiones.env": "X=1\n"} {
+		_ = os.WriteFile(filepath.Join(contenido, f), []byte(v), 0o600)
+	}
+	tarf := filepath.Join(t.TempDir(), "c.tar")
+	if out, err := exec.Command("tar", "-C", contenido, "-cf", tarf, "consola.dump", ".env", "versiones.env").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	claro, _ := os.ReadFile(tarf)
+	cif := cifrarGo(t, claro, "Zm9vYmFyYmF6cXV4")
+	correr := func(datos []byte) (string, error) {
+		_ = os.WriteFile(filepath.Join(dir, "sugardaddy-1.tar.enc"), datos, 0o600)
+		out, err := exec.Command("bash", filepath.Join(dir, "restaurar.sh"), "--unsigned", "--comprobar", "sugardaddy-1.tar.enc").CombinedOutput()
+		return string(out), err
+	}
+	out, err := correr(cif)
+	if err != nil || !strings.Contains(out, "HMAC-SHA256 checked before decrypting") || !strings.Contains(out, "The backup can be restored") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, pos := range []int{3, 12, len(cif) / 2, len(cif) - 5} {
+		malo := slices.Clone(cif)
+		malo[pos] ^= 1
+		out, err := correr(malo)
+		if err == nil || strings.Contains(out, "can be restored") || (pos >= len(marcaHMAC) && !strings.Contains(out, "does not authenticate")) {
+			t.Fatalf("byte %d changed must be rejected: %v\n%s", pos, err, out)
+		}
 	}
 }
 
@@ -338,9 +426,9 @@ func TestLimpiarCopiasLesPoneLaCAPropia(t *testing.T) {
 	if _, err := descifrarGo(t, quedo, "k"); err == nil {
 		t.Fatal("what is left of the old file must not decrypt")
 	}
-	// Y la lee el tar de verdad, como restaurar.sh.
+	// Y la lee el tar de verdad, como restaurar.sh (sin la marca de 8 bytes ni la etiqueta de 32).
 	if _, err := exec.LookPath("openssl"); err == nil {
-		out, err := exec.Command("sh", "-c", "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:"+filepath.Join(dir, "clave-copias")+" -in "+copia+" | tar -tvf -").CombinedOutput()
+		out, err := exec.Command("sh", "-c", "tail -c +9 "+copia+" | head -c $(( $(wc -c < "+copia+") - 40 )) | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:"+filepath.Join(dir, "clave-copias")+" | tar -tvf -").CombinedOutput()
 		if err != nil || !strings.Contains(string(out), "ca-nodo/intermedia.key") {
 			t.Fatalf("%v\n%s", err, out)
 		}

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Los códigos de recuperación del segundo factor, recién creados: se enseñan
 	una sola vez. Se pueden copiar o bajar como texto (todo en el navegador).

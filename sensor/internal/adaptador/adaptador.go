@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package adaptador traduce una línea del registro nativo de un honeypot al
 // evento normalizado, siguiendo solo lo que declara su manifiesto. No hay
 // código por honeypot: si un módulo necesita algo que esto no sabe hacer, se
@@ -575,6 +577,37 @@ func IPReclamada(sensor string, s plan.TrampaPlan, ip, mac string, cuando time.T
 				"stopped the decoy to avoid clashing with a real device. It will get another address from the range. " +
 				"If no device should have that address, someone may be silencing the decoy with forged ARP replies.",
 			"ip": ip, "mac": mac,
+		},
+		Crudo: recortar(string(linea), maxCrudo),
+	}
+}
+
+// CodigoAccesosDeMas: una trampa de destino preguntó al sensor por más accesos
+// cebo de los que deja su tope (docs/diseno/claves-accesos-cebo.md).
+const CodigoAccesosDeMas = "accesos-cebo.tope"
+
+// AccesosDeMas es el evento que deja el sensor cuando una trampa pasa del tope de
+// preguntas por su socket de accesos cebo: ningún atacante prueba tantos secretos
+// con forma de acceso cebo en un minuto, así que lo más probable es que alguien
+// controle el contenedor y busque uno bueno a ciegas. Uno por minuto como mucho.
+func AccesosDeMas(sensor string, s plan.TrampaPlan, preguntas int, cuando time.Time) evento.Evento {
+	linea, _ := json.Marshal(map[string]any{
+		"sugardaddy": "accesos-cebo-tope", "trampa": s.ID, "preguntas": preguntas,
+		"cuando": cuando.UTC().Format(time.RFC3339Nano),
+	})
+	return evento.Evento{
+		Version:   2,
+		ID:        idDe(sensor, s.ID, linea),
+		Cuando:    cuando.UTC().Format(time.RFC3339Nano),
+		Trampa:    evento.Trampa{ID: s.ID, Modulo: s.Manifiesto.ID, Tipo: s.Manifiesto.Tipo},
+		Sensor:    sensor,
+		Accion:    "otra",
+		Severidad: "alta",
+		Detalle: map[string]any{
+			"codigo": CodigoAccesosDeMas,
+			"aviso": "This decoy asked the sensor to check more bait secrets in one minute than any attacker would try, " +
+				"so the sensor turned the rest down. Someone may control the decoy's container and be guessing a valid bait secret.",
+			"preguntas": preguntas,
 		},
 		Crudo: recortar(string(linea), maxCrudo),
 	}

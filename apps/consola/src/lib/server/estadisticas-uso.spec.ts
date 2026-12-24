@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las estadísticas de uso anónimas (estadisticas-uso.ts), sin base: cómo se juntan los
  * pasos, qué apaga el .env y qué versión sale.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // El certificado de cliente de un sensor remoto (docs/diseno/mtls-sensores.md).

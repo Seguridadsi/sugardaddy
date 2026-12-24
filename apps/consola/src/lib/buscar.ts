@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El buscador de las listas (honeypots, catálogo, constructor de plantillas):
  * sin acentos ni mayúsculas, y sin distinguir un guion de un espacio. Quien

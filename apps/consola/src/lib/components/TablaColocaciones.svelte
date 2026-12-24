@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * El inventario de colocaciones (D7): cada copia de un cebo puesta en algún sitio, con su
@@ -32,6 +33,7 @@
 		rotando?: boolean;
 		retirada: string | null;
 		retiradaPor: string | null;
+		receptor?: string | null;
 	};
 	type Props = { filas: Fila[]; conTrampa?: boolean };
 	let { filas, conTrampa = true }: Props = $props();
@@ -81,6 +83,7 @@
 						>{c.destinoNombre ? `on ${c.destinoNombre} · ` : ''}{COMO[c.ejecutor] ?? c.ejecutor} ·
 						<span class="mono" title="Placement ID">{c.id}</span></small
 					>
+					{#if c.receptor}<small>beacon reports to {c.receptor}</small>{/if}
 				</td>
 				<td class="mono">{c.plantillaVersion ?? 'before the inventory'}</td>
 				<td>

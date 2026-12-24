@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Licencias, delegaciones y catálogos de partner en el registro de transparencia

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Solo para las pruebas. Las que despliegan redis, dns-ntp o smb miran el plan y el
  * elector, no la imagen. Pero en el árbol de Community esas trampas son de registro y

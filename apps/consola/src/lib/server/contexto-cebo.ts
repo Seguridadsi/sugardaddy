@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que los ficheros cebo que se dejan en equipos reales llevan de las trampas
  * de contenedor del nodo (variables de contexto marca, acceso, migas,
@@ -13,7 +14,6 @@
  * («destino:<id>»): el fichero no sabe quién lo leerá, pero sí dónde estaba.
  * Puro: sin base ni red.
  */
-import { cebo32 } from '@sugardaddy/contrato';
 import { claveDeTrampa, marcar } from './marca-secretos';
 import { direccionConPuerto, type Miga } from './migas';
 import { construirMundo, type Equipo } from './mundo';
@@ -22,7 +22,7 @@ export type ContextoCebo = {
 	/* Sin clave del nodo no se marca: renderizar los deriva de los ids. */
 	marca?: string;
 	acceso?: string;
-	/* «nombre (ip:puerto): user U, Tmp-…; …», vacío sin trampas. */
+	/* «nombre (ip:puerto): user U, Tmp-…; …», vacío sin trampas o sin clave del nodo. */
 	migas: string;
 	mundo: { equipos: string; dominio: string };
 };
@@ -30,6 +30,14 @@ export type ContextoCebo = {
 /* El uso de una miga: el mismo que accesoMiga de las trampas (migas_nodo.go). */
 export function usoDeMiga(modulo: string, direccion: string, puerto: number): string {
 	return `miga\0${modulo}\0${direccionConPuerto(direccion, puerto)}`;
+}
+
+/*
+ * Sin clave del nodo, un fichero cebo que lleva marca, acceso o migas no se genera:
+ * renderizar los derivaría de los ids de la trampa y el destino, que no son secretos.
+ */
+export function ceboSinClave(variables: string[], claveNodo: Buffer | null): boolean {
+	return !claveNodo && variables.some((v) => ['marca', 'acceso', 'migas'].includes(v));
 }
 
 export function contextoDeCebo(o: {
@@ -60,13 +68,15 @@ export function contextoDeCebo(o: {
 	const equipos = mundo.equipos
 		.map((e) => `${e.nombre} (${lugar(e)}, ${e.clase}): user ${e.usuario}, password ${e.clave}`)
 		.join('; ');
-	const migas = mundo.equipos
-		.map((e) => {
-			const uso = usoDeMiga(modulos.get(lugar(e)) ?? e.clase, e.direccion, e.puerto);
-			const tmp = k ? marcar(k, visitante, uso) : cebo32(uso, o.trampa, o.destino);
-			return `${e.nombre} (${lugar(e)}): user ${e.usuario}, Tmp-${tmp}`;
-		})
-		.join('; ');
+	/* Sin clave del nodo no hay Tmp-: derivarlo de ids públicos lo haría adivinable (#153). */
+	const migas = k
+		? mundo.equipos
+				.map((e) => {
+					const uso = usoDeMiga(modulos.get(lugar(e)) ?? e.clase, e.direccion, e.puerto);
+					return `${e.nombre} (${lugar(e)}): user ${e.usuario}, Tmp-${marcar(k, visitante, uso)}`;
+				})
+				.join('; ')
+		: '';
 	return {
 		...(k
 			? { marca: marcar(k, visitante, 'fichero'), acceso: `engk_${marcar(k, visitante, 'acceso')}` }

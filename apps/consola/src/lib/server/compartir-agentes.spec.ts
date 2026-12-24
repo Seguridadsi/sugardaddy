@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que comparte un Community registrado (compartir-agentes.ts): solo lo que tiene agente
  * de IA, y de cada una solo la IP, el agente, el tipo de trampa y la hora; encendido de

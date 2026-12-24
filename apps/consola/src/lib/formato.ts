@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { verTextoAtacante } from '@sugardaddy/contrato/texto-atacante';
 
 export function haceCuanto(iso: string, ahora = Date.now()): string {

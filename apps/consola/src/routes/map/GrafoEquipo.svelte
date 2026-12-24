@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Un sitio del mapa: su centro (la máquina de un sensor, un servidor, una web) y
 	sus trampas conectadas. Cada nodo es un botón: al pincharlo se abre su detalle

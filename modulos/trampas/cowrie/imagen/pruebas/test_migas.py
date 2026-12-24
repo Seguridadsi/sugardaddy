@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Pruebas de los secretos marcados y las migas en Cowrie (sugardaddy_migas y
 # lo que planta sugardaddy_fs).
 

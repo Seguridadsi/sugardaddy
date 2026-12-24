@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que entiende propose_artifact de un objetivo (objetivo.ts), contra el
  * catálogo de verdad y sin base: raíces, palabras vacías, conceptos y el

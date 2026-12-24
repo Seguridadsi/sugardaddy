@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail, redirect } from '@sveltejs/kit';
 import { sinLlavePorIp } from '#lib/llave-por-ip.ts';
+import { origenDePeticion, rpIdDe } from '#lib/server/origen-peticion.ts';
 import { qrDataUri } from '#lib/server/qr.ts';
 import {
 	cerrarPaso,
@@ -21,14 +23,14 @@ import { secretoLegible, uriOtpauth } from '#lib/server/auth/totp.ts';
  * el segundo factor o, si se exige y aún no tiene, darlo de alta. Sin un paso
  * válido (cookie bajo /sign-in, diez minutos) se vuelve a la contraseña.
  */
-export const load = async ({ cookies, url, locals }) => {
+export const load = async ({ cookies, url, request, locals }) => {
 	if (locals.usuario) redirect(303, '/');
 	const p = await leerPaso(cookies);
 	if (!p) {
 		cerrarPaso(cookies);
 		redirect(303, '/sign-in');
 	}
-	const porIp = sinLlavePorIp(url.hostname);
+	const porIp = sinLlavePorIp(rpIdDe(await origenDePeticion({ url, request })));
 	if (p.modo === 'verificar') {
 		const suyos = await factores(p.id);
 		return {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // La marca de tiempo (docs/diseno/firmas-raiz.md §3): gemelo de paquetes/canal/src/marca.ts.
@@ -37,6 +39,9 @@ const (
 	vigenciaMaximaMarca = 14 * 24 * time.Hour
 	margenFuturoMarca   = time.Hour
 	plazoMaximoHoras    = 60 * 24
+	// La gracia del registro no puede ser más larga que esto: es el rato en que un panel
+	// tomado, con la copia pública cortada, puede colar una versión sin prueba (con aviso).
+	graciaRegistroMaxHoras = 72
 )
 
 type UltimaVersion struct {
@@ -55,6 +60,10 @@ type Marca struct {
 	Ultimas    map[string]UltimaVersion `json:"ultimas"`
 	// La cabeza del registro de transparencia (§4). Sin ella, aún no hay registro.
 	Registro *CabezaRegistro `json:"registro,omitempty"`
+	// Cuántas horas desde «emitida» puede un nodo que exige el registro (Cloud, por defecto)
+	// instalar una versión cuya prueba no ha podido mirar porque la copia pública no responde.
+	// Con aviso. Sin el campo (o 0), ninguna.
+	GraciaRegistroHoras int `json:"graciaRegistroHoras,omitempty"`
 }
 
 type MarcaFirmada struct {
@@ -90,6 +99,9 @@ func (m Marca) motivo() error {
 	}
 	if m.Registro != nil && !m.Registro.valida() {
 		return errors.New("malformed log head")
+	}
+	if m.GraciaRegistroHoras < 0 || m.GraciaRegistroHoras > graciaRegistroMaxHoras {
+		return errors.New("malformed transparency log grace period")
 	}
 	for ed, u := range m.Ultimas {
 		if ed != "cloud" && ed != "community" {
@@ -316,6 +328,7 @@ type Vigia struct {
 	// La última versión mirada en el registro y qué salió.
 	regHuella, regEstado, regDetalle string
 	regCuando                        time.Time
+	regGracia                        time.Time // ver GraciaRegistroHasta
 	// Los documentos mirados en el registro (registro_documentos.go) y su aviso.
 	docs      map[string]docVisto
 	avisoDocs string

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las estadísticas de uso anónimas (estadisticas-uso.ts) contra la base de verdad y un panel
  * de mentira: lo que sale es exactamente el identificador, la versión, la edición y los

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La lista que leen los firewalls contra la base de datos de desarrollo
  * (DATABASE_URL de .env). Si no hay, la prueba se salta.

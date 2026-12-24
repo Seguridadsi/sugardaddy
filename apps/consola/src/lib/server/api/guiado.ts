@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * MCP guiado (pendientes: «MCP de control (6)», segunda casilla): herramientas
  * que proponen y no cambian nada. En las dos ediciones, como el resto de la API.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un dibujo SVG de la página a PNG, en el navegador: se copia con los colores ya
  * calculados (las variables CSS no viajan fuera de la página), se pinta en un canvas

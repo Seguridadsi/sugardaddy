@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Todo lo que las páginas leen y escriben. Cada escritura que es una decisión
  * de una persona deja su línea en auditoría, en la misma transacción.

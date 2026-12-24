@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que el sensor cuenta de su máquina al informar de su estado (motor y
  * hechos, desde la 0.13.1), y los eventos con la IP del motor, contra una
@@ -5,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import MINIMO from '../motor-minimo.json';
 import { borrarAuditoriaDePrueba } from './db/pruebas-auditoria';
 
 let hayBase = false;
@@ -46,7 +48,7 @@ const cuerpo131 = {
 	motor: {
 		tipo: 'docker',
 		modo: 'rootful',
-		version: '27.5.1',
+		version: MINIMO.docker,
 		api: '1.47',
 		apiMotor: '1.47',
 		apiMinima: '1.24',
@@ -109,7 +111,7 @@ describe.skipIf(!hayBase)('estado del sensor: motor y hechos', () => {
 		await informarEstado(SENSOR, cuerpo131.trampas, leerCapacidades(cuerpo131));
 		const f = await fila();
 		expect(f.capacidades).toMatchObject({
-			motor: { tipo: 'docker', modo: 'rootful', version: '27.5.1', pasarelas: ['172.19.0.1'] },
+			motor: { tipo: 'docker', modo: 'rootful', version: MINIMO.docker, pasarelas: ['172.19.0.1'] },
 			hechos: { 'red.ipOrigenReal': { valor: false, motivo: 'origen.pasarela' } }
 		});
 		expect(Date.parse(f.capacidades!.cuando)).not.toBeNaN();
@@ -136,7 +138,7 @@ describe.skipIf(!hayBase)('estado del sensor: motor y hechos', () => {
 		expect(x.trampas).toBe(1);
 		expect(x.cuarentena).toBe(0);
 		expect(x.rupturas).toBe(0);
-		expect(x.motor).toBe('Docker 27.5.1 · rootful · API 1.47');
+		expect(x.motor).toBe(`Docker ${MINIMO.docker} · rootful · API 1.47`);
 		expect(x.avisos.map((a) => a.codigo)).toEqual(['origen.pasarela']);
 		expect(x).not.toHaveProperty('capacidades');
 	});

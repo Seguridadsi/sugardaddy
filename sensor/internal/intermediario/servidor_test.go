@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -12,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/kinomakino/sugardaddy/sensor/internal/plan"
 )
 
 // dockerFalso: lo que llega a Docker detrás de sd-motor.
@@ -35,8 +39,10 @@ func (d *dockerFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	case strings.HasSuffix(r.URL.Path, "/containers/json"):
 		w.WriteHeader(204)
-	case r.URL.Path == "/info":
-		_, _ = io.WriteString(w, `{"Runtimes":{"runc":{}},"SecurityOptions":["name=seccomp,profile=builtin"]}`)
+	case strings.HasSuffix(r.URL.Path, "/info"):
+		_, _ = io.WriteString(w, `{"Runtimes":{"runc":{}},"SecurityOptions":["name=seccomp,profile=builtin"],"Name":"servidor-de-nominas","RegistryConfig":{"Mirrors":["https://espejo.interno"]},"NCPU":4,"Labels":["com.docker.desktop.address=x","empresa=ACME"]}`)
+	case strings.HasSuffix(r.URL.Path, "/volumes"):
+		_, _ = io.WriteString(w, `{"Volumes":[{"Name":"sd-local-cache-1-0","Labels":{"sugardaddy.sensor":"local"},"Mountpoint":"/var/lib/docker/volumes/sd-local-cache-1-0/_data"},{"Name":"nominas-db","Labels":{"sd-":"x"},"Options":{"password":"secreta"}}]}`)
 	case strings.HasSuffix(r.URL.Path, "/containers/sd-local-cache-1/json"):
 		_, _ = io.WriteString(w, `{"Config":{"Labels":{"sugardaddy.trampa":"cache-1","sugardaddy.sensor":"local"}}}`)
 	case strings.HasSuffix(r.URL.Path, "/containers/sugardaddy-consola-1/json"):
@@ -57,7 +63,7 @@ func (d *dockerFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func arrancar(t *testing.T) (*http.Client, *dockerFalso) {
+func arrancar(t *testing.T, ajustes ...func(*Servidor)) (*http.Client, *dockerFalso) {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "sdm")
 	if err != nil {
@@ -72,6 +78,9 @@ func arrancar(t *testing.T) (*http.Client, *dockerFalso) {
 	go func() { _ = http.Serve(lnD, falso) }()
 	s := &Servidor{Docker: filepath.Join(dir, "d.sock"), UsarRunsc: true, Reglas: reglasPrueba()}
 	s.Reglas.TrampaDe = nil // la de verdad, preguntando a Docker
+	for _, a := range ajustes {
+		a(s)
+	}
 	ln, err := escuchar(filepath.Join(dir, "m", "motor.sock"), os.Getgid())
 	if err != nil {
 		t.Fatal(err)
@@ -181,5 +190,62 @@ func TestServidor(t *testing.T) {
 		if strings.Contains(r, "consola") && !strings.HasSuffix(r, "/json") {
 			t.Fatalf("una acción sobre un contenedor ajeno llegó a Docker: %s", r)
 		}
+	}
+}
+
+// ZS-14: un sensor tomado no inspecciona la máquina a través de sd-motor.
+func TestServidorNoEnseñaLaMaquina(t *testing.T) {
+	c, falso := arrancar(t, func(s *Servidor) { s.Reglas.Catalogo = func(plan.Manifiesto) string { return "" } })
+	// /info: solo lo que el sensor usa.
+	cod, cuerpo := pedir(t, c, "GET", "/v1.47/info", "", nil)
+	if cod != 200 || !strings.Contains(cuerpo, `"NCPU":4`) || !strings.Contains(cuerpo, "name=seccomp") || !strings.Contains(cuerpo, "com.docker.desktop.") {
+		t.Fatalf("info: %d %s", cod, cuerpo)
+	}
+	for _, no := range []string{"servidor-de-nominas", "espejo.interno", "ACME", "Runtimes"} {
+		if strings.Contains(cuerpo, no) {
+			t.Fatalf("info enseña %q: %s", no, cuerpo)
+		}
+	}
+	// /volumes: solo los de las trampas, con su nombre y etiquetas.
+	cod, cuerpo = pedir(t, c, "GET", `/v1.47/volumes?filters={"label":["sugardaddy.sensor=local"]}`, "", nil)
+	if cod != 200 || !strings.Contains(cuerpo, "sd-local-cache-1-0") || strings.Contains(cuerpo, "nominas") || strings.Contains(cuerpo, "Mountpoint") {
+		t.Fatalf("volumes: %d %s", cod, cuerpo)
+	}
+	// Redes: solo las de Sugardaddy.
+	casos := []struct {
+		ruta   string
+		quiero int
+	}{
+		{"/v1.47/networks/sugardaddy-trampas-aisladas", 204},
+		{"/v1.47/networks/sugardaddy-trampas", 204},
+		{"/v1.47/networks/sugardaddy-simulador", 204},
+		{"/v1.47/networks/sd-banco-cowrie", 204},
+		{"/v1.47/networks/bridge", 403},
+		{"/v1.47/networks/sugardaddy_nodo", 403},
+		{"/v1.47/networks/0123abcd", 403},
+		// Imágenes: solo por digest (con catálogo, en un nodo).
+		{"/v1.47/images/r%2Fx@sha256:" + strings.Repeat("a", 64) + "/json", 204},
+		{"/v1.47/images/r%2Fx:1@sha256:" + strings.Repeat("a", 64) + "/json", 204},
+		{"/v1.47/images/postgres:16/json", 403},
+		{"/v1.47/images/0123abcd/json", 403},
+	}
+	for _, x := range casos {
+		cod, cuerpo := pedir(t, c, "GET", x.ruta, "", nil)
+		if x.quiero == 204 && cod == 403 || x.quiero == 403 && cod != 403 {
+			t.Errorf("GET %s: %d (quería %d) %s", x.ruta, cod, x.quiero, cuerpo)
+		}
+	}
+	for _, r := range falso.recibidas {
+		if strings.Contains(r, "bridge") || strings.Contains(r, "postgres") || strings.Contains(r, "0123abcd") || strings.Contains(r, "sugardaddy_nodo") {
+			t.Fatalf("llegó a Docker: %s", r)
+		}
+	}
+}
+
+// Sin catálogo (banco de pruebas, imagen construida en local) una imagen por etiqueta sí.
+func TestServidorImagenLocalEnElBanco(t *testing.T) {
+	c, _ := arrancar(t)
+	if cod, cuerpo := pedir(t, c, "GET", "/v1.47/images/sd-prueba%2Fcowrie:local/json", "", nil); cod == 403 {
+		t.Fatalf("%d %s", cod, cuerpo)
 	}
 }

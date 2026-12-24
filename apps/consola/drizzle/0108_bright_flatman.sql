@@ -1,0 +1,2 @@
+ALTER TABLE "trampas" ADD COLUMN "sustituye" text;--> statement-breakpoint
+ALTER TABLE "trampas" ADD CONSTRAINT "trampas_sustituye_trampas_id_fk" FOREIGN KEY ("sustituye") REFERENCES "public"."trampas"("id") ON DELETE set null ON UPDATE no action;

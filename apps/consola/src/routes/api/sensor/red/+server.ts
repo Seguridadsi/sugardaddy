@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { leerJson } from '#lib/server/cuerpo-json.ts';
 import { json } from '@sveltejs/kit';
 import { leerRed, leerVlan } from '#lib/red.ts';

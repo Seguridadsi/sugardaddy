@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El pictograma de cada trampa: un dibujo propio de su tipo de servicio, en
  * los colores de la marca y con el sello de la abeja. Los dibujos están en

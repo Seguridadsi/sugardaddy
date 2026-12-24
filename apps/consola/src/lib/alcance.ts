@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El alcance de una salida de avisos por niveles: además de lo que dice la
  * propia salida (la consola entera), cada sensor y cada honeypot pueden decir si

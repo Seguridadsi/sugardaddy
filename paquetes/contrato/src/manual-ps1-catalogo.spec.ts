@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -142,13 +143,16 @@ function generados() {
 	const salida: { nombre: string; texto: Uint8Array }[] = [];
 	const sinGenerar: string[] = [];
 	const ficheros = manifiestos(new URL('../../../modulos/', import.meta.url));
-	/* Los puertos de cualquier trampa del catálogo: el cebo al que apuntan los objetivos los tiene todos. */
+	/* Los puertos de cualquier trampa del catálogo (y la semilla y la clave de siembra que leen de ella): el cebo al que apuntan los objetivos los tiene todos. */
 	const puertos: Record<string, number> = { puertoSsh: 2222 };
 	for (const f of ficheros) {
 		const v = validarHoneycosa(parse(readFileSync(f, 'utf8')));
 		if (!v.ok) continue;
 		for (const k of Object.keys((v.valor.parametros as any)?.properties ?? {}))
-			if ((/^puerto[A-Z]/.test(k) || k === 'puerto' || k === 'semilla') && !(k in puertos))
+			if (
+				(/^puerto[A-Z]/.test(k) || k === 'puerto' || k === 'semilla' || k === 'claveSiembra') &&
+				!(k in puertos)
+			)
 				puertos[k] = 20000 + Object.keys(puertos).length;
 	}
 	contexto.trampas['cowrie-1'].parametros = puertos;

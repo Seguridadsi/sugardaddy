@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un cálculo caro que una pantalla enseña pero que no tiene que estar al segundo
  * (las propuestas de umbral de Incidentes, los horarios de Orígenes conocidos):

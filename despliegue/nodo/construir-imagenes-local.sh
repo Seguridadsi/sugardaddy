@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Construye EN LOCAL las tres imágenes del nodo (consola, sensor, actualizador)
 # desde la fuente del repositorio y deja un imagenes.env al lado de instalar.sh.

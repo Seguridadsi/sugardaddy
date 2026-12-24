@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El estado de una trampa en el mapa: además del color, cada estado tiene su
 	forma, para que se distingan sin depender solo de él.

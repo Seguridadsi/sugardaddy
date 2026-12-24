@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «¿Has olvidado la contraseña?» contra una base de datos de verdad: pedir el
  * código, canjearlo, los frenos y lo que no se delata. El panel se sustituye

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lists con la lista común del panel (decenas de miles de IP): la página se lee de
  * doscientas en doscientas y los recuentos salen de la base, no de leer la tabla

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { caducidadesDelNodo, diasQueFaltan, estado } from '#lib/server/caducidades.ts';
 

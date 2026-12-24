@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Asistente de instalación de un nodo de Sugardaddy: comprueba la máquina,
 # pregunta lo que instalar.sh pide por argumentos, enseña un resumen y lo lanza.

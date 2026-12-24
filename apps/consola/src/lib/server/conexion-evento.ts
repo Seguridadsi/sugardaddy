@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Si un evento trae una conexión de verdad desde su IP. Vive aparte de
  * incidentes-puntos.ts porque también lo usa consultas.ts, que viaja a Community,

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Lo que apunta a la trampa que se quería retirar (una credencial cebo que
 	lleva a su RDP…): llevarlo a otra del mismo tipo y retirarla de una vez

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package despliegue
 
 // CodigoDiscoLleno: el aviso de una trampa cuyo disco propio (SEN-4) pasa del

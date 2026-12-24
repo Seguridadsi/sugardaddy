@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * De dónde viene una IP pública: país y organización (la red o el proveedor
  * desde el que ataca) y, si es española, la comunidad autónoma. Con las bases

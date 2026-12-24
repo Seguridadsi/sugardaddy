@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La colocación de un sitio del mapa del despliegue: un sitio es donde están las
  * trampas (la máquina de un sensor, un servidor, una web, una cuenta de nube), y

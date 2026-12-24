@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La migración 0012_destinos sobre los datos de una 0011, lo que sigue
  * haciendo la consola anterior con el esquema nuevo, también con la 0013 (el

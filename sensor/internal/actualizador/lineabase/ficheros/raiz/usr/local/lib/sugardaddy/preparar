@@ -129,10 +129,14 @@ systemctl enable --now auditd.service >/dev/null 2>&1 || echo "WARNING: auditd d
 # (motor.aislamiento).
 # grep -q sale en cuanto casa y, con pipefail, cerraría la tubería antes de tiempo (SC2337):
 # el texto se guarda y se le da a grep por «<<<».
+# Con --host-uds=open la trampa se conecta al socket de accesos cebo que el sensor le
+# abre en su carpeta de registros (docs/diseno/claves-accesos-cebo.md): sin él, gVisor
+# no deja conectar a un socket de la máquina. Uno dado de alta antes sin la opción se
+# vuelve a dar de alta (runsc install la escribe en daemon.json).
 runtimes_docker() { docker info --format '{{json .Runtimes}}' 2>/dev/null || true; }
-if [[ -x /usr/local/bin/runsc ]] && ! grep -q '"runsc"' <<<"$(runtimes_docker)"; then
+if [[ -x /usr/local/bin/runsc ]] && ! grep -q 'host-uds=open' <<<"$(runtimes_docker)"; then
 	estado preparar "enabling gVisor for the decoys…"
-	if /usr/local/bin/runsc install >/dev/null 2>&1 && systemctl restart docker.service \
+	if /usr/local/bin/runsc install -- --host-uds=open >/dev/null 2>&1 && systemctl restart docker.service \
 		&& grep -q '"runsc"' <<<"$(runtimes_docker)"; then
 		echo "gVisor: $(/usr/local/bin/runsc --version 2>/dev/null | head -1)"
 	else

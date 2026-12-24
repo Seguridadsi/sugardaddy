@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El alta de una trampa tal como la hace la consola: el formulario de
  * /decoys/new/[modulo] y, en Cloud, la aprobación de una petición del MCP
@@ -48,6 +49,8 @@ export type PedidoAlta = {
 	escucha: string;
 	valores: Record<string, string>;
 	plantilla?: string;
+	/* A qué receptor de balizas apunta un documento; vacío, el de serie. */
+	receptor?: string;
 };
 
 export type PedidoValido = {
@@ -58,6 +61,7 @@ export type PedidoValido = {
 	escucha: string | null;
 	parametros: Record<string, unknown>;
 	plantilla?: string;
+	receptor?: string;
 };
 
 /*
@@ -95,7 +99,8 @@ export async function comprobarPedido(
 			...(p.via ? { via: p.via } : {}),
 			escucha: p.escucha.trim() || null,
 			parametros: v.valor,
-			...(p.plantilla ? { plantilla: p.plantilla } : {})
+			...(p.plantilla ? { plantilla: p.plantilla } : {}),
+			...(p.receptor ? { receptor: p.receptor } : {})
 		}
 	};
 }

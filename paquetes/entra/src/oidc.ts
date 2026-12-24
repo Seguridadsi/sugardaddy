@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * OpenID Connect con cualquier proveedor de identidad (Okta, Ping, ADFS,
  * Keycloak, Auth0, Google Workspace…): descubrimiento, flujo de código de

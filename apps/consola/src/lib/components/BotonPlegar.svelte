@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Plegar y desplegar una sección (el Resumen: eventos, mapas, trampas por sensor).
 	Quien lo usa enlaza `plegado` y pinta su contenido solo si no lo está. Se

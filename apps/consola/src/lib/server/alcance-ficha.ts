@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El alcance de las salidas de avisos por sensor y por honeypot es de Cloud. En
  * esta edición no hay salidas: las fichas no enseñan su pestaña «Alerts» y en

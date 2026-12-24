@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { CLAVE_HECHO } from './capacidades.ts';
 import type { Capacidades, Hecho, Hechos, MotorSensor, ValorHecho } from './capacidades.ts';
 
@@ -23,6 +24,8 @@ const MOTOR: Record<keyof MotorSensor, TipoHecho> = {
 	tipo: 'texto',
 	modo: 'texto',
 	version: 'version',
+	containerd: 'version',
+	runc: 'version',
 	api: 'version',
 	apiMotor: 'version',
 	apiMinima: 'version',
@@ -86,6 +89,12 @@ export const HECHOS: Record<string, { tipo: TipoHecho; fuentes: FuenteHecho[] }>
 	 * appliance, fichero en la carpeta del sensor, sensor.
 	 */
 	'integridad.aide': { tipo: 'booleano', fuentes: ['sensor'] },
+	/*
+	 * La hora del appliance (script «reloj»): true si está sincronizada con un
+	 * servidor de hora y sin desfase; en false, el motivo (reloj.desfase,
+	 * reloj.sin-sincronizar). Llega como integridad.aide.
+	 */
+	'reloj.sincronizado': { tipo: 'booleano', fuentes: ['sensor'] },
 	/*
 	 * La sección red (docs/diseno/red.md): si la máquina puede dar a una
 	 * trampa su propia IP en el segmento del cliente (macvlan sobre interfaz
@@ -177,6 +186,7 @@ export const NOMBRE_HECHO: Readonly<Record<string, string>> = Object.freeze({
 	'disco.cifrado': 'Data disk encrypted (LUKS2)',
 	'disco.tpm': 'Data disk key sealed in the TPM',
 	'integridad.aide': 'System files unchanged (daily AIDE check)',
+	'reloj.sincronizado': 'Clock in sync with its time server',
 	'red.capa2': 'Can give a honeypot its own IP',
 	'puertos.ocupados': 'Ports already in use',
 	'puertos.reservados': 'Reserved ports',

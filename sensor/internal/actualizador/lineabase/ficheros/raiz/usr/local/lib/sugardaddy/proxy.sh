@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # --- proxy de salida (docs/diseno/proxy-salida.md) ---
 SD_PROXY="" SD_NO_PROXY="" SD_PROXY_CLIENTE="" SD_PROXY_CA="" SD_PROXY_CAMBIO=""
 sd_proxy_de_env() { # carpeta clave

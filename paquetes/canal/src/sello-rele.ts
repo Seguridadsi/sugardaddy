@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El sello de una señal del relé hacia la clave de su cliente (docs/diseno/rele-balizas.md,
  * «Señales selladas»): el mismo formato que sella el relé (rele/sello.go), probado

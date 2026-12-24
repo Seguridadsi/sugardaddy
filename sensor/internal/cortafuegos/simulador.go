@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package cortafuegos
 
 // El simulador de adversarios (docs/diseno/simulador.md) limitado también por la red: de su
@@ -29,11 +31,14 @@ const TablaSimulador = "sugardaddy_simulador"
 const PuenteSimulador = "sd-simul0"
 
 // ReglasSimulador es la tabla entera, para «nft -f -»: la crea vacía, la borra y la escribe en
-// la misma transacción, así que nunca queda a medias. alcance es el enganche de la fase 4
-// (destinos IPv4 aprobados); hoy va vacío.
-func ReglasSimulador(puertos []int, alcance []netip.Prefix) (string, error) {
-	if len(puertos) == 0 {
-		return "", fmt.Errorf("the simulator needs at least one decoy port")
+// la misma transacción, así que nunca queda a medias. alcance son los destinos IPv4 aprobados
+// de la fase 4; rele son las IPv4 ya resueltas del relé de Sugardaddy, la única salida a
+// internet, solo para la baliza (fase 4) y en el 443. Los dos pueden ir vacíos.
+func ReglasSimulador(puertos []int, alcance []netip.Prefix, rele []netip.Addr) (string, error) {
+	// La baliza (fase 4) no llama a ninguna trampa: solo sale al relé, así que puede ir sin
+	// puertos. Las demás formas sí tienen puertos de trampa.
+	if len(puertos) == 0 && len(rele) == 0 {
+		return "", fmt.Errorf("the simulator needs at least one decoy port or the relay")
 	}
 	ps := make([]string, len(puertos))
 	for i, p := range puertos {
@@ -49,6 +54,13 @@ func ReglasSimulador(puertos []int, alcance []netip.Prefix) (string, error) {
 		}
 		as = append(as, a.Masked().String())
 	}
+	var rs []string
+	for _, a := range rele {
+		if !a.Is4() {
+			return "", fmt.Errorf("relay address %s is not IPv4", a)
+		}
+		rs = append(rs, a.String())
+	}
 	t := "inet " + TablaSimulador
 	var b strings.Builder
 	fmt.Fprintf(&b, "table %s\ndelete table %s\ntable %s {\n", t, t, t)
@@ -58,19 +70,27 @@ func ReglasSimulador(puertos []int, alcance []netip.Prefix) (string, error) {
 		fmt.Fprintf(&b, "\t\telements = { %s }\n", strings.Join(as, ", "))
 	}
 	b.WriteString("\t}\n")
+	b.WriteString("\tset rele {\n\t\ttype ipv4_addr\n")
+	if len(rs) > 0 {
+		fmt.Fprintf(&b, "\t\telements = { %s }\n", strings.Join(rs, ", "))
+	}
+	b.WriteString("\t}\n")
 	b.WriteString("\tchain entrada {\n\t\ttype filter hook prerouting priority -150; policy accept;\n")
 	fmt.Fprintf(&b, "\t\tiifname != %q return\n", PuenteSimulador)
 	b.WriteString("\t\tct state established,related accept\n")
-	fmt.Fprintf(&b, "\t\tfib daddr type local tcp dport { %s } accept\n", strings.Join(ps, ", "))
+	if len(ps) > 0 {
+		fmt.Fprintf(&b, "\t\tfib daddr type local tcp dport { %s } accept\n", strings.Join(ps, ", "))
+	}
 	b.WriteString("\t\tip daddr @alcance accept\n")
+	b.WriteString("\t\tip daddr @rele tcp dport 443 accept\n")
 	b.WriteString("\t\tcounter name \"descartados\" drop\n")
 	b.WriteString("\t}\n}\n")
 	return b.String(), nil
 }
 
-// AplicarSimulador deja la tabla del simulador con esos puertos (y ese alcance).
-func AplicarSimulador(ctx context.Context, ej Ejecutor, puertos []int, alcance []netip.Prefix) Resultado {
-	reglas, err := ReglasSimulador(puertos, alcance)
+// AplicarSimulador deja la tabla del simulador con esos puertos, ese alcance y ese relé.
+func AplicarSimulador(ctx context.Context, ej Ejecutor, puertos []int, alcance []netip.Prefix, rele []netip.Addr) Resultado {
+	reglas, err := ReglasSimulador(puertos, alcance, rele)
 	if err != nil {
 		return Resultado{ConError, err.Error()}
 	}

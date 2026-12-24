@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { asset } from '$app/paths';
 	import { enhance } from '$app/forms';

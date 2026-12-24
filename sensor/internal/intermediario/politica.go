@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package intermediario es sd-motor: el único proceso del nodo que habla con el
 // socket de Docker (docs/diseno/aislamiento-trampas.md). El sensor ya no lo
 // monta: habla con sd-motor por un socket Unix, con la misma forma que la API de

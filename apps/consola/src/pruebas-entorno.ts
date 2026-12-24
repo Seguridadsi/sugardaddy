@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Entorno por defecto de las pruebas (vite.config.ts, `test.setupFiles`): lo que una suite necesita
  * para ejecutarse en cualquier máquina sin que nadie le dé secretos.

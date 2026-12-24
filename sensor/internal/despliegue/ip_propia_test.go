@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package despliegue
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
@@ -29,6 +32,7 @@ func limpiarIPs(t *testing.T) {
 		ipsPropias.mac = map[string]string{}
 		ipsPropias.siguiente = map[string]int{}
 		ipsPropias.acumuladas = map[string]int{}
+		ipsPropias.sinSondeo = map[string]string{}
 		muIP.Unlock()
 	}
 	vaciar()
@@ -243,5 +247,32 @@ func TestSoltarIPsFuera(t *testing.T) {
 		if _, ok := ipsPropias.mac[id]; ok {
 			t.Fatalf("la trampa retirada %s conserva su MAC apuntada", id)
 		}
+	}
+}
+
+// Sin sondeo ARP la candidata se da igual (rango reservado por el cliente), pero el
+// estado de la trampa lo dice a la consola, con su código (aud. 14-nov h13).
+func TestIPPropiaSinSondeoSeAvisa(t *testing.T) {
+	o := opcionesPropias(t, "10.0.0.4/30")
+	addrsDelAnfitrion = addrsMentira("192.168.1.5")
+	sondeoLibre = func(string, netip.Addr, time.Duration) (bool, error) {
+		return false, errors.New("operation not permitted")
+	}
+	ip, err := IPPropia(o, plan.TrampaPlan{ID: "t1"})
+	if err != nil || ip != "10.0.0.6" {
+		t.Fatalf("%q %v", ip, err)
+	}
+	texto, codigos := avisosIPPropia("t1")
+	if !strings.Contains(texto, "10.0.0.6") || !strings.Contains(texto, "operation not permitted") || len(codigos) != 1 || codigos[0] != CodigoIPSinSondeo {
+		t.Fatalf("%q %v", texto, codigos)
+	}
+	// Con sondeo, solo el aviso de siempre.
+	if texto, codigos := avisosIPPropia("t2"); texto != avisoSegmento || len(codigos) != 0 {
+		t.Fatalf("%q %v", texto, codigos)
+	}
+	// Al soltarla, se olvida.
+	SoltarIP("t1")
+	if _, codigos := avisosIPPropia("t1"); len(codigos) != 0 {
+		t.Fatalf("%v", codigos)
 	}
 }

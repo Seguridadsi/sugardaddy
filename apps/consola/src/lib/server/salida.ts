@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Salida a internet del nodo (docs/diseno/proxy-salida.md): si sale por un proxy
  * (hecho proxy.presente) y una prueba de alcance por destino, que sube en el latido

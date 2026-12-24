@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El estado deseado endurecido (auditoría 2026-11-14, «canal firmado»), con el latido de verdad
  * y un panel de mentira: un estado tipado hace avanzar `ultimoEmitido`; repetir uno anterior

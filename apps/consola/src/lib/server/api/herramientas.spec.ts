@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las herramientas de la API y del MCP en Community: ninguna se apoya en piezas de
  * Sugardaddy Cloud (alertas, informe mensual, app móvil), ni en las listas ni en lo que

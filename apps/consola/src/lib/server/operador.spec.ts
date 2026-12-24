@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Quién firma los textos de la consola: el nombre que manda el panel, o SeguridadSI
  * si no hay panel o no manda ninguno.

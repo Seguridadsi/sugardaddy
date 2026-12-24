@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las rutas que se ven sin sesión (hooks.server.ts). Aparte, para poder
  * probarlas sin levantar la consola.

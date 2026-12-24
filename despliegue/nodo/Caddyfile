@@ -64,6 +64,11 @@
 }
 
 (ca-local) {
+	# Mismo «ask» que (ca-nodo): en el modo «cualquier IP» sin él Caddy emitiría
+	# certificado para cualquier nombre que se pida.
+	on_demand_tls {
+		ask http://127.0.0.1:5555/permiso
+	}
 }
 
 (ca-nodo) {
@@ -100,8 +105,11 @@
 	# Con certificado de cliente (sensores remotos, abajo) Caddy exige que el SNI
 	# coincida con el Host, y al entrar por IP no coinciden (SNI vacío, Host la IP):
 	# contestaba 421 a todo el que entrara por IP en cuanto el nodo tenía un sensor
-	# remoto. Se apaga porque solo hay un sitio HTTPS: no hay otro al que saltar con
-	# el certificado de un sensor, y qué sensor es lo decide la consola por la huella.
+	# remoto. Se apaga porque saltar de un sitio a otro no da nada: puede haber dos
+	# (la dirección de siempre y el nombre público), pero los dos llevan a la misma
+	# consola con la misma política de certificado de cliente, así que un SNI de uno
+	# con el Host del otro no abre nada que no abra ya el primero. Qué sensor es lo
+	# decide la consola por la huella.
 	servers {
 		strict_sni_host insecure_off
 	}
@@ -177,7 +185,7 @@
 		import consola
 	}
 	# El «ask» de la CA propia: sí solo a la dirección de la consola. Solo en
-	# el bucle local del contenedor; con la CA de antes nadie lo pregunta.
+	# el bucle local del contenedor; lo preguntan las dos CA.
 	http://127.0.0.1:5555 {
 		bind 127.0.0.1
 		@consola query domain={$CONSOLA_DOMINIO}
@@ -186,4 +194,23 @@
 	}
 }
 
+# Nombre público con certificado de Let's Encrypt (docs/diseno/nombre-publico.md),
+# además de la dirección de siempre. Lo enciende NOMBRE_PUBLICO de .env, que pone
+# el actualizador junto con certs/publico.pem y publico.key; compose pasa
+# CADDY_PUBLICO («-si» si lo hay). Con SNI ese nombre, Caddy presenta ese
+# certificado; con cualquier otro, o sin SNI, lo de siempre. Igual en los dos modos.
+(publico) {
+}
+
+(publico-si) {
+	{$NOMBRE_PUBLICO}:443 {
+		tls /certs/publico.pem /certs/publico.key {
+			import tls-politica
+			import cliente-sensores{$CADDY_SENSORES}
+		}
+		import consola
+	}
+}
+
 import sitio{$CADDY_MODO}
+import publico{$CADDY_PUBLICO}

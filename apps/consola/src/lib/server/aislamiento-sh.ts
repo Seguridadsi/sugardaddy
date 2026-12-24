@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El aislamiento de las trampas en la máquina (docs/diseno/aislamiento-trampas.md §4 y
  * §5), en bash: el perfil AppArmor de las trampas y la unidad sd-discos.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { ManifiestoTrampa } from '@sugardaddy/contrato';
 import type { TipoDeServicio } from '@sugardaddy/estilo/pictogramas';
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // La propagación de la carpeta del sensor (docs/diseno/discos-trampa.md): el

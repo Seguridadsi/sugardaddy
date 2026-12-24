@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package motor describe el motor de contenedores de la máquina del sensor
 // (qué es, cómo corre y qué permite) para que la consola lo vea, y decide si
 // la IP que ve una trampa es la del atacante o la del propio motor.
@@ -33,6 +35,10 @@ type Descripcion struct {
 	Tipo    string `json:"tipo,omitempty"` // docker, podman u otro
 	Modo    string `json:"modo,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Containerd y Runc: las versiones que dice el motor de esas piezas (las
+	// de Docker; Podman no las da). La consola avisa si van atrasadas.
+	Containerd string `json:"containerd,omitempty"`
+	Runc       string `json:"runc,omitempty"`
 	// API: la versión con la que habla el sensor; APIMotor y APIMinima, el
 	// tramo que admite el motor.
 	API         string `json:"api,omitempty"`
@@ -79,6 +85,14 @@ func Describir(ctx context.Context, d *docker.Cliente, redes []string) Descripci
 		Tipo: tipoDe(m), Version: m.Version,
 		API: n.API, APIMotor: m.APIVersion, APIMinima: m.MinAPIVersion, SinGarantia: n.SinGarantia,
 		SO: m.Os, Arquitectura: m.Arch, Kernel: m.KernelVersion,
+	}
+	for _, c := range m.Components {
+		switch c.Name {
+		case "containerd":
+			r.Containerd = c.Version
+		case "runc":
+			r.Runc = c.Version
+		}
 	}
 	// Sin /info se sigue con lo que dijo /version: no es un fallo del motor.
 	info, _ := d.Info(ctx)

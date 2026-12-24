@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que cubre una ventana de mantenimiento y cómo se dice, sin base de datos.
  * mantenimiento-base.spec.ts lo prueba de punta a punta contra Postgres.

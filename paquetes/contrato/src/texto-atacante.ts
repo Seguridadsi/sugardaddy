@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Texto de un atacante, para pintarlo en una vista HTML (consola y central).
  *

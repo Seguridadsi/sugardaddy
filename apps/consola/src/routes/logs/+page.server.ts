@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { FILAS_AUDITORIA, auditoriaPagina } from '#lib/server/gestion.ts';
 import { FILAS_GRABACIONES, grabacionesPagina } from '#lib/server/soporte-registro.ts';

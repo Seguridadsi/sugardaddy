@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La migración 0046: los sensores que ya existían siguen registrando lo de su
  * propia máquina, menos aquellos en los que alguien ya marcó o desmarcó la

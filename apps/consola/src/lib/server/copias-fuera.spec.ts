@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las copias fuera de la máquina (copias-fuera.ts): lo que no necesita base de
  * datos. El formulario, la huella del destino, cuándo toca la prueba y los avisos.

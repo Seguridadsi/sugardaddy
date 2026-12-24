@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { verTextoAtacante as ver } from '@sugardaddy/contrato/texto-atacante';
 	import { nombreSeveridad } from '#lib/formato.ts';

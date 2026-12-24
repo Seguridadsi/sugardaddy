@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Renovar entre versiones las listas de ThreatDefence (listas.ts). Ver
  * docs/diseno/agentes-ataque-threatdefence.md, punto 6, «Estado».

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* La prueba de salida del nodo (salida.ts): qué destinos, cómo cuenta y qué dice al fallar. */
 import { describe, expect, it, vi } from 'vitest';
 

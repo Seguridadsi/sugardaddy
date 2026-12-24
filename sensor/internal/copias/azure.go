@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // Un contenedor de Azure Blob con una URL SAS (la del contenedor, con permisos

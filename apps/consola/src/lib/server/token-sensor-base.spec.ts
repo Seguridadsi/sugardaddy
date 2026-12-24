@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Rotación verificada del token de un sensor (gestion.ts, prepararToken;
  * sensor.ts, sensorDe): el nuevo convive con el anterior hasta que el sensor

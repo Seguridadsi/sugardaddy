@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El interruptor de lo que viene de la propia máquina del sensor: lo que le dice el
  * plan, por su ruta, y lo que deja en la auditoría. Lo que hace el sensor con ello

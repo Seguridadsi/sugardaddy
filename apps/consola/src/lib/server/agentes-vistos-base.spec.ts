@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El atacante que se guarda al recibir (eventos.atacante_clase y eventos.atacante) y
  * los agentes de IA de Inicio, contra una base de verdad (DATABASE_URL de .env, como

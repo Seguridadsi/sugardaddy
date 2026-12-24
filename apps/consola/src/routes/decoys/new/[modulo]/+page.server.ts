@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error, fail, redirect } from '@sveltejs/kit';
 import { tipoEvento, validarParametros } from '@sugardaddy/contrato';
 import { darDeAlta, dondePoner, formaEn, puertosLibresEn } from '#lib/server/alta.ts';
@@ -97,6 +98,8 @@ export const actions = {
 		const nombre = String(form.get('nombre') ?? '').trim();
 		/* La dirección de la máquina en la que se publica; vacía, en todas. */
 		const escucha = String(form.get('escucha') ?? '').trim();
+		/* A qué receptor de balizas apunta el documento; vacío, el de serie. */
+		const receptor = String(form.get('receptor') ?? '').trim();
 		/* Solo una plantilla que existe: el grupo no es texto libre. */
 		const plantilla = (await plantillaPorId(String(form.get('plantilla') ?? '')))?.id;
 
@@ -112,9 +115,10 @@ export const actions = {
 			via: String(form.get('via') ?? '') || undefined,
 			escucha,
 			valores,
-			...(plantilla ? { plantilla } : {})
+			...(plantilla ? { plantilla } : {}),
+			receptor
 		});
-		const datos = { id: c.ok ? c.valor.id : c.id, nombre, valores, escucha };
+		const datos = { id: c.ok ? c.valor.id : c.id, nombre, valores, escucha, receptor };
 		if (!c.ok) return fail(400, { ...datos, errores: c.errores, motivos: [] });
 
 		/* El elector decide con autoridad: si la vía pedida no vale aquí, vuelven sus motivos. */

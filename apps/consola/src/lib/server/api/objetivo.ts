@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Qué entiende propose_artifact (guiado.ts) del objetivo que escribe un agente
  * («Detect attackers scanning for exposed databases and admin panels…»). Sin

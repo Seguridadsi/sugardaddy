@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un honeypot puede decir que quien lo toca es un agente de IA: lleva una nota
  * que solo un agente lee y sigue, y marca el evento con `agente_ia` en su

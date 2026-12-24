@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Órdenes que la clave del panel sola no basta para dar (docs/diseno/frenos-del-nodo.md, R1-B
  * del análisis del 2026-11-14): la dirección del relé, que acaba dentro de cada cebo nuevo, y

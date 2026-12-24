@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package consola es el lado del sensor de la API de la consola. Toda
 // conexión la abre el sensor.
 package consola

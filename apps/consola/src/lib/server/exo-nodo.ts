@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El contenedor sugardaddy-exo (respuesta «bloquear-dominio») no va en el compose
  * del nodo: lo arranca el actualizador (sensor/internal/actualizador/exo.go) solo

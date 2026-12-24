@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Aplicar la configuración firmada de una versión: el trabajo del auxiliar.
@@ -934,7 +936,7 @@ func (a *Aplicacion) exportarRaiz(ctx context.Context) {
 	if err != nil || (env["TLS_MODO"] != "" && env["TLS_MODO"] != "interno") {
 		return
 	}
-	if env["CA_NODO"] == "nodo" {
+	if env["CA_NODO"] == "nodo" || lineaCANodoPerdida(a.Dir, env, a.Log) {
 		// Con la CA propia, la raíz en uso es la suya, con límite de nombres. La CA
 		// local de Caddy, si queda, es un resto por destruir: nunca se vuelve a
 		// publicar (auditoría del 2026-11-14).

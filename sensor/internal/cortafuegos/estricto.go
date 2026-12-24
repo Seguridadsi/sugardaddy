@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package cortafuegos
 
 // Cortafuegos estricto de la máquina (plan de fortificación §1.3,

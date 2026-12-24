@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El relleno del atacante de los eventos de antes de la 0076 (rellenar-atacante.ts), contra
  * una base de verdad (DATABASE_URL de .env, como agentes-vistos-base.spec). Si no hay, se

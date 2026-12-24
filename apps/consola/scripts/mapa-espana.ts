@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Genera src/lib/mapa/espana.json: las comunidades autónomas ya proyectadas,
  * con Canarias en un recuadro, para el mapa de España del Resumen (las IP

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El lado del nodo del canal con el panel central. El nodo abre todas las
  * conexiones: se da de alta una vez con un código, y después late cada minuto
@@ -31,6 +32,8 @@ import {
 	verificarListaTor,
 	verificarOrden,
 	verificarRelease,
+	verificarEmergenciaPanel,
+	motivoEmergenciaPanelAqui,
 	clavePanelValida,
 	motivoOrdenPanelAqui,
 	clavesPanelTras,
@@ -51,7 +54,7 @@ import {
 } from '@sugardaddy/canal';
 import { recibirBalizasRele, type BalizaRele } from './balizas-rele';
 import { clavesParaElPanel, guardarReleSellado } from './balizas-sello';
-import { juntarRevocaciones, revocacionesGuardadas } from './candado';
+import { juntarRevocaciones, licenciaParaLatido, revocacionesGuardadas } from './candado';
 import { guardarCaducidadRegistro } from './caducidad-registro';
 import { cuentaActivas } from './colocacion';
 import {
@@ -84,6 +87,7 @@ import { anfitrionParaLatido } from './anfitrion';
 import { entregaParaLatido, integridadParaLatido } from './integridad-latido';
 import { saludParaLatido } from './salud-maquina';
 import { agentesParaLatido } from './obediencia';
+import { listasAgentesParaLatido } from './agentes-ataque/listas';
 import { mantenimientoParaLatido } from './mantenimiento';
 import { esperaActual } from './politica-actualizacion';
 import { olvidarEtagLista, recibirListaGlobal } from './lista-condicional';
@@ -1080,6 +1084,8 @@ async function latidoComun(soporteLatido: Latido['soporte']) {
 			const m = await estadoMarca();
 			return m ? { marca: m } : {};
 		})()),
+		/* La licencia con la que corre y sus módulos de pago en marcha (candado.ts): también en el mínimo. */
+		...(await licenciaParaLatido()),
 		...(await (async () => {
 			const c = await configuracion();
 			return c
@@ -1149,7 +1155,9 @@ async function latido(panel: string | null = null): Promise<Latido> {
 		/* La salud de las máquinas de los sensores, resumida (salud-maquina.ts). */
 		...(await saludParaLatido().catch(() => ({}))),
 		/* El embudo de los agentes de IA, solo si comparte (obediencia.ts). */
-		...(await agentesParaLatido(comun.comparticion.compartir).catch(() => ({})))
+		...(await agentesParaLatido(comun.comparticion.compartir).catch(() => ({}))),
+		/* El commit de las listas de ThreatDefence que usa (agentes-ataque/listas.ts). */
+		...listasAgentesParaLatido()
 	};
 }
 
@@ -1297,6 +1305,7 @@ async function anotarFirmaAntigua(clase: 'estado' | 'lista') {
 
 /* Un latido. Lo llama el reloj de hooks.server.ts; los fallos se guardan, no se lanzan. */
 export async function latir() {
+	await buscarEmergenciaPanel().catch((x) => console.error('[canal] Central emergency order', x));
 	const c = await leer();
 	if (!c) return;
 	if (c.cortado) {
@@ -1510,6 +1519,93 @@ export async function buscarOrdenPanel(ahora = Date.now()) {
 
 /* Para las pruebas: que la siguiente búsqueda no espere. */
 export const _olvidarBusquedaOrdenPanel = () => (ultimaBusqueda = 0);
+
+/* ---------- la rotación de emergencia de las claves del panel ---------- */
+
+/*
+ * Con el panel tomado, su clave filtrada o el tenant comprometido, ni el panel ni las claves de
+ * Azure pueden decir en qué claves del panel confiar. La orden `emergencia-panel`
+ * (emergencia-panel.ts del canal) la firma la raíz fuera de línea, y el nodo la busca en el
+ * repo público cada media hora AUNQUE el panel le conteste: un panel tomado que sigue latiendo
+ * no la puede esconder. Sustituye la lista de claves del panel (y, si la trae, la dirección).
+ * Una más vieja o igual que la aplicada no vale. docs/administrador/claves/compromiso.md.
+ */
+const URL_EMERGENCIA_PANEL =
+	env.PANEL_EMERGENCIA_URL ??
+	'https://raw.githubusercontent.com/Seguridadsi/sugardaddy/main/transparencia/emergencia-panel.json';
+let ultimaEmergencia = 0;
+
+export async function aplicarEmergenciaPanel(
+	firmada: unknown,
+	ahora = Date.now()
+): Promise<'aplicada' | 'no-aplica' | 'rechazada'> {
+	const c = await leer();
+	if (!c || c.cortado) return 'no-aplica';
+	const v = verificarEmergenciaPanel(confianza()?.raiz, firmada);
+	if (!v.ok) {
+		/* Una vez por texto: el fichero se mira cada media hora. */
+		const texto = createHash('sha256').update(JSON.stringify(firmada)).digest('hex');
+		const [ya] = await db
+			.select()
+			.from(s.ajustes)
+			.where(eq(s.ajustes.clave, 'panel-emergencia-mala'));
+		if ((ya?.valor as { texto?: string } | undefined)?.texto !== texto) {
+			await guardarAjuste('panel-emergencia-mala', { texto });
+			await auditar(`node ${c.nodo}`, 'Central emergency order rejected', { motivo: v.motivo });
+		}
+		return 'rechazada';
+	}
+	if (motivoEmergenciaPanelAqui(v.orden, c.panel, ahora)) return 'no-aplica';
+	const [previa] = await db.select().from(s.ajustes).where(eq(s.ajustes.clave, 'panel-emergencia'));
+	const emitida = (previa?.valor as { emitida?: string } | undefined)?.emitida;
+	if (emitida && Date.parse(v.orden.emitida) <= Date.parse(emitida)) return 'no-aplica';
+	const nuevas = clavesPanelTras(clavesDelPanel(c), v.orden.clavesPanel);
+	const direccion = v.orden.direccion ?? c.panel;
+	if (!nuevas && direccion === c.panel) return 'no-aplica';
+	/* Enganche de la lista de revocación (t3-revocar-nodo): aún no está en main. */
+	await guardar({
+		...c,
+		panel: direccion,
+		...(nuevas ? { clavesPanel: nuevas } : {}),
+		error: null
+	});
+	await guardarAjuste('panel-emergencia', {
+		emitida: v.orden.emitida,
+		cuando: new Date(ahora).toISOString()
+	});
+	await auditar('SeguridadSI', 'Central keys rotated by an emergency order', {
+		emitida: v.orden.emitida,
+		antes: clavesDelPanel(c).map(huella),
+		ahora: (nuevas ?? clavesDelPanel(c)).map(huella),
+		...(direccion !== c.panel ? { panelAntes: c.panel, panelAhora: direccion } : {})
+	});
+	return 'aplicada';
+}
+
+/* Cada media hora, con panel o sin él. Sin fichero (404), nada. */
+export async function buscarEmergenciaPanel(ahora = Date.now()) {
+	if (ahora - ultimaEmergencia < CADA_BUSQUEDA_MS) return;
+	const c = await leer();
+	if (!c || c.cortado || !confianza()?.raiz) return;
+	ultimaEmergencia = ahora;
+	let firmada: unknown;
+	try {
+		const r = await fetch(URL_EMERGENCIA_PANEL, {
+			redirect: 'error',
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!r.ok) return;
+		const texto = await r.text();
+		if (texto.length > 16 * 1024) return;
+		firmada = JSON.parse(texto);
+	} catch {
+		return;
+	}
+	await aplicarEmergenciaPanel(firmada, ahora);
+}
+
+/* Para las pruebas: que la siguiente búsqueda no espere. */
+export const _olvidarBusquedaEmergenciaPanel = () => (ultimaEmergencia = 0);
 
 /*
  * Los incidentes, si el cliente los comparte (vigilancia.ts): lo que el panel no tiene. Si

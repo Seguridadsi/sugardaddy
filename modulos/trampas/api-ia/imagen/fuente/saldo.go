@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // Idea 2 de honey-artex: «Se acabó el saldo».

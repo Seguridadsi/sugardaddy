@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Sugardaddy Community on Proxmox VE: creates a virtual machine ready for the setup assistant.
 #

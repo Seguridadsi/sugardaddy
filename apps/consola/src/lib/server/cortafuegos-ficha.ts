@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Abrir los puertos de los honeypots en el cortafuegos de la nube es de Cloud
  * (usa su conector de Azure). En esta edición la ficha de un sensor enseña qué

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Una página de error con el tema de la consola (antes salía la de SvelteKit, sin estilo):
 	qué ha pasado en pocas palabras, sin detalles internos, y a dónde ir.

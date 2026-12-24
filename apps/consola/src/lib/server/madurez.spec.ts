@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La madurez del catálogo (madurez.ts, D11): solo la de una versión firmada de la versión del
  * nodo, comprobada con sus claves. Lo que no se comprueba no se enseña.

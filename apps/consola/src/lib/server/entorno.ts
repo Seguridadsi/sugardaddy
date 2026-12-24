@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las variables de entorno del servidor. SvelteKit 3 deja $env/dynamic/private
  * solo con lo que se declara en src/env.ts (defineEnvVars), y aquí se leen

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { isIP } from 'node:net';
 import { esPrivada, motivoHost, motivoIp, sinCorchetes } from '#lib/server/destino-red.ts';
 import { operador } from '#lib/server/operador.ts';

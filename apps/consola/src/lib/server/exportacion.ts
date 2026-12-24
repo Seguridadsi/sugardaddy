@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La exportación completa de la consola (Ajustes → Export; brecha B-11 de DORA,
  * estrategia de salida; docs/negocio/plan-de-salida.md).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El inventario de colocaciones (D7), lo puro: el id, la ruta exacta, los vencimientos de
  * caducidad y rotación y el formulario de la política. Lo que toca la base está en

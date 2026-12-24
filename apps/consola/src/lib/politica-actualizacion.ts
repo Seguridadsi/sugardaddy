@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La política de cambios del nodo (docs/diseno/politica-cambios.md, DORA B-16): cuándo se
  * instala una versión firmada que ya ha llegado.

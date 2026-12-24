@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Un nodo instalado con CONSOLA_NACE_CERRADA=2 nace restringido (por defecto nace abierto), sin base de datos y sin máquina virtual. Es la mitad de
  * consola de una prueba que tiene otra mitad en Go: los ficheros de

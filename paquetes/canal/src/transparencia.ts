@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El registro de transparencia (docs/diseno/firmas-raiz.md §4): todo lo que se firma con una
  * clave de publicación (versiones, licencias, delegaciones, catálogos de partner) se apunta en

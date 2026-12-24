@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El estado de la configuración inicial (lib/configuracion-inicial.ts) en la base: una
  * sola clave de `ajustes`, y los hechos del nodo leídos de donde ya viven.

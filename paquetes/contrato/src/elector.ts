@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Hechos } from './capacidades.ts';
 import { EJECUTORES, type ClaseEjecutor, type Ejecutor } from './ejecutores.ts';
 import { HECHOS, nombreHecho, valorVisible } from './hechos.ts';

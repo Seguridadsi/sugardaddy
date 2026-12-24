@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Quién puede poner X-Forwarded-For (auditoría del 2026-11-24): solo Caddy, el
  * servicio «https» de compose.yml. La consola no tiene su IP fija (la red «nodo»

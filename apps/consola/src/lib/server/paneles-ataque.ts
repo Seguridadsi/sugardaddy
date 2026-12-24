@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * ¿La IP que ha atacado aloja el panel de control de un agente de IA de ataque?
  * Primero se mira la lista de ThreatDefence que lleva el propio nodo

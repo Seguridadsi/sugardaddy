@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El plan de un nodo Community con el registro, contra una base de verdad y con
  * firmas de verdad (claves de usar y tirar): sin registro, las de registro se quedan

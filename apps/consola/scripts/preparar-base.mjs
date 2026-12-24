@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que hace el arranque de la consola con la base de datos antes de
  * levantar el servidor (arrancar.mjs), aparte para poder probarlo:

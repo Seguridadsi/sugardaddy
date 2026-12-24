@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
+# SPDX-License-Identifier: AGPL-3.0-only
 """Configuración desatendida del appliance: la que pone quien crea la VM.
 
-Imprime líneas CLAVE=valor con las claves conocidas (alta, pin, ip, puerta, dns y,
+Imprime líneas CLAVE=valor con las claves conocidas (alta, pin, ip, puerta, dns, hora y,
 en la edición community, empresa),
 mirando en este orden y quedándose, para cada clave, con la primera fuente
 que la trae:
@@ -21,7 +22,7 @@ que la trae:
      que cloud-init guarda en el mismo user-data.txt) y, si no, los del IMDS
      con IMDSv2 (latest/user-data), en el mismo formato que sugardaddy.conf
   6. KVP de Hyper-V (pool 0, lo que manda el anfitrión): SugardaddyAlta,
-     SugardaddyPin, SugardaddyIp, SugardaddyPuerta, SugardaddyDns
+     SugardaddyPin, SugardaddyIp, SugardaddyPuerta, SugardaddyDns, SugardaddyHora
 
 Formato de sugardaddy.conf y desatendido.conf: una clave por línea,
 «clave=valor»; las líneas con # se ignoran. Nunca se ejecuta nada de lo leído.
@@ -39,7 +40,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-CLAVES = ("alta", "pin", "ip", "puerta", "dns", "empresa")
+CLAVES = ("alta", "pin", "ip", "puerta", "dns", "empresa", "hora")
 NUBE_DATOS = "/var/lib/cloud/instance/user-data.txt"
 AZURE_IMDS = "http://169.254.169.254/metadata/instance/compute/userData?api-version=2021-01-01&format=text"
 AWS_IMDS = "http://169.254.169.254/latest"
@@ -138,7 +139,7 @@ def ovf():
 
 def kvp(ruta=KVP_POOL):
     nombres = {"sugardaddyalta": "alta", "sugardaddypin": "pin", "sugardaddyip": "ip",
-               "sugardaddypuerta": "puerta", "sugardaddydns": "dns"}
+               "sugardaddypuerta": "puerta", "sugardaddydns": "dns", "sugardaddyhora": "hora"}
     v = {}
     try:
         with open(ruta, "rb") as f:

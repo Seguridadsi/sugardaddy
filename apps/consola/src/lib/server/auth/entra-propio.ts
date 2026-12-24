@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Entrar con Microsoft usando el Entra ID DEL CLIENTE: su tenant y un registro
  * de aplicación que crea él mismo (Ajustes le da la URL de retorno y un script

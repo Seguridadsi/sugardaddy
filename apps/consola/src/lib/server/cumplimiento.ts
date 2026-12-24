@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La cobertura de cumplimiento de ESTE nodo (Compliance en la consola): por
  * cada medida de ENS, NIS2 (y su Reglamento de Ejecución 2024/2690), ISO
@@ -217,8 +218,6 @@ export function posibles(): Map<string, Posible> {
 		for (const a of lista) sumar(a, { modulo: m });
 	for (const [m, clave] of Object.entries(D3FEND_DE_LA_RESPUESTA))
 		sumar({ clave, encaje: 'directo' }, { respuesta: m });
-	for (const a of cumplimientoDe('reportar-abuseipdb', 'respuesta'))
-		sumar(a, { respuesta: 'reportar-abuseipdb' });
 	return mapa;
 }
 

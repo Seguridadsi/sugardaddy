@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package discos
 
 // Lanzar el auxiliar desde el sensor, por la API de Docker, y leer lo que dice.

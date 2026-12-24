@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La auditoría inmutable de la consola (docs/diseno/auditoria-inmutable.md): lo
  * que hace falta para comprobarla y para firmar y verificar su sellado. Aparte y

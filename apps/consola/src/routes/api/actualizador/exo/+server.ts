@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { json } from '@sveltejs/kit';
 import { exigirActualizador } from '#lib/server/actualizador.ts';
 import { exoNecesario } from '#lib/server/exo-nodo.ts';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { parse } from 'yaml';
@@ -80,10 +81,11 @@ function huecos(texto: string): string[] {
  *    anteriores, y la trampa se inventa el suyo.
  */
 /*
- *  - sd.accesos: las claves (64 hex, separadas por comas) de las trampas del
- *    nodo que reparten accesos cebo (Tmp- de las migas, credenciales del portal
- *    de agentes, ficheros cebo), para que la trampa de destino compruebe que un
- *    acceso salió de una de ellas (acceso_cebo.go). Vacía con una consola o un
+ *  - sd.accesos: la ruta del socket del sensor por el que la trampa de destino
+ *    pregunta si un acceso cebo (Tmp- de las migas, credenciales del portal de
+ *    agentes, ficheros cebo) salió de una trampa del nodo (acceso_cebo.go). Las
+ *    claves de las emisoras se quedan en el sensor, que no las pasa al
+ *    contenedor (docs/diseno/claves-accesos-cebo.md). Vacía con una consola o un
  *    sensor anteriores, y no acepta ninguno.
  */
 export const HUECOS_DEL_SENSOR = [
@@ -337,14 +339,15 @@ const CONTEXTO_PS = CONTEXTO.map((c) => c.replace('.', '_'));
 const CONTEXTO_SH = CONTEXTO_PS.map((c) => c.toUpperCase());
 
 /*
- * Los secretos de los pasos: hoy, la clave con que la tarea de una trampa vigía firma
- * sus avisos (EVT-1, docs/diseno/receptor-baliza.md). Solo en las órdenes de colocar
- * ($sd.baliza_clave, SD_BALIZA_CLAVE): nunca en un texto, que se enseña, ni en la
+ * Los secretos de los pasos: hoy, el código de alta del que la tarea de una trampa vigía
+ * saca la clave con que firma sus avisos (EVT-1 y ZR-6, docs/diseno/receptor-baliza.md;
+ * hasta el 2026-12 era la clave misma, «baliza_clave»). Solo en las órdenes de colocar
+ * ($sd.baliza_alta, SD_BALIZA_ALTA): nunca en un texto, que se enseña, ni en la
  * prueba o la retirada, que no la necesitan. No se guardan con los pasos (manual.ts):
  * la consola pone su valor en el script de colocar al descargarlo, y en lo demás
  * (la ficha, el documento de cambios) sale tapado.
  */
-export const SECRETOS = ['baliza_clave'] as const;
+export const SECRETOS = ['baliza_alta'] as const;
 export type Secreto = (typeof SECRETOS)[number];
 
 /*
@@ -591,9 +594,13 @@ function parametrosV2(props: Record<string, DefParametro>) {
 		if (xa === undefined) continue;
 		if (def.type !== 'string')
 			fallos.push(`parametros.${nombre}: x-aleatorio solo vale en un parámetro type: string`);
-		else if (Object.hasOwn(def, 'default'))
+		else if (Object.hasOwn(def, 'default') && def.default !== '')
+			/*
+			 * Solo el vacío: es el valor de las trampas que ya estaban puestas cuando
+			 * el módulo ganó el parámetro (las nuevas llevan el que propone la consola).
+			 */
 			fallos.push(
-				`parametros.${nombre}: x-aleatorio no admite default (la consola propone un valor distinto en cada trampa)`
+				`parametros.${nombre}: x-aleatorio solo admite default '' (la consola propone un valor distinto en cada trampa)`
 			);
 		else fallos.push(...aleatoriosQueNoCumplen(nombre, cumple, xa));
 	}

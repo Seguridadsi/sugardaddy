@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * puertosPublicados: qué puertos abre una trampa con unos parámetros (el mismo
  * cálculo que el sensor replica en Go). Función pura; todo en memoria.

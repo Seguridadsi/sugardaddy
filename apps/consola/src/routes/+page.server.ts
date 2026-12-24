@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { necesitaAtencion } from '#lib/server/atencion.ts';
 import { agentesIaDeInicio, DIAS_AGENTES } from '#lib/server/agentes-vistos.ts';
 import { etiquetasModulos, geoDe, resumen } from '#lib/server/consultas.ts';

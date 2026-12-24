@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Coherencia entre cabezas del registro de transparencia (docs/diseno/firmas-raiz.md §4).
@@ -10,9 +12,12 @@ package actualizador
 //
 // Aquí solo se miran las dos señales baratas que no necesitan bajar el registro entero: tamaño
 // que no baja y misma raíz con el mismo tamaño. La prueba de consistencia de RFC 6962 para
-// tamaños distintos pide el registro completo y queda fuera.
+// tamaños distintos (ConsistenciaIncoherente) necesita que quien publica sirva la prueba.
 
-import "fmt"
+import (
+	"encoding/hex"
+	"fmt"
+)
 
 // CabezasIncoherentes dice por qué dos marcas verificadas no pueden ser del mismo registro, o
 // vacío si encajan (o si alguna no lleva cabeza).
@@ -38,6 +43,30 @@ func CabezasIncoherentes(a, b *MarcaVista) string {
 	}
 	if nuevaT < viejaT {
 		return fmt.Sprintf("the newer timestamp (%s) has a smaller log (%d entries) than the older one (%s, %d entries): the log shrank", nuevaO, nuevaT, viejaO, viejaT)
+	}
+	return ""
+}
+
+// ConsistenciaIncoherente dice si una cabeza más nueva reescribe la historia de la vieja: con la
+// prueba de RFC 6962 entre las dos (consistencia.go), "" si la nueva extiende a la vieja. La
+// prueba la sirve quien publica el registro (docs/diseno/transparencia-consistencia.md); el nodo
+// que no la tenga no la llama y lo trata como «sin prueba», no como fallo.
+func ConsistenciaIncoherente(vieja, nueva CabezaRegistro, prueba []string) string {
+	if !vieja.valida() || !nueva.valida() {
+		return ""
+	}
+	rv, _ := hex.DecodeString(vieja.Raiz)
+	rn, _ := hex.DecodeString(nueva.Raiz)
+	ruta := make([][]byte, len(prueba))
+	for i, h := range prueba {
+		b, err := hex.DecodeString(h)
+		if err != nil || len(b) != 32 {
+			return fmt.Sprintf("the consistency proof between %d and %d entries is malformed", vieja.Tamano, nueva.Tamano)
+		}
+		ruta[i] = b
+	}
+	if !Consistente(vieja.Tamano, nueva.Tamano, rv, rn, ruta) {
+		return fmt.Sprintf("the log was rewritten: the head of %d entries is not a prefix of the head of %d entries", vieja.Tamano, nueva.Tamano)
 	}
 	return ""
 }

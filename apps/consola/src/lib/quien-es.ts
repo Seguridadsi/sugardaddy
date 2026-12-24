@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Quién hay al otro lado de un evento, por lo que el honeypot ya guarda. Es una
  * pista, no una prueba. De menos a más difícil de falsear:

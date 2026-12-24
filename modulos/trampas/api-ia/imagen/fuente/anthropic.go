@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // La API de mensajes compatible con Anthropic (/v1/messages), que Ollama sirve

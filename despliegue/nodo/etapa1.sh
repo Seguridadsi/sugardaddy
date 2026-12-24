@@ -46,7 +46,7 @@ SD_RAIZ=''
 # --- end of publication keys ---
 
 # --- oldest release this copy installs (written by herramientas/etapa1.ts; do not edit by hand) ---
-SD_VERSION_MINIMA='0.33.27'
+SD_VERSION_MINIMA='0.33.28'
 # --- end of oldest release ---
 
 SD_EDICION=cloud
@@ -637,8 +637,10 @@ sd_instalar_sensor() {
 	fi
 	echo "Sugardaddy $SD_VERSION: release and sensor installer signatures verified (publication key $SD_FIRMADA_CON)."
 
-	# 2. This sensor's data. This is what uses up the line.
+	# 2. This sensor's data. This is what uses up the line. As JSON: a POST that a form
+	# could send (no Content-Type) without Origin is refused by the console as cross-site.
 	if ! curl -fsS --connect-timeout 15 --max-time 300 --max-filesize 1048576 -X POST "${cacert[@]}" "${resolver[@]}" \
+		-H 'Content-Type: application/json' --data-binary '{}' \
 		-o "$t/sensor" "$consola/instalar-sensor/$codigo/datos"; then
 		sd_di "could not download this sensor's data from the console. Try again in a few minutes; if it then says the line was already used, generate a new one."
 		return $SD_SIGUE

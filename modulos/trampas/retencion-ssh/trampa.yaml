@@ -32,12 +32,11 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.9@sha256:a955b3db28e20c49460643636b45f1466aceb9e3dc8f1a3e82a85528e1802423
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.9@sha256:a955b3db28e20c49460643636b45f1466aceb9e3dc8f1a3e82a85528e1802423
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.10@sha256:e552502d0ccbe937d49cfa80ab81ce2b9bd60480e4e0b393718e826201a707d8
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-ssh:0.2.10@sha256:e552502d0ccbe937d49cfa80ab81ce2b9bd60480e4e0b393718e826201a707d8
   puertos:
     - { interno: 2222, expuesto: '${puerto}', protocolo: tcp }
   entorno:
-    SD_ACCESOS_CEBO: ${sd.accesos}
     RETEN_PUERTO: '2222'
     RETEN_MODO: ${modo}
     RETEN_BANNER: ${banner}
@@ -132,7 +131,6 @@ eventos:
     porValor:
       cliente: baja
       fin: baja
-      login.cebo: critica
       callados: alta
       tope: alta
   conexionEstablecida: true
@@ -190,7 +188,7 @@ eventos:
     aviso: Alert
     conexion: Connects
     cliente: Identifies itself
-    login.cebo: Sent an access taken from another decoy (the tarpit keeps holding them)
+    login.cebo: Sent what looks like another decoy's access (the tarpit keeps holding)
     fin: Released
     rechazos: Rejected due to limit (summary)
     callados: They keep hitting it; theirs comes out summarized

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La API v1 y el MCP del nodo en Community, contra la base de .env: un administrador
  * local crea su token y lo usa por REST y por MCP. Sin alertas, informe ni app móvil
@@ -117,9 +118,9 @@ describe.skipIf(!process.env.DATABASE_URL)('API y MCP en Community', async () =>
 		return { estado: r.status, cuerpo: await r.json() };
 	};
 
-	it('un administrador local crea un token sin caducidad; REST sin alertas, informe ni móvil', async () => {
+	it('un administrador local crea un token; REST sin alertas, informe ni móvil', async () => {
 		frenoToken.olvidar();
-		const r = await crearToken(admin, { nombre: `${P}-rest`, caducaDias: null, escribir: true });
+		const r = await crearToken(admin, { nombre: `${P}-rest`, caducaDias: 365, escribir: true });
 		if (!r.ok) throw new Error(r.error);
 		const i = await pedir(rutaIndice, '/api/v1', r.token);
 		expect(i.estado).toBe(200);
@@ -153,9 +154,9 @@ describe.skipIf(!process.env.DATABASE_URL)('API y MCP en Community', async () =>
 		expect(t.cuerpo.data.triage.status).toBe('reviewed');
 	});
 
-	it('un token de Entra debe caducar; uno local no', async () => {
+	it('un token de Entra caduca en 90 días como mucho', async () => {
 		const entra = { ...admin, oid: `${P}-entra-oid` };
-		const r = await crearToken(entra, { nombre: `${P}-entra`, caducaDias: null });
+		const r = await crearToken(entra, { nombre: `${P}-entra`, caducaDias: 365 });
 		expect(r.ok).toBe(false);
 	});
 

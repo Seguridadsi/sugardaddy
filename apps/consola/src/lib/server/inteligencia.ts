@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El lado del nodo de la inteligencia compartida. Qué puede salir lo dicen
  * las reglas de @sugardaddy/canal (esIpPublica); aquí además se quita lo que

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Guardar y leer la infraestructura del atacante (infraestructura-atacante.ts).
  * Se guarda al recibir cada evento (sensor.ts) y se lee en la ficha de la IP

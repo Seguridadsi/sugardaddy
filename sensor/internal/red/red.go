@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package red es la sección red del sensor (docs/diseno/red.md): el modo
 // «IP propia», que pone a una trampa con su propia dirección en el segmento
 // del cliente en vez de en el puente aislado con NAT.

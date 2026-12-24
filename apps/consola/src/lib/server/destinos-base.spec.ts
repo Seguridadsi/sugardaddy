@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Destinos con la consola de hoy: el sensor nace con su destino, «Instalar un
  * sensor aquí» no crea otro, retirar un sensor deja su destino si tiene

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lee de la base lo que hace falta para el mapa del despliegue (mapa-despliegue-armar.ts).
  */

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	Las trampas de un equipo del mapa: trampa, servicio, puerto y eventos de las
 	últimas 24 horas. Una fila por puerto. Con muchas, se enseñan las primeras

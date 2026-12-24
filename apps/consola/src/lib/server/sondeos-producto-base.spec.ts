@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que sube el nodo como «posible exploit nuevo» (fichas-productos.ts, sondeosPendientes),
  * contra una base de verdad (DATABASE_URL; si no hay, se salta): solo las trampas que imitan

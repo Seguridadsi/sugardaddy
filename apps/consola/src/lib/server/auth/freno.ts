@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Freno por clave (una IP o «todas»): cuántas veces caben en una ventana de
  * tiempo. Vive en la memoria del proceso: la consola es uno solo y lo que frena

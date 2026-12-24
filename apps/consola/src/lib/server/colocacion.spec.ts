@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La colocación de las trampas (docs/diseno/modulo-despliegue.md §8, paso
  * 10), sin base de datos: una prueba por cada fila de la tabla de §8.1 y el
@@ -167,6 +168,15 @@ describe('transiciones de §8.1: una prueba por fila', () => {
 		const vuelta = c.trasEstado(degradada, limpio, AHORA);
 		expect({ ...degradada, ...vuelta }).toMatchObject({ colocacionMotivo: null });
 		expect({ ...degradada, ...vuelta }.colocacion).not.toBe('degradada');
+	});
+
+	it('con la IP propia sin sondeo ARP (red.ip-sin-sondeo): degradada', () => {
+		const r = c.trasEstado(fila('comprobada'), { ...limpio, avisos: ['red.ip-sin-sondeo'] }, AHORA);
+		expect({ ...fila('comprobada'), ...r }).toMatchObject({
+			colocacion: 'degradada',
+			colocacionMotivo: 'red.ip-sin-sondeo'
+		});
+		expect(c.MOTIVOS_COLOCACION['red.ip-sin-sondeo']).toMatch(/checked/);
 	});
 
 	it('los demás avisos no cambian la colocación', () => {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Prueba, en un contenedor Ubuntu como root y con --dry-run, que desinstalar.sh se niega a
 # tocar una carpeta que no es de un nodo de Sugardaddy (un proyecto del cliente con su

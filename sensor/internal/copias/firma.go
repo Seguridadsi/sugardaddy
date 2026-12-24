@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // La firma de las copias (auditoría 2026-11-27, V32). age con destinatarios X25519

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La política de cambios del nodo y la aprobación de cada versión, guardadas en ajustes
  * (docs/diseno/politica-cambios.md). La cuenta está en $lib/politica-actualizacion.ts; aquí,

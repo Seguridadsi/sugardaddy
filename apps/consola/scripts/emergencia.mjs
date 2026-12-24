@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Código de un solo uso para registrar una llave de emergencia cuando ya
  * nadie puede entrar en la consola. Solo lo puede sacar quien tiene acceso a

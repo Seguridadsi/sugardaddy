@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Balizas de fichero: PIEZA DE PAGO. La edición community no trae el receptor de
  * balizas, el acuñado de documentos cebo (Word/Excel/PDF) ni la tabla de
@@ -35,3 +36,15 @@ export async function receptorDelNodo(_bd: Bd = db): Promise<{
 export async function hechosNodo(_bd: Bd = db): Promise<Hechos> {
 	return {};
 }
+
+/*
+ * Las entradas de la base KeePass cebo, que sembradas.ts atribuye al cebo cuando
+ * se usan contra una trampa de red. keepass-cebo es de pago: aquí no hay ninguna.
+ */
+export const ENTRADAS_KEEPASS: readonly {
+	modulo: string;
+	titulo: string;
+	usuario: string;
+	esquema: string;
+	puerto: string;
+}[] = [];

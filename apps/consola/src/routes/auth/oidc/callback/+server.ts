@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { redirect } from '@sveltejs/kit';
 import { volverSeguro } from '@sugardaddy/entra';
 import { canjearOidc, descubrir } from '@sugardaddy/entra/oidc';
@@ -11,11 +12,12 @@ import {
 } from '#lib/server/auth/oidc-propio.ts';
 import { abrir } from '#lib/server/auth/sesion.ts';
 import { auditar } from '#lib/server/consultas.ts';
+import { origenDePeticion } from '#lib/server/origen-peticion.ts';
 
 /* Vuelta del proveedor de identidad (OIDC): mismo recorrido que auth/callback con Microsoft. */
-export const GET = async ({ url, cookies, locals }) => {
+export const GET = async ({ url, request, cookies, locals }) => {
 	const guardado = cookies.get(COOKIE_OIDC_PROPIO);
-	cookies.delete(COOKIE_OIDC_PROPIO, { path: '/auth/oidc', secure: true });
+	cookies.delete(COOKIE_OIDC_PROPIO, { path: '/', secure: true });
 	let ida: { estado: string; nonce: string; verificador: string; volverA: string; probar: boolean };
 	try {
 		ida = JSON.parse(guardado ?? '');
@@ -53,7 +55,7 @@ export const GET = async ({ url, cookies, locals }) => {
 		const d = await descubrir(c.config.emisor);
 		p = await canjearOidc(c.config, d, {
 			codigo,
-			redirectUri: `${url.origin}/auth/oidc/callback`,
+			redirectUri: `${await origenDePeticion({ url, request })}/auth/oidc/callback`,
 			verificador,
 			nonce
 		});

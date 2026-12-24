@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package conexiones es lo que ve el propio sensor de las conexiones TCP que llegan
 // a sus trampas, sin fiarse de lo que escriben ellas (ZS-7, índice 5 de la auditoría
 // de código del 2026-11-27).

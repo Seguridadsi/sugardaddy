@@ -35,8 +35,8 @@ procedencia:
   licencia: MIT
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd13@sha256:3dbc982614a0de120980ebcd4fcd54c50401b02aa379e7a8b49ead097cfc96f9
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd13@sha256:3dbc982614a0de120980ebcd4fcd54c50401b02aa379e7a8b49ead097cfc96f9
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd14@sha256:87beca5c182d353e411f792f58aec856113628e98202e160d5110dce19d3566e
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-retencion-web:1.1.2-sd14@sha256:87beca5c182d353e411f792f58aec856113628e98202e160d5110dce19d3566e
   puertos:
     - { interno: 8080, expuesto: '${puerto}', protocolo: tcp }
   entorno:

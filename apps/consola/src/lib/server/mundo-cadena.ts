@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La cadena del mundo común (dejar actuar, idea 4; mundo.ts): reconocer al
  * recibir un evento que el atacante entró, o lo intentó, en una trampa con el

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El entorno por honeypot contra Postgres de verdad (se salta sin DATABASE_URL,
  * como los demás *-base): escribir el entorno propio de una trampa

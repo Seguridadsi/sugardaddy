@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las partes del login local que no tocan la base de datos: el hash de
  * contraseñas (scrypt), la validación del nombre de usuario, el reto del cambio

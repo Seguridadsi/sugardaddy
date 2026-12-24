@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* /emergency no da 500 si el servidor no sabe la IP del cliente (proxy mal puesto). */
 import { describe, expect, it, vi } from 'vitest';
 

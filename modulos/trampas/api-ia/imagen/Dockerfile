@@ -46,7 +46,7 @@ ENV GOMEMLIMIT=48MiB GOGC=50
 COPY --from=construccion /out/iatrampa /iatrampa
 COPY --from=construccion /out/licencias /licencias
 EXPOSE 11434
-LABEL org.opencontainers.image.title="Sugardaddy: trampa de API de IA (iatrampa)" \
+LABEL org.opencontainers.image.title="Sugardaddy: AI API decoy (iatrampa)" \
       org.opencontainers.image.version="0.1.0" \
       org.opencontainers.image.licenses="AGPL-3.0-only AND BSD-3-Clause"
 ENTRYPOINT ["/iatrampa"]

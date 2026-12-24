@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Acceso a la consola por IP de origen (docs/diseno/acceso-consola.md).
  *

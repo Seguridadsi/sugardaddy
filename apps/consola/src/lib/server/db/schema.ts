@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Esquema de la consola del nodo.
  *
@@ -341,6 +342,13 @@ export const trampas = pgTable(
 		 * la consola de hoy no deja retirarla mientras tenga dependientes.
 		 */
 		senalTrampa: text('senal_trampa').references((): AnyPgColumn => trampas.id, {
+			onDelete: 'set null'
+		}),
+		/*
+		 * La credencial cebo a la que sustituye esta, si nació de rotarla o reapuntarla
+		 * (reapuntar.ts, ponerGemela). Nulo cuando la vieja ya se ha borrado.
+		 */
+		sustituye: text('sustituye').references((): AnyPgColumn => trampas.id, {
 			onDelete: 'set null'
 		}),
 		/*
@@ -2113,7 +2121,7 @@ export const tokensApi = pgTable(
 		creadorNombre: text('creador_nombre').notNull(),
 		creadorCorreo: text('creador_correo').notNull(),
 		creado: creado(),
-		/* Nula: no caduca (sigue valiendo solo mientras valga su creador). */
+		/* Los que se crean ahora siempre caducan (migración 0107); nula solo en filas antiguas. */
 		caduca: timestamp('caduca', { withTimezone: true }),
 		ultimoUso: timestamp('ultimo_uso', { withTimezone: true }),
 		revocado: timestamp('revocado', { withTimezone: true }),
@@ -2866,7 +2874,9 @@ export const simulacionIntune = pgTable(
 		limpiezaPor: text('limpieza_por'),
 		limpieza: timestamp('limpieza', { withTimezone: true }),
 		limpiada: timestamp('limpiada', { withTimezone: true }),
-		error: text('error')
+		error: text('error'),
+		/* Los detectores que había al lanzarla (validacion/detectores.ts), como en validacion_lanzamientos. */
+		detectores: jsonb('detectores')
 	},
 	(t) => [index('simulacion_intune_ejercicio').on(t.ejercicio)]
 );

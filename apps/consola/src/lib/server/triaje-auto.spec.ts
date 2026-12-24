@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El cotejo del triaje automático y la agrupación de eventos, puros (sin base de
  * datos). Se mockea el entorno para que ./db no exija DATABASE_URL al importar.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El login local contra una base de datos de verdad: alta, entrada, freno a la
  * fuerza bruta, restablecimiento, cambio por reto y las guardas de «último

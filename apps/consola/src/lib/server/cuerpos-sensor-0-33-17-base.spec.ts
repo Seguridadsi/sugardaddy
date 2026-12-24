@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «Cuerpo real del sensor 0.33.17»: lo que los agentes ya instalados mandan a la consola, con la
  * forma de los structs de sensor/ (despliegue.Estado, motor.Descripcion, salud.Muestra,

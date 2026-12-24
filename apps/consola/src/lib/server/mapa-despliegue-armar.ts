@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El mapa del despliegue (página /map): las redes, los sensores, los sistemas
  * sin sensor y las trampas de cada uno. Una trampa sale donde está puesta (su

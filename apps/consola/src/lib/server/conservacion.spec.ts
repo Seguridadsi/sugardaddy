@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las reglas del plazo de conservación, sin base de datos: qué plazos valen y
  * desde cuándo se borra.

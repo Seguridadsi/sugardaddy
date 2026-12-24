@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto';
 import { EJECUTORES } from './ejecutores.ts';
 import { viaDe } from './honeycosa.ts';
@@ -81,7 +82,7 @@ export interface PasosGenerados {
 	/* Las del bloque, ya como texto: clave (con _ en lugar de .) → valor. */
 	variables: Record<string, string>;
 	/*
-	 * Los secretos que usan los pasos de colocar (baliza_clave), sin su valor: van en el
+	 * Los secretos que usan los pasos de colocar (baliza_alta), sin su valor: van en el
 	 * bloque del script de colocar solo al exportarlo con ellos. Sin ninguno, no está
 	 * (así el sha256 de los pasos de antes no cambia).
 	 */
@@ -679,7 +680,7 @@ export const AUXILIARES_SH: readonly string[] = [
 	'\tsdx_r=$(grep -vxF -- "$(sdx_k "$1")" "$sdx_reg" || true)',
 	'\tif [ -n "$sdx_r" ]; then printf \'%s\\n\' "$sdx_r" > "$sdx_reg"; else rm -f -- "$sdx_reg"; fi',
 	'}',
-	'sdx_nuevo() { if [ ! -e "$1" ] && [ ! -L "$1" ]; then sdx_mio "$1" || { sdx_abrir && sdx_k "$1" >> "$sdx_reg"; } || true; fi; }',
+	'sdx_nuevo() { if [ -L "$1" ] && [ ! -e "$1" ]; then echo "$1 is a dangling symbolic link: nothing is written through it. Remove the link and run the script again." >&2; exit 1; fi; if [ ! -e "$1" ] && [ ! -L "$1" ]; then sdx_mio "$1" || { sdx_abrir && sdx_k "$1" >> "$sdx_reg"; } || true; fi; }',
 	'sdx_mkdir() { if [ -d "$1" ]; then return 0; fi; sdx_mkdir "$(dirname -- "$1")" && sdx_nuevo "$1" && mkdir -- "$1"; }',
 	'sdx_limpiar() {',
 	'\tsdx_p="$1"',

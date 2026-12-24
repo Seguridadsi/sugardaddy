@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ajustes → API: los tokens personales y las cuentas de servicio de la API
  * pública y del MCP de control (lib/server/api/tokens.ts), cortar todo el
@@ -42,6 +43,7 @@ import {
 	DESCRIPCION,
 	HERRAMIENTAS_DESPLEGAR,
 	HERRAMIENTAS_ESCRIBIR,
+	HERRAMIENTAS_PROBAR,
 	HERRAMIENTAS_LEER as HERRAMIENTAS,
 	HERRAMIENTAS_PROPONER,
 	permitidas
@@ -74,7 +76,7 @@ export const load = async ({ locals, url }) => {
 		caducidades: entra
 			? CADUCIDADES_DIAS.filter((d) => d <= CADUCIDAD_MAX_ENTRA_DIAS)
 			: CADUCIDADES_DIAS,
-		sinCaducidad: !entra,
+		entra,
 		maxNombre: MAX_NOMBRE,
 		maxActivos: MAX_TOKENS_ACTIVOS,
 		limite: LIMITE_POR_MINUTO,
@@ -83,6 +85,7 @@ export const load = async ({ locals, url }) => {
 		herramientas: HERRAMIENTAS,
 		herramientasProponer: HERRAMIENTAS_PROPONER,
 		herramientasEscribir: HERRAMIENTAS_ESCRIBIR,
+		herramientasProbar: HERRAMIENTAS_PROBAR,
 		herramientasDesplegar: HERRAMIENTAS_DESPLEGAR,
 		maxDesplegar: CADUCIDAD_MAX_DESPLEGAR_DIAS,
 		desplegarPorMinuto: DESPLEGAR_POR_MINUTO,
@@ -162,12 +165,12 @@ export const actions = {
 	crear: async ({ request, locals }) => {
 		const u = exigir(locals, 'ajustes');
 		const f = await request.formData();
-		const dias = String(f.get('caduca') ?? '');
 		const r = await crearToken(u, {
 			nombre: String(f.get('nombre') ?? ''),
-			caducaDias: dias === 'nunca' ? null : Number(dias),
+			caducaDias: Number(f.get('caduca') ?? 0),
 			proponer: f.get('proponer') === 'si',
 			escribir: f.get('escribir') === 'si',
+			probar: f.get('probar') === 'si',
 			desplegar: f.get('desplegar') === 'si',
 			herramientas: herramientasPedidas(f)
 		});
@@ -209,6 +212,7 @@ export const actions = {
 			caducaDias: Number(f.get('caduca') ?? CADUCIDAD_SERVICIO_DEFECTO),
 			proponer: f.get('proponer') === 'si',
 			escribir: f.get('escribir') === 'si',
+			probar: f.get('probar') === 'si',
 			redes: String(f.get('redes') ?? ''),
 			herramientas: herramientasPedidas(f)
 		});

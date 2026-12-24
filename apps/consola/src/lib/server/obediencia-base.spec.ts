@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * ¿Obedecen los agentes de IA? (obediencia.ts) contra una base de verdad
  * (DATABASE_URL de .env, como recepcion.spec.ts): que la consulta lee el eventid y

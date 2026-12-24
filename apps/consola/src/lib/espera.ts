@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Una trampa que la consola no manda a su sensor (sin la credencial del
  * registro, un sensor demasiado antiguo, un módulo retirado…) está «en

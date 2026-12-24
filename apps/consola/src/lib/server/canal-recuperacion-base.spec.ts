@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El código de recuperación que SeguridadSI manda desde su panel: el nodo lo
  * recibe (solo el hash) en el estado firmado, lo guarda una vez para ese usuario

@@ -42,8 +42,8 @@ procedencia:
   licencia: Código propio (SeguridadSI); biblioteca estándar de Go, BSD-3-Clause
 
 contenedor:
-  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.20@sha256:d4fdc591c20bdb3409a7882c94f11d9d8291cd5220bebb6e760892c4adbf5aa3
-  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.20@sha256:d4fdc591c20bdb3409a7882c94f11d9d8291cd5220bebb6e760892c4adbf5aa3
+  imagen: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.21@sha256:155f9611a117fed860883f36cd9a0f1fc424f5bae1768134be1af10bcb0d41e9
+  imagenPublica: ghcr.io/seguridadsi/sugardaddy-registro-login-web:0.1.21@sha256:155f9611a117fed860883f36cd9a0f1fc424f5bae1768134be1af10bcb0d41e9
   puertos:
     - { interno: 8080, expuesto: '${puertoWeb}', protocolo: tcp }
   entorno:

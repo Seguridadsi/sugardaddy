@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
@@ -21,9 +23,10 @@ import (
 // hechos ni textos en la consola. Sin ficheros (un nodo instalado a mano, Docker
 // Desktop), no se informa nada.
 var clavesAnfitrion = map[string]bool{
-	"disco.cifrado":   true, // el disco de datos está cifrado (LUKS2)
-	"disco.tpm":       true, // su clave está sellada al TPM 2.0
-	"integridad.aide": true, // la última comprobación de AIDE no encontró cambios
+	"disco.cifrado":      true, // el disco de datos está cifrado (LUKS2)
+	"disco.tpm":          true, // su clave está sellada al TPM 2.0
+	"integridad.aide":    true, // la última comprobación de AIDE no encontró cambios
+	"reloj.sincronizado": true, // la hora está sincronizada y sin desfase (reloj.desfase)
 }
 
 var motivoAnfitrion = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El tope de tiempo de las consultas pesadas de Events: una consulta que pasa del
  * límite la corta Postgres (57014) y sale como BusquedaLenta, sin dejar el tope

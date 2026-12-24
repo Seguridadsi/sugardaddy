@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Carga los datos de ejemplo en una base de datos vacía.
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * A qué medidas y controles de cumplimiento ayuda cada trampa: ENS (RD
  * 311/2022), NIS2 (Directiva 2022/2555 y su Reglamento de Ejecución
@@ -499,6 +500,7 @@ export const MEDIDAS: readonly Medida[] = [
 	defensa('D3-NTF', 'Network Traffic Filtering', 'Filtrado del tráfico de red'),
 	defensa('D3-AL', 'Account Locking', 'Bloqueo de cuenta'),
 	defensa('D3-CR', 'Credential Revocation', 'Revocación de credenciales'),
+	defensa('D3-EDL', 'Executable Denylisting', 'Lista de ejecutables prohibidos'),
 
 	/* MITRE Engage 1.0 */
 	engage('EAC0005', 'Lures', 'Cebos'),
@@ -1193,39 +1195,27 @@ export const EXTRAS_POR_MODULO: Record<string, Aportacion[]> = {
  */
 export const D3FEND_DE_LA_RESPUESTA: Record<string, string> = {
 	'bloquear-ip': 'd3fend:D3-ITF',
+	'bloquear-ip-aws-waf': 'd3fend:D3-ITF',
 	'bloquear-ip-azure': 'd3fend:D3-ITF',
 	'bloquear-ip-cloudflare': 'd3fend:D3-ITF',
 	'bloquear-ip-entra': 'd3fend:D3-ITF',
 	'bloquear-ip-sophos': 'd3fend:D3-ITF',
 	'bloquear-cuenta': 'd3fend:D3-AL',
+	'desactivar-clave-aws': 'd3fend:D3-CR',
 	'bloquear-dns': 'd3fend:D3-NTF',
 	'bloquear-dns-nextdns': 'd3fend:D3-NTF',
 	'bloquear-dns-umbrella': 'd3fend:D3-NTF',
 	'bloquear-dominio': 'd3fend:D3-NTF',
 	'aislar-equipo': 'd3fend:D3-NTF',
+	'aislar-equipo-sophos': 'd3fend:D3-NTF',
+	'bloquear-hash-sophos': 'd3fend:D3-EDL',
+	'aislar-equipo-bitdefender': 'd3fend:D3-NTF',
+	'bloquear-hash-bitdefender': 'd3fend:D3-EDL',
+	'aislar-equipo-crowdstrike': 'd3fend:D3-NTF',
+	'bloquear-hash-crowdstrike': 'd3fend:D3-EDL',
 	'indicador-defender': 'd3fend:D3-NTF',
 	'cortar-host': 'd3fend:D3-NTF'
 };
-
-/*
- * Una respuesta que no contiene, sino que comparte (reportar la IP a
- * AbuseIPDB): no aporta a la contención, solo al intercambio de información.
- */
-const SOLO_COMPARTE = new Set(['reportar-abuseipdb']);
-const COMPARTIR: Aportacion[] = [
-	ap(
-		'nis2:art. 29',
-		'indirecto',
-		'It shares the attacker IP with an external list.',
-		'Comparte la IP del atacante con una lista externa.'
-	),
-	ap(
-		'iso27001:5.7',
-		'indirecto',
-		'It contributes the attacker IP to shared threat intelligence.',
-		'Aporta la IP del atacante a una inteligencia de amenazas compartida.'
-	)
-];
 
 /* De dónde sale una honeycosa: su clase de siembra, o la familia de las respuestas. */
 export type OrigenDeModulo = ClaseSiembra | 'respuesta';
@@ -1274,13 +1264,10 @@ export function cumplimientoDe(
 	const tipos = tiposDeModulo(modulo, clase);
 	const lista: Aportacion[] = [];
 	if (clase === 'respuesta') {
-		if (SOLO_COMPARTE.has(modulo)) lista.push(...COMPARTIR);
-		else {
-			lista.push(...POR_TIPO.RESP);
-			if (Object.hasOwn(D3FEND_DE_LA_RESPUESTA, modulo)) {
-				const clave = D3FEND_DE_LA_RESPUESTA[modulo];
-				lista.push(ap(clave, 'directo', 'The response it applies.', 'La respuesta que aplica.'));
-			}
+		lista.push(...POR_TIPO.RESP);
+		if (Object.hasOwn(D3FEND_DE_LA_RESPUESTA, modulo)) {
+			const clave = D3FEND_DE_LA_RESPUESTA[modulo];
+			lista.push(ap(clave, 'directo', 'The response it applies.', 'La respuesta que aplica.'));
 		}
 	} else {
 		for (const t of tipos) lista.push(...POR_TIPO[t]);

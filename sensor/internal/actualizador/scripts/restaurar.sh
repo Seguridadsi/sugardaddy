@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Restaura una copia de copia.sh. Desde la carpeta del nodo:
 #
@@ -35,8 +36,9 @@
 # trozo: si alguien cambió o cortó la copia, se para antes de tocar nada. Para
 # descifrar usa age de la imagen del actualizador (versiones.env) o, en una
 # máquina nueva sin ella, el age de la máquina (apt install age).
-# Las copias de antes (.tar.enc: AES-CBC con clave-copias, sin autenticar) se
-# siguen leyendo. Las que el actualizador reescribió al cambiar de CA llevan la
+# Las .tar.enc (AES-CBC con clave-copias) se siguen leyendo: las de antes, sin
+# autenticar (con aviso), y las que reescribe el actualizador, con HMAC-SHA256
+# (marca SDHMAC1) que se comprueba antes de descifrar. Las que el actualizador reescribió al cambiar de CA llevan la
 # firma del nodo y se comprueban igual; sin ella, se avisa de que su integridad
 # no se puede comprobar.
 set -euo pipefail
@@ -200,17 +202,40 @@ if [[ "$CABECERA" == "age-encryption.org/v1" ]]; then
 	else
 		echo "Backup decrypted and complete, but NOT authenticated (no valid signature): restore it only if you are sure where it comes from."
 	fi
-elif [[ "$CABECERA" == Salted__* ]]; then
+elif [[ "$CABECERA" == Salted__* || "$(head -c 8 "$COPIA" | tr -d '\0')" == "SDHMAC1" ]]; then
 	[[ -f clave-copias ]] || { echo "clave-copias is missing: without it this backup (old format) cannot be decrypted"; exit 1; }
-	# El formato viejo no se autentica solo; la firma del nodo (la pone el actualizador
-	# al reescribirla) sí: con ella, nadie la cambió.
-	if [[ -n "$FIRMADA" ]]; then
-		echo "Backup in the old format (AES-CBC), authenticated by your node's signature. New backups use age."
+	if [[ "$CABECERA" == Salted__* ]]; then
+		# El formato viejo no se autentica solo; la firma del nodo (la pone el actualizador
+		# al reescribirla) sí: con ella, nadie la cambió.
+		if [[ -n "$FIRMADA" ]]; then
+			echo "Backup in the old format (AES-CBC), authenticated by your node's signature. New backups use age."
+		else
+			echo "WARNING: backup in the old format (AES-CBC without authentication): its integrity cannot be checked. New backups use age."
+		fi
+		openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:clave-copias -in "$COPIA" -out "$TMP/copia.tar" \
+			|| { echo "The backup cannot be decrypted with clave-copias. Nothing was touched."; exit 1; }
 	else
-		echo "WARNING: backup in the old format (AES-CBC without authentication): its integrity cannot be checked. New backups use age."
+		# AES-CBC + HMAC-SHA256 (encrypt-then-MAC, lo que reescribe el actualizador): marca de 8
+		# bytes, cuerpo de openssl enc y 32 de etiqueta. La etiqueta se comprueba ANTES de
+		# descifrar; la clave del HMAC es sha256("sugardaddy-backup-mac-v1\n" + primera línea de
+		# clave-copias), como en sensor/internal/actualizador/copias.go.
+		TAM="$(wc -c < "$COPIA" | tr -d ' ')"
+		if [[ "$TAM" -lt 56 ]]; then
+			echo "The backup is truncated. Nothing was touched."
+			exit 1
+		fi
+		CLAVEMAC="$({ printf 'sugardaddy-backup-mac-v1\n'; head -1 clave-copias | tr -d '\n'; } | openssl dgst -sha256 -r | cut -d' ' -f1)"
+		ESPERADA="$(head -c $((TAM - 32)) "$COPIA" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$CLAVEMAC" -r | cut -d' ' -f1)"
+		LEIDA="$(tail -c 32 "$COPIA" | od -An -v -tx1 | tr -d ' \n')"
+		if [[ -z "$ESPERADA" || "$ESPERADA" != "$LEIDA" ]]; then
+			echo "The backup does not authenticate (HMAC): it was changed or is damaged, or clave-copias is not its key. Nothing was opened or touched."
+			exit 1
+		fi
+		echo "Backup authenticated (HMAC-SHA256 checked before decrypting): nobody changed it."
+		tail -c +9 "$COPIA" | head -c $((TAM - 40)) |
+			openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:clave-copias -out "$TMP/copia.tar" \
+			|| { echo "The backup cannot be decrypted with clave-copias. Nothing was touched."; exit 1; }
 	fi
-	openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:clave-copias -in "$COPIA" -out "$TMP/copia.tar" \
-		|| { echo "The backup cannot be decrypted with clave-copias. Nothing was touched."; exit 1; }
 else
 	echo "$COPIA is not a Sugardaddy backup"
 	exit 1
@@ -278,8 +303,16 @@ read -r -p "The node database will be replaced with the one in the backup. Conti
 [[ "$ok" == "y" || "$ok" == "Y" ]] || { echo "Cancelled"; exit 1; }
 
 dc up -d --wait postgres
-# Pase lo que pase a partir de aquí, el nodo vuelve a quedar en marcha.
-trap 'rm -rf "$TMP"; dc up -d >/dev/null 2>&1 || true' EXIT
+# Pase lo que pase a partir de aquí, el nodo vuelve a quedar en marcha, salvo si la base ya
+# es la de la copia y aún no se han cerrado sus sesiones y tokens: arrancar entonces
+# devolvería los que se cerraron después (falla cerrado; simulacro del 2026-12-20).
+SIN_CERRAR=""
+trap 'rm -rf "$TMP"
+if [[ -n "$SIN_CERRAR" ]]; then
+	echo "The restore stopped before the sessions and API tokens of the backup were closed: the console stays stopped. Fix it and run the restore again."
+else
+	dc up -d >/dev/null 2>&1 || true
+fi' EXIT
 dc stop consola sensor actualizador >/dev/null 2>&1 || true
 # Quién puede entrar y qué sensores valen no vuelve atrás con la copia (auditoría 2026-12-14,
 # 30): si la base de esta máquina es la continuación de la copia (la cabeza de la auditoría de
@@ -316,7 +349,31 @@ SQL
 	fi
 	CONSERVA=1
 fi
+# El rol de la auditoría inmutable (drizzle 0061) es del clúster, no de la base: pg_dump no lo
+# lleva y en una máquina nueva no existe aún. Sin él, pg_restore falla en sus permisos.
+dc exec -T postgres psql -U sugardaddy -d consola -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+	IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sugardaddy_auditoria') THEN
+		CREATE ROLE sugardaddy_auditoria NOLOGIN;
+	END IF;
+END $$;
+SQL
+SIN_CERRAR=1
 dc exec -T postgres pg_restore -U sugardaddy -d consola --clean --if-exists --no-owner < "$TMP/c/consola.dump"
+# --no-owner deja todo a nombre de sugardaddy; estas dos funciones son del rol de la
+# auditoría (escribir la cabeza y purgar: drizzle 0061), o la purga no puede borrar.
+dc exec -T postgres psql -U sugardaddy -d consola -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+	IF to_regprocedure('auditoria_purgar(timestamptz)') IS NOT NULL THEN
+		ALTER FUNCTION auditoria_purgar(timestamptz) OWNER TO sugardaddy_auditoria;
+	END IF;
+	IF to_regprocedure('auditoria_encadenar()') IS NOT NULL THEN
+		ALTER FUNCTION auditoria_encadenar() OWNER TO sugardaddy_auditoria;
+	END IF;
+END $$;
+SQL
 if [[ -n "$CONSERVA" ]] && ! dc exec -T postgres psql -U sugardaddy -d consola -v ON_ERROR_STOP=1 -q <<'SQL'
 BEGIN;
 DO $$
@@ -382,10 +439,10 @@ if [[ -n "$CONSERVA" ]]; then
 else
 	echo "WARNING: users, emergency keys and sensor credentials come from the backup (new machine, or this database does not follow from it). Remove in Settings any access that was removed after the backup was made."
 fi
-# La copia es de antes: devolvería sesiones abiertas y tokens de API que se cerraron o
-# revocaron después. Se cierran todas y se revocan todos; quien los necesite entra otra
-# vez o crea un token nuevo (auditoría del 2026-11-14, §5). Una copia de una versión sin
-# alguna de las tablas se salta esa parte.
+# La copia es de antes: devolvería sesiones abiertas, tokens de API y códigos para
+# recuperar la contraseña que se cerraron o revocaron después. Se cierran todos; quien
+# los necesite entra otra vez, crea un token nuevo o pide otro código (auditoría del
+# 2026-11-14, §5). Una copia de una versión sin alguna de las tablas se salta esa parte.
 if ! dc exec -T postgres psql -U sugardaddy -d consola -v ON_ERROR_STOP=1 -q <<'SQL'
 DO $$
 BEGIN
@@ -395,6 +452,9 @@ BEGIN
 	IF to_regclass('public.tokens_api') IS NOT NULL THEN
 		UPDATE tokens_api SET revocado = now(), revocado_por = 'restore' WHERE revocado IS NULL;
 	END IF;
+	IF to_regclass('public.recuperaciones_clave') IS NOT NULL THEN
+		UPDATE recuperaciones_clave SET cerrada = now() WHERE cerrada IS NULL;
+	END IF;
 END $$;
 SQL
 then
@@ -403,9 +463,12 @@ then
 	trap 'rm -rf "$TMP"' EXIT
 	exit 1
 fi
-echo "Sessions from the backup closed and its API tokens revoked: sign in again and create new tokens if you need them."
+SIN_CERRAR=""
+echo "Sessions from the backup closed and its API tokens and password recovery codes revoked: sign in again and create new tokens if you need them."
 if [[ -d "$TMP/c/caddy" ]]; then
 	dc stop https >/dev/null 2>&1 || true
+	# En una máquina nueva aún no hay contenedor al que copiar: se crea sin arrancarlo.
+	dc up --no-start --no-deps https
 	dc cp "$TMP/c/caddy/." https:/data
 	# docker cp conserva el usuario de quien restaura; Caddy corre sin
 	# capacidades y no podría leer su propia CA. Se devuelven a root con un

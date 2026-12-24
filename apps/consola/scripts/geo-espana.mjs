@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La tabla de IP españolas por comunidad autónoma, para el mapa de España del
  * Resumen. Se construye al hacer la imagen (Dockerfile, etapa geo) desde DB-IP

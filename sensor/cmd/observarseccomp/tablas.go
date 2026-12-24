@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Código generado por herramientas/seccomp-tablas.sh. No editar a mano.
 
 package main

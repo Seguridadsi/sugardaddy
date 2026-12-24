@@ -1,4 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { error, fail, redirect } from '@sveltejs/kit';
+import { avisoMarcaExpuesta } from '#lib/marca-fabricante.ts';
 import { esDeRegistro } from '@sugardaddy/canal';
 import { proyectarParaSensor, validarParametros, viaDe } from '@sugardaddy/contrato';
 import { esEntorno } from '#lib/entorno.ts';
@@ -32,7 +34,12 @@ import { fijarPolitica, inventario, leerPolitica } from '#lib/server/colocacione
 import { activacionesDe } from '#lib/server/sembradas.ts';
 import { colocarPorConector, retirarPorConector } from '#lib/server/conector-ficheros.ts';
 import { EJECUTORES_CONECTOR } from '#lib/server/ejecutores-conector.ts';
-import { adondeMover, otrosObjetivos, reapuntar } from '#lib/server/reapuntar.ts';
+import {
+	adondeMover,
+	enlacesDeRotacion,
+	otrosObjetivos,
+	reapuntar
+} from '#lib/server/reapuntar.ts';
 
 /* Lo sembrado de una trampa (D7): su política y sus colocaciones, de la más nueva a la más vieja. */
 async function colocacionesDe(t: { id: string; caduca: Date | null; rotarDias: number | null }) {
@@ -148,8 +155,13 @@ export const load = async ({ params, getClientAddress }) => {
 			 */
 			sitios: await sitiosPara(t, h, destino?.id),
 			objetivo: objetivo && { id: objetivo.id, nombre: objetivo.nombre },
-			/* Cada vez que alguien ha usado lo sembrado contra su objetivo (§8.5). */
+			/*
+			 * Cada vez que alguien ha usado lo sembrado contra su objetivo (§8.5), o ha tocado la
+			 * baliza del cebo (el aviso de los cebos de URL, fichero o nube no pasa por un objetivo).
+			 */
 			activaciones: t.senalTrampa ? await activacionesDe(t.id) : [],
+			/* La rotación la enlaza con la que sustituye y con la que la sustituye. */
+			...(await enlacesDeRotacion(t.id, t.sustituye)),
 			/* A qué otras puede apuntar (reapuntar.ts): vacío si no apunta a ninguna. */
 			otrosObjetivos: await otrosObjetivos(t.id),
 			pasos: t.manual ? fichaDePasos(t.manual) : null,
@@ -182,7 +194,10 @@ export const load = async ({ params, getClientAddress }) => {
 		modulo: m,
 		valores: p.ok ? p.valor : t.parametros,
 		/* Lo que dice hoy el elector de su máquina con sus valores: no impide guardar. */
-		avisos: p.ok ? await avisosDeTrampa(t, h, p.valor) : []
+		avisos: [
+			...(p.ok ? await avisosDeTrampa(t, h, p.valor) : []),
+			...[avisoMarcaExpuesta(t.modulo, entorno.efectivo)].filter((a) => a !== null)
+		]
 	};
 };
 
@@ -300,8 +315,9 @@ export const actions = {
 		return { hecho: 'Alerts for this honeypot saved.' };
 	},
 
+	/* Como en el sensor: el entorno decide qué respuesta cabe, y el de la trampa manda sobre el del sensor, así que es de `ajustes`. */
 	entorno: async ({ params, request, locals }) => {
-		const u = exigir(locals, 'desplegar');
+		const u = exigir(locals, 'ajustes');
 		const v = String((await request.formData()).get('entorno') ?? '');
 		const entorno = v === '' ? null : esEntorno(v) ? v : undefined;
 		if (entorno === undefined) return fail(400, { aviso: 'Invalid environment.' });

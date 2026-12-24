@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * «2026-11-17T02:00» escrito en el reloj de una zona, como instante. Lo usan
  * los horarios de los orígenes conocidos (de pago) y las ventanas de

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 // Pieza COPIADA tal cual junto a cabeceras.go (copias-identicas.spec.ts).

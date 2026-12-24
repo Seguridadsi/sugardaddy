@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Acceso a la consola por IP (docs/diseno/acceso-consola.md), en la base de
  * verdad: qué se guarda, cuándo no se deja guardar (quedarse fuera, cortar a un

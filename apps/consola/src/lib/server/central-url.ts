@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { env } from '#lib/server/entorno.ts';
 
 /* La central de serie, la de SeguridadSI, para un nodo al que nadie ha dicho otra. */

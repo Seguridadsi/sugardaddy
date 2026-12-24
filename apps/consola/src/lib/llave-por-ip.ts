@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las llaves FIDO2 y las passkeys (WebAuthn) van atadas a un nombre de dominio:
  * el navegador las rechaza si se entra a la consola por una IP («… is an

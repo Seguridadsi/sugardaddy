@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Los números de la métrica de ruido (lib/ruido.ts), por honeypot. */
 import { sql } from 'drizzle-orm';
 import type { RuidoDeTrampa } from '#lib/ruido.ts';

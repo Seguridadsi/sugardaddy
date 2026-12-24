@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // Las copias del nodo, fuera de la máquina (docs/diseno/copias-fuera.md; plan de

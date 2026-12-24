@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El dominio del cliente, que se pide al entrar por primera vez en la consola y con el
  * que las trampas toman nombres de su red (lib/camuflaje.ts). Queda en `ajustes`.

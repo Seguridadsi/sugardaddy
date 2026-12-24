@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -53,8 +54,11 @@
 		read: 'Read',
 		propose: 'Propose (with approval)',
 		write: 'Write (event triage)',
+		test: 'Test decoys',
 		deploy: 'Deploy (without approval)'
 	};
+
+	const TEXTO_PROBAR = `Lets the agent test that a decoy detects, with a harmless probe marked as a test, and nothing else. Write already includes it. Tests are rate limited per decoy and per token.`;
 
 	const personales = $derived(data.tokens.filter((t) => t.tipo === 'personal'));
 	const activos = $derived(personales.filter((t) => t.estado === 'active'));
@@ -85,13 +89,16 @@
 	/* Los alcances marcados en cada formulario: habilitan sus herramientas en «Limit to some tools». */
 	let nuevoProponer = $state(false);
 	let nuevoEscribir = $state(false);
+	let nuevoProbar = $state(false);
 	let nuevoDesplegar = $state(false);
 	let servicioProponer = $state(false);
 	let servicioEscribir = $state(false);
+	let servicioProbar = $state(false);
 	const GRUPOS = $derived([
 		{ titulo: 'Read', lista: data.herramientas, necesita: null },
 		{ titulo: 'Propose', lista: data.herramientasProponer, necesita: 'propose' },
 		{ titulo: 'Write', lista: data.herramientasEscribir, necesita: 'write' },
+		{ titulo: 'Test', lista: data.herramientasProbar, necesita: 'test' },
 		{ titulo: 'Deploy', lista: data.herramientasDesplegar, necesita: 'deploy' }
 	] as const);
 
@@ -121,7 +128,12 @@ console.log(await client.listTools());`
 	);
 </script>
 
-{#snippet elegirHerramientas(proponer: boolean, escribir: boolean, desplegar = false)}
+{#snippet elegirHerramientas(
+	proponer: boolean,
+	escribir: boolean,
+	probar: boolean,
+	desplegar = false
+)}
 	<details class="herramientas">
 		<summary>Limit to some tools (optional)</summary>
 		<label class="opcion"
@@ -136,8 +148,14 @@ console.log(await client.listTools());`
 		{#each GRUPOS as g (g.titulo)}
 			{@const activo =
 				g.necesita === null ||
-				(g.necesita === 'propose' ? proponer : g.necesita === 'write' ? escribir : desplegar)}
-			{#if g.necesita !== 'deploy' || desplegar}
+				(g.necesita === 'propose'
+					? proponer
+					: g.necesita === 'write'
+						? escribir
+						: g.necesita === 'test'
+							? probar || escribir
+							: desplegar)}
+			{#if (g.necesita !== 'deploy' || desplegar) && g.lista.length}
 				<div class="grupo" class:apagado={!activo}>
 					<b>{g.titulo}</b>{#if !activo}<small> (needs the {g.necesita} scope)</small>{/if}
 					{#each g.lista as h (h)}
@@ -535,11 +553,23 @@ console.log(await client.listTools());`
 					writes per minute. It cannot silence sources, stop decoys, change settings, run responses or
 					deploy.
 				</p>
+				{#if data.herramientasProbar.length}
+					<label class="opcion"
+						><input
+							type="checkbox"
+							name="probar"
+							value="si"
+							bind:checked={servicioProbar}
+							disabled={servicioEscribir}
+						/> Test: test decoys only</label
+					>
+					<p class="ayuda">{TEXTO_PROBAR}</p>
+				{/if}
 				<label class="opcion"
 					><input type="checkbox" name="proponer" value="si" bind:checked={servicioProponer} /> Propose
 					deployments (with approval)</label
 				>
-				{@render elegirHerramientas(servicioProponer, servicioEscribir)}
+				{@render elegirHerramientas(servicioProponer, servicioEscribir, servicioProbar)}
 			</fieldset>
 			<label>
 				<span>Expires</span>
@@ -798,6 +828,18 @@ console.log(await client.listTools());`
 					deploy. For an integration that must not depend on your account, use a
 					<a href="?tab=new-service">service account</a>.
 				</p>
+				{#if data.herramientasProbar.length}
+					<label class="opcion"
+						><input
+							type="checkbox"
+							name="probar"
+							value="si"
+							bind:checked={nuevoProbar}
+							disabled={nuevoEscribir}
+						/> Test: test decoys only</label
+					>
+					<p class="ayuda">{TEXTO_PROBAR}</p>
+				{/if}
 				<label class="opcion"
 					><input type="checkbox" name="desplegar" value="si" bind:checked={nuevoDesplegar} /> Deploy
 					decoys without approval</label
@@ -809,7 +851,7 @@ console.log(await client.listTools());`
 					per hour. Every deployment is recorded in the audit log and notifies administrators through
 					their outputs. The token must expire within {data.maxDesplegar} days.
 				</p>
-				{@render elegirHerramientas(nuevoProponer, nuevoEscribir, nuevoDesplegar)}
+				{@render elegirHerramientas(nuevoProponer, nuevoEscribir, nuevoProbar, nuevoDesplegar)}
 			</fieldset>
 			<label>
 				<span>Expires</span>
@@ -817,9 +859,8 @@ console.log(await client.listTools());`
 					{#each data.caducidades.filter((d) => !nuevoDesplegar || d <= data.maxDesplegar) as d (d)}
 						<option value={String(d)} selected={d === 90}>In {d} days</option>
 					{/each}
-					{#if data.sinCaducidad && !nuevoDesplegar}<option value="nunca">Never</option>{/if}
 				</select>
-				{#if !data.sinCaducidad}
+				{#if data.entra}
 					<small class="ayuda"
 						>You signed in with Microsoft Entra: your tokens must expire within {data.maxEntra} days.</small
 					>
@@ -844,6 +885,8 @@ console.log(await client.listTools());`
 			<dd>{data.herramientasProponer.join(', ')}</dd>
 			<dt>With the write scope</dt>
 			<dd>{data.herramientasEscribir.join(', ')}</dd>
+			<dt>With the test scope (also with write)</dt>
+			<dd>{data.herramientasProbar.join(', ')}</dd>
 		</dl>
 		<p class="ayuda">
 			Use the address your client machine reaches this console on. If access to the console is

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { casa } from '#lib/buscar.ts';
 	import { resolve } from '$app/paths';

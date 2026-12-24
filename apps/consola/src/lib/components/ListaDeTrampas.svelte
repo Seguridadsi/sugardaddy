@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	/*
 	 * Las trampas que tocó un incidente. Una IP que barre la red toca decenas: se

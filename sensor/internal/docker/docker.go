@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package docker habla con el motor de Docker por su socket, con la API HTTP
 // y sin dependencias: el sensor solo necesita crear, arrancar, listar y borrar.
 package docker

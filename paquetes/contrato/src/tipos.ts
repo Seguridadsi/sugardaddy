@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Tipos del contrato. Son espejo de los esquemas JSON de ./esquemas: el esquema
  * manda, y estos tipos solo existen para que TypeScript ayude. Si cambias uno,
@@ -341,7 +342,9 @@ export type FormaPrueba =
 	| 'enumerar-smb'
 	| 'asrep-roasting'
 	| 'rociar-kerberos'
-	| 'kerberoasting';
+	| 'kerberoasting'
+	| 'tunel-dns'
+	| 'baliza-c2';
 /* trampa-propia: fase 3 (las trampas del nodo). alcance-autorizado: fase 4 (red del cliente). */
 export type ObjetivoPrueba = 'trampa-propia' | 'alcance-autorizado';
 export type EtapaPrueba =
@@ -351,9 +354,12 @@ export interface ParametrosPrueba {
 	pausaMs?: number;
 	ruta?: string;
 	metodo?: 'GET' | 'HEAD';
-	// Fase 4: el dominio del directorio (LDAP, Kerberos) y, para kerberoasting, los SPN.
+	// Fase 4: el dominio del directorio (LDAP, Kerberos, túnel DNS) y, para kerberoasting, los SPN.
 	dominio?: string;
 	spns?: string[];
+	// Fase 4, baliza (baliza-c2): el jitter (por ciento) y cuántos latidos.
+	jitterPct?: number;
+	latidos?: number;
 }
 export interface ManifiestoPrueba {
 	version: 1;

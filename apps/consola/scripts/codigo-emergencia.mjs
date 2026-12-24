@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Código de emergencia del nodo: entrar como administrador una vez si se ha
  * perdido todo lo demás (contraseña, correo, Microsoft, llave). Lo crea el

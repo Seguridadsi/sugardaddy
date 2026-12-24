@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { abrirMarca, buscarMarca, claveDeTrampa, huellaVisitante, marcar } from './marca-secretos';
-import { contextoDeCebo, usoDeMiga } from './contexto-cebo';
+import { ceboSinClave, contextoDeCebo, usoDeMiga } from './contexto-cebo';
 import { direccionConPuerto, migaDeTrampa } from './migas';
 import { construirMundo } from './mundo';
 
@@ -70,15 +71,19 @@ describe('el contexto de los ficheros cebo', () => {
 		expect(usoDeMiga('smb', 'fd00::7', 445)).toBe('miga\0smb\0[fd00::7]:445');
 	});
 
-	it('sin clave del nodo no hay marca ni acceso, y las migas salen igual (deterministas)', () => {
+	it('sin clave del nodo no hay marca, acceso ni Tmp-', () => {
 		const a = contextoDeCebo({ ...base, claveNodo: null });
-		const b = contextoDeCebo({ ...base, claveNodo: null });
 		expect(a.marca).toBeUndefined();
 		expect(a.acceso).toBeUndefined();
-		expect(a.migas).toBe(b.migas);
-		expect(a.migas.match(/Tmp-[0-9a-f]{32}(?=;|$)/g)).toHaveLength(3);
-		/* Y no son las marcadas. */
-		expect(a.migas).not.toBe(contextoDeCebo({ ...base, claveNodo: nodo }).migas);
+		expect(a.migas).toBe('');
+		expect(a.migas).not.toContain('Tmp-');
+		expect(a.mundo.equipos).not.toBe('');
+	});
+
+	it('sin clave del nodo no se genera el fichero que lleva marca, acceso o migas', () => {
+		for (const v of ['marca', 'acceso', 'migas']) expect(ceboSinClave([v], null)).toBe(true);
+		expect(ceboSinClave(['marca'], nodo)).toBe(false);
+		expect(ceboSinClave(['mundo.equipos', 'mundo.dominio'], null)).toBe(false);
 	});
 
 	it('sin trampas de contenedor, todo vacío salvo el dominio', () => {

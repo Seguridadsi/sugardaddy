@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package requisitos es el lado Go del comparador de requisitos
 // (docs/diseno/modulo-despliegue.md §3): lenguaje cerrado, cada requisito
 // nombra un hecho y lleva un solo operador (igual, en, contiene, minimo o

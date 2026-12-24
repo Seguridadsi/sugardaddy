@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La revocación de una licencia de pago (docs/diseno/licencias-de-pago.md, «Caducidad y
  * revocación»; DORA art. 30.3.f, brecha B-06).
@@ -123,9 +124,12 @@ export function revocacionDe(
 	l: Licencia
 ): Revocacion | null {
 	if (!Array.isArray(revocaciones)) return null;
-	for (const x of revocaciones.slice(0, MAX_REVOCACIONES)) {
+	let vistas = 0;
+	for (const x of revocaciones) {
 		const v = verificarRevocacion(clave, x);
-		if (v.ok && revoca(v.revocacion, l, f.licencia)) return v.revocacion;
+		if (!v.ok || v.revocacion.cliente !== l.cliente) continue;
+		if (vistas++ >= MAX_REVOCACIONES) break;
+		if (revoca(v.revocacion, l, f.licencia)) return v.revocacion;
 	}
 	return null;
 }

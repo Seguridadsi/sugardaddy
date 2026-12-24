@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El identificador de un sensor o de una trampa, escrito como quiera quien lo
  * da de alta: se guarda en minúsculas, sin tildes y con guiones («Trampa DNS»

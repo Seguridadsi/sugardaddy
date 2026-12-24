@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -8,6 +9,8 @@
 	import Pestanas from '#lib/components/Pestanas.svelte';
 
 	let { data, form } = $props();
+	/* La baja que espera confirmar porque la cuenta tiene tokens de API vivos. */
+	const pendiente = $derived(form && 'oid' in form && form.tokens ? form : null);
 
 	/* La lista y su confirmación (datos), las revisiones hechas y el plazo (configuración). */
 	const PESTANAS = [
@@ -97,10 +100,24 @@
 					</div>
 					<form method="POST" action={c.desactivada ? '?/reactivar' : '?/desactivar'} use:enhance>
 						<input type="hidden" name="oid" value={c.oid} />
+						{#if pendiente && pendiente.oid === c.oid}
+							<input type="hidden" name="confirmaTokens" value="1" />
+							<ul class="tokens-afectados">
+								{#each pendiente.tokens ?? [] as t (t.id)}
+									<li>
+										{t.nombre} ({t.tipo === 'servicio' ? 'service account' : 'personal token'})
+									</li>
+								{/each}
+							</ul>
+						{/if}
 						{#if c.desactivada}
 							<button class="boton">Enable</button>
 						{:else if c.oid !== yo}
-							<button class="boton peligro">Disable</button>
+							<button class="boton peligro"
+								>{pendiente && pendiente.oid === c.oid
+									? 'Disable and revoke these tokens'
+									: 'Disable'}</button
+							>
 						{/if}
 					</form>
 				</li>

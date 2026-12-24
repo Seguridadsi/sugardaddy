@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import FormularioParametros from '#lib/components/FormularioParametros.svelte';
 	import { ENTORNOS, ENTORNO_ETIQUETA } from '#lib/entorno.ts';

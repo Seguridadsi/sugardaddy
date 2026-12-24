@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El CSV de la descarga de eventos, sin base de datos ni bases de geo: se le
  * pasan las filas, la geo por IP y el conjunto Tor como datos.

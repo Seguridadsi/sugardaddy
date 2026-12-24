@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El sello de unos pasos manuales (BAL-10, docs/diseno/modulo-despliegue.md
  * §6.3): un HMAC de su sha256 con la clave del nodo. El sha256 ya cubre todo lo

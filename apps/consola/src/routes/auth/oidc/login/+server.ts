@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { redirect } from '@sveltejs/kit';
 import { volverSeguro } from '@sugardaddy/entra';
 import {
@@ -8,13 +9,14 @@ import {
 } from '@sugardaddy/entra/oidc';
 import { exigir } from '#lib/server/auth/permisos.ts';
 import { COOKIE_OIDC_PROPIO, configOidc, oidcActivo } from '#lib/server/auth/oidc-propio.ts';
+import { origenDePeticion } from '#lib/server/origen-peticion.ts';
 
 /*
  * Ida al proveedor de identidad (OIDC). Con ?probar, un administrador ya
  * dentro prueba la configuración que acaba de guardar en Ajustes (aún
  * pendiente): si vuelve con el rol admin, se activa (oidc/callback).
  */
-export const GET = async ({ url, cookies, locals }) => {
+export const GET = async ({ url, request, cookies, locals }) => {
 	const probar = url.searchParams.has('probar');
 	if (probar) exigir(locals, 'ajustes');
 	else if (locals.usuario) redirect(303, '/');
@@ -40,12 +42,17 @@ export const GET = async ({ url, cookies, locals }) => {
 			probar,
 			volverA: volverSeguro(url.searchParams.get('volverA'))
 		}),
-		{ path: '/auth/oidc', httpOnly: true, sameSite: 'lax', secure: true, maxAge: 600 }
+		{ path: '/', httpOnly: true, sameSite: 'lax', secure: true, maxAge: 600 }
 	);
+	/*
+	 * La vuelta, al nombre por el que se ha entrado (el público del nodo o el de siempre):
+	 * la cookie de arriba es de ese nombre. Tiene que estar en el proveedor.
+	 */
+	const origen = await origenDePeticion({ url, request });
 	redirect(
 		303,
 		await urlDeAutorizacionOidc(c.config, d, {
-			redirectUri: `${url.origin}/auth/oidc/callback`,
+			redirectUri: `${origen}/auth/oidc/callback`,
 			estado,
 			nonce,
 			verificador

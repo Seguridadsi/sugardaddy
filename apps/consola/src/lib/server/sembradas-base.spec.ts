@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La señal por otra trampa (§8.5, paso 13) en la entrega de eventos, contra una base de
  * datos de verdad (DATABASE_URL de .env; si no hay, se salta): un evento de la Cowrie con el

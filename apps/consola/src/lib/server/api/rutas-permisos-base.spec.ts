@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Barrido de PERMISOS de toda la API /api/v1, ruta por ruta (cada +server.ts y cada método que
  * exporta), contra la base de .env: sin token todo es 401 (salvo el canje del código de

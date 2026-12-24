@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Ventanas de mantenimiento: una parada programada (parches, reinicios) de
  * todo el nodo, de unos sitios o de unos sensores. Mientras dura:

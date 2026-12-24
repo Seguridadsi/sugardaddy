@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Páginas de redirección cebo (H46 rápida, H47 lenta). La consola escribe una página
  * HTML que el cliente sube a un servidor suyo (la intranet, un sitio interno, un

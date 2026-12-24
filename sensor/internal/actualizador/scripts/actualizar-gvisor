@@ -107,7 +107,8 @@ rmdir "$NUEVO"
 
 # Docker ya conocía runsc por su ruta: se reinicia para que las trampas, que vuelven
 # solas, arranquen con el nuevo. Si no vuelve, o ya no lo conoce, el de antes.
-if ! tiene_runsc; then "$DESTINO/runsc" install > /dev/null 2>&1 || true; fi
+# Con --host-uds=open, como lo da de alta preparar (accesos cebo).
+if ! tiene_runsc; then "$DESTINO/runsc" install -- --host-uds=open > /dev/null 2>&1 || true; fi
 if ! systemctl restart docker.service || ! tiene_runsc; then
 	echo "ERROR: Docker does not come back with gVisor $version: restoring the previous one"
 	rm -rf "$DESTINO/gvisor-bin"

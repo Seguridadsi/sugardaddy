@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # Sugardaddy (SeguridadSI): lo que Cowrie apunta de un atacante, con tope.
 # preparar.sh lo copia a src/cowrie/core/sugardaddy.py y parche.py lo engancha
 # en el despachador de eventos (core/events.py) y en output/jsonlog.py.
@@ -906,7 +907,7 @@ class RegistroDiario:
         self._abrir(reloj())
 
     def _abrir_fd(self) -> int:
-        return os.open(self.ruta, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o664)
+        return os.open(self.ruta, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o640)
 
     def _abrir(self, ahora: float) -> None:
         hoy = _dia(ahora)
@@ -972,7 +973,7 @@ class RegistroDiario:
                 os.unlink(tmp)
             except FileNotFoundError:
                 pass
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640)
             try:
                 os.write(fd, f"{inodo} {dia}\n".encode("ascii"))
             finally:

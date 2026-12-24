@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Lo único de modulos/ que entra en las imágenes de la consola y del panel: los
 # manifiestos, que son el catálogo, las plantillas de los ficheros cebo, que la
 # consola acuña, y las plantillas de trampas (grupos por entorno), que son solo datos. El código de las trampas se queda fuera: quien descarga esas

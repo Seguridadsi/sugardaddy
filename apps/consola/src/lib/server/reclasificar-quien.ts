@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Cuando cambian las reglas de quienEs, lo ya guardado se vuelve a mirar solo. El atacante
  * se guarda al recibir (eventos.atacante_clase y eventos.atacante), así que un agente que

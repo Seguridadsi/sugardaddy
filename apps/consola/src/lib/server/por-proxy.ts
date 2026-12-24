@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las salidas HTTP(S) de la consola que abren su propia conexión (pedirHttps de
  * los avisos y conectores, el clon de una página y el webhook de eventos) detrás
@@ -155,6 +156,40 @@ export function exceptuado(
 		const red = x.red!;
 		return ips.length > 0 && ips.every((ip) => red.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4'));
 	});
+}
+
+/*
+ * Fase 3 del diseño: al guardar o ver un destino interno que va por el proxy.
+ * Con proxy y fuera de NO_PROXY, una IP privada o un nombre de la intranet sale
+ * por el túnel, y el proxy corporativo no llega a la red del cliente (§3.1).
+ * Pura y sin DNS: solo mira el literal (IP privada, nombre de una sola etiqueta
+ * o con sufijo interno). Devuelve el aviso o null.
+ */
+const INTERNO = /(^[^.]+$)|\.(local|lan|internal|intranet|corp|home\.arpa)$/;
+
+export function avisoDestinoInterno(
+	configuracion: Record<string, unknown>,
+	e: Entorno = env
+): string | null {
+	for (const k of ['url', 'endpoint']) {
+		const v = configuracion[k];
+		if (typeof v !== 'string' || !v.trim()) continue;
+		let u: URL;
+		try {
+			u = new URL(v.trim());
+		} catch {
+			continue;
+		}
+		const https = u.protocol === 'https:';
+		if (!https && u.protocol !== 'http:') continue;
+		if (!urlProxy(https, e)) continue;
+		const h = sinCorchetes(u.hostname).toLowerCase().replace(/\.$/, '');
+		const interno = isIP(h) ? esPrivada(h) : INTERNO.test(h);
+		if (!interno) continue;
+		if (exceptuado(h, Number(u.port) || (https ? 443 : 80), [], e)) continue;
+		return `${h} looks like an internal destination and is not in NO_PROXY, so it goes through the proxy, which usually cannot reach your internal network. Add it to NO_PROXY on the node if it fails.`;
+	}
+	return null;
 }
 
 export type Ruta = { dirs: Direccion[]; proxy: URL | null };

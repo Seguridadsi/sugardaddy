@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El canal entre cada nodo y el panel central.
  *
@@ -606,11 +607,12 @@ export type Release = {
 	 */
 	instaladorSensor?: InstaladorSensorDeVersion;
 	/*
-	 * Los certificados de partner que SeguridadSI retira antes de que caduquen (clave del
-	 * partner robada, contrato roto): el sha256 en hex del texto de cada delegación
-	 * (huellaCertificadoPartner). La consola y el sensor paran sus trampas y no las
-	 * arrancan. Los nodos anteriores lo ignoran y solo las paran al caducar.
+	 * La lista de revocación (revocados.ts): huellas sha256 de los certificados de delegación
+	 * (MSP, partner, registro) y de las claves que SeguridadSI retira antes de que caduquen. La
+	 * consola y el sensor dejan de aceptar lo que está en ella. Los nodos anteriores lo ignoran.
 	 */
+	revocados?: string[];
+	/* El nombre de antes (0.32.1, solo certificados de partner): se sigue leyendo, unido. */
 	partnersRetirados?: string[];
 	/*
 	 * Las claves del panel en las que confiarán los nodos de ese panel (panel.ts): así rota
@@ -1169,7 +1171,50 @@ export type Latido = {
 	 * Opcional. No va en el mínimo.
 	 */
 	agentes?: LatidoAgentes;
+	/*
+	 * Desde la 0.33.29 (aud. 14-nov R9): la licencia con la que corre el nodo, por su huella
+	 * (sha256 en hex del texto firmado, la misma que nombra una revocación), y los módulos de
+	 * pago que tiene activos. Solo eso: nada del cliente. Con ello el panel ve la misma
+	 * licencia en dos nodos (docs/administrador/clientes/licencias.md). También en el mínimo:
+	 * es gobierno de la licencia. Opcional: los nodos anteriores no lo mandan.
+	 */
+	licencia?: LatidoLicencia;
+	/*
+	 * El commit de las listas de ThreatDefence que usa el nodo (la de la imagen o la que le
+	 * repartió el panel), para que el panel cuente cuántos nodos tienen la que fijó. Solo el
+	 * commit, que ya es público. Opcional. No va en el mínimo.
+	 */
+	listasAgentes?: LatidoListasAgentes;
 };
+
+export type LatidoListasAgentes = { commit: string };
+
+/* Lo que el panel acepta de las listas del latido: un commit de git entero, o se ignora. */
+export function leerListasAgentesLatido(x: unknown): LatidoListasAgentes | undefined {
+	if (!x || typeof x !== 'object') return undefined;
+	const c = (x as Record<string, unknown>).commit;
+	return typeof c === 'string' && /^[0-9a-f]{40}$/.test(c) ? { commit: c } : undefined;
+}
+
+export type LatidoLicencia = { huella: string | null; modulos: string[] };
+
+const MODULO_LATIDO = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/* Lo que el panel acepta de la licencia del latido: mal formada, se ignora entera. */
+export function leerLicenciaLatido(x: unknown): LatidoLicencia | undefined {
+	if (!x || typeof x !== 'object') return undefined;
+	const m = x as Record<string, unknown>;
+	const huella = m.huella ?? null;
+	if (huella !== null && (typeof huella !== 'string' || !/^[0-9a-f]{64}$/.test(huella)))
+		return undefined;
+	if (
+		!Array.isArray(m.modulos) ||
+		m.modulos.length > 200 ||
+		!m.modulos.every((x) => typeof x === 'string' && MODULO_LATIDO.test(x))
+	)
+		return undefined;
+	return { huella, modulos: [...new Set(m.modulos as string[])].sort() };
+}
 
 export type LatidoAgentes = {
 	dias: number;
@@ -1350,6 +1395,7 @@ export * from './indicadores.ts';
 export * from './licencia.ts';
 export * from './revocacion.ts';
 export * from './retiradas.ts';
+export * from './revocados.ts';
 export * from './baja.ts';
 export * from './planes.ts';
 export * from './registro.ts';
@@ -1363,6 +1409,7 @@ export * from './instalador.ts';
 export * from './panel.ts';
 export * from './rangos-nubes.ts';
 export * from './ordenes.ts';
+export * from './emergencia-panel.ts';
 export * from './rele-minimo.ts';
 export * from './sello-rele.ts';
 export * from './clon-web.ts';

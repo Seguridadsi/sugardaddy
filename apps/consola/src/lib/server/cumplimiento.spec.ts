@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La cobertura de cumplimiento del nodo: las condiciones del mapeo resueltas
  * con datos (SIEM, respuesta automática, sensor External, lo que depende del

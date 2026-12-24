@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Qué se copió a Orígenes conocidos (origenes.ts) desde la lista blanca, los
  * silencios y las reglas de triaje por IP. Pieza gratis: la leen también la

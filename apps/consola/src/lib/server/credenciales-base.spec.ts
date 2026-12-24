@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las credenciales capturadas cifradas (B-09) contra Postgres: la parte de datos
  * de la migración 0063 (cifrarAnteriores) sobre filas como las de antes, en

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La película del ataque (dejar actuar, idea 6; docs/diseno/artexpot-nebusec.md):
  * lo que hizo una dirección contado como una historia y no como una lista de

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las cabeceras de seguridad de todas las respuestas de la consola (las pone
  * hooks.server.ts al final de cada petición).

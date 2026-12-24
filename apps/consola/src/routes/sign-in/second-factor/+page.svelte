@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { startAuthentication, startRegistration } from '@simplewebauthn/browser';

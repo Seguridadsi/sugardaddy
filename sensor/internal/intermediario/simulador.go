@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package intermediario
 
 import (
@@ -94,7 +96,7 @@ func (s *Servidor) limitarSimulador(ctx context.Context, id string) error {
 	if c.Config.Labels[EtiquetaSimulador] == "" {
 		return nil
 	}
-	var destinos, crudoAlcance string
+	var destinos, crudoAlcance, crudoReleIPs string
 	for _, e := range c.Config.Env {
 		if v, ok := strings.CutPrefix(e, "SD_DESTINOS="); ok {
 			destinos = v
@@ -102,13 +104,24 @@ func (s *Servidor) limitarSimulador(ctx context.Context, id string) error {
 		if v, ok := strings.CutPrefix(e, "SD_ALCANCE="); ok {
 			crudoAlcance = v
 		}
+		if v, ok := strings.CutPrefix(e, "SD_RELE_IPS="); ok {
+			crudoReleIPs = v
+		}
 	}
-	// Fase 4 (con alcance): los destinos son «IPv4:puerto» y la tabla se limita a esos puertos
-	// y a los rangos del alcance aprobado (ya validado por simulacion.Motor al crear). Fase 3:
-	// los destinos son los puertos de las trampas propias, sin rangos.
+	// Baliza (fase 4, con relé): no llama a ninguna trampa ni al alcance; solo sale al relé por
+	// las IPv4 que resolvió la consola (SD_RELE_IPS), en el 443. Fase 4 con alcance: los
+	// destinos son «IPv4:puerto» y la tabla se limita a esos puertos y a los rangos aprobados.
+	// Fase 3: los destinos son los puertos de las trampas propias, sin rangos.
 	var puertos []int
 	var alcance []netip.Prefix
-	if crudoAlcance != "" {
+	var rele []netip.Addr
+	switch {
+	case crudoReleIPs != "":
+		var err error
+		if rele, err = simulacion.ReleIPs(crudoReleIPs); err != nil {
+			return rechazar("%s", err.Error())
+		}
+	case crudoAlcance != "":
 		var err error
 		if puertos, err = simulacion.PuertosDestinos(destinos); err != nil {
 			return rechazar("%s", err.Error())
@@ -116,7 +129,7 @@ func (s *Servidor) limitarSimulador(ctx context.Context, id string) error {
 		if alcance, err = simulacion.Alcance(crudoAlcance); err != nil {
 			return rechazar("%s", err.Error())
 		}
-	} else {
+	default:
 		var err error
 		if puertos, err = simulacion.Destinos(destinos); err != nil {
 			return rechazar("%s", err.Error())
@@ -125,7 +138,7 @@ func (s *Servidor) limitarSimulador(ctx context.Context, id string) error {
 	if s.RedSimulador == nil {
 		return rechazar("this node cannot limit the simulator network (nftables)")
 	}
-	if err := s.RedSimulador(ctx, puertos, alcance); err != nil {
+	if err := s.RedSimulador(ctx, puertos, alcance, rele); err != nil {
 		return rechazar("the simulator network could not be limited to its decoys: %s", err.Error())
 	}
 	slog.Info("sd-motor: simulator network limited", "ejercicio", c.Config.Labels[EtiquetaEjercicio], "puertos", puertos)
@@ -146,7 +159,7 @@ func (s *Servidor) borrarSimulador(w http.ResponseWriter, r *http.Request, id st
 	if _, existe, err := s.etiquetasDe(ctx, id); err != nil || existe {
 		return nil
 	}
-	if err := s.RedSimulador(ctx, nil, nil); err != nil {
+	if err := s.RedSimulador(ctx, nil, nil, nil); err != nil {
 		slog.Warn("sd-motor: could not remove the simulator network rules", "err", err)
 	}
 	return nil

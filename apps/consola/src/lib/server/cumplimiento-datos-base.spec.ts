@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Lo que la cobertura de cumplimiento lee de la base (DATABASE_URL de .env,
  * como las demás pruebas -base; si no hay, se salta): solo las trampas en

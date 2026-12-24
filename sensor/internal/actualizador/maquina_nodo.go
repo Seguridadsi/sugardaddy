@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package actualizador
 
 // El actualizador lanza el auxiliar «anfitrion» (maquina.go) al arrancar y cada

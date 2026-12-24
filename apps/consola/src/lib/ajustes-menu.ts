@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El menú de Ajustes. Los grupos de la página /settings (cada bloque es de uno y
  * solo se ve el elegido, ?tab=) y, detrás, las páginas de Ajustes que viven

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Actualizador del nodo de Sugardaddy. Pregunta a la consola local si hay una
 // versión firmada pendiente, la verifica con la clave de publicación fijada,
 // cambia las imágenes de los servicios y dice cómo ha ido. Si el cambio no
@@ -23,6 +25,7 @@
 //	                            en el appliance, sube Docker a la versión firmada (docs/diseno/cortafuegos-anfitrion.md)
 //	actualizador disco          el auxiliar de los discos de las trampas, que lanza el sensor (docs/diseno/discos-trampa.md)
 //	actualizador ca             el auxiliar que pasa el nodo a su CA propia (docs/diseno/ca-nodo.md)
+//	actualizador nombre-publico el auxiliar que pone o quita el nombre público de la consola (docs/diseno/nombre-publico.md)
 //	actualizador aislar-anfitrion
 //	                            pone en la máquina el perfil AppArmor de las trampas y sd-discos
 //	                            (lo lanza el auxiliar de cada versión; docs/diseno/aislamiento-trampas.md)
@@ -87,6 +90,8 @@ func main() {
 			os.Exit(caAuxiliar())
 		case "ca-sensores":
 			os.Exit(caSensoresAuxiliar())
+		case "nombre-publico":
+			os.Exit(nombrePublicoAuxiliar())
 		case "aislar-anfitrion":
 			os.Exit(aislarAnfitrion())
 		case "ca-generar":
@@ -191,6 +196,27 @@ func main() {
 		caSensores = &actualizador.CASensores{Docker: d, Consola: *consola, Token: token, HTTP: http, Local: cfg.local,
 			Anfitrion: cfg.anfitrion, Proyecto: cfg.proyecto,
 			Log: func(m string, args ...any) { slog.Info(m, args...) }}
+	}
+	// Solo en el nodo: el nombre público con certificado de confianza (docs/diseno/nombre-publico.md).
+	// Preguntar a la consola y esperar al certificado va en su propia goroutine (el panel
+	// puede tardar minutos en emitirlo); ponerlo, en la vuelta, como los demás auxiliares.
+	var publico *actualizador.NombrePublico
+	if *modo != "sensor" && cfg.local != "" {
+		publico = &actualizador.NombrePublico{Docker: d, Consola: *consola, Token: token, HTTP: http, Local: cfg.local,
+			Anfitrion: cfg.anfitrion, Proyecto: cfg.proyecto, Red: cfg.red,
+			Log: func(m string, args ...any) { slog.Info(m, args...) }}
+		go func() {
+			for {
+				if err := publico.Preparar(ctx); err != nil {
+					slog.Warn("public address", "err", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Minute):
+				}
+			}
+		}()
 	}
 	// Solo en el nodo: las copias de copia.sh, al almacén del cliente (docs/diseno/copias-fuera.md).
 	// En su propia goroutine: una subida larga no frena las actualizaciones.
@@ -329,7 +355,7 @@ func main() {
 		partner.Aviso = func(a string) { avisoPartner = a }
 	}
 
-	var ultimaFirmada, ultimoPartner, ultimaMarca, ultimasRetiradas, ultimosDocumentos, ultimaBaja time.Time
+	var ultimaFirmada, ultimoPartner, ultimaMarca, ultimasRetiradas, ultimosDocumentos, ultimaBaja, ultimaEmergencia time.Time
 	for {
 		// Un resultado que no llegó a la consola (porque se estaba reiniciando)
 		// se reintenta antes que nada: si no, el nodo se quedaría en "aplicando".
@@ -340,6 +366,8 @@ func main() {
 			slog.Info("a helper is applying the configuration; waiting")
 		} else if actualizador.AuxiliarCAEnMarcha(ctx, d, cfg.proyecto) {
 			slog.Info("a helper is changing the node CA; waiting")
+		} else if actualizador.AuxiliarPublicoEnMarcha(ctx, d, cfg.proyecto) {
+			slog.Info("a helper is setting the public address; waiting")
 		} else {
 			// El auxiliar recrea también este contenedor: lo que no llegó a
 			// informar a la consola se reintenta en cada vuelta.
@@ -390,6 +418,18 @@ func main() {
 					slog.Warn("SeguridadSI has retired images: this machine will not start them")
 				}
 			}
+			// La rotación de emergencia de las claves del panel (docs/administrador/claves/compromiso.md),
+			// de la misma copia estática: firmada por la raíz, cambia las claves con las que este
+			// actualizador comprueba el aviso de baja.
+			if cfg.local != "" && time.Since(ultimaEmergencia) > 30*time.Minute {
+				ultimaEmergencia = time.Now()
+				raiz := actualizador.ConfianzaDelEntorno(delEnv()).Raiz
+				if cambio, err := actualizador.TraerEmergenciaPanel(ctx, fuera, estatica, cfg.local, raiz, time.Now()); err != nil {
+					slog.Warn("Central emergency order", "err", err)
+				} else if cambio {
+					slog.Warn("Central keys rotated by a SeguridadSI emergency order")
+				}
+			}
 			if baja != nil && time.Since(ultimaBaja) > 10*time.Minute {
 				ultimaBaja = time.Now()
 				if cambio, err := baja.Vuelta(ctx); err != nil {
@@ -423,6 +463,11 @@ func main() {
 			if caSensores != nil {
 				if err := caSensores.Vuelta(ctx); err != nil {
 					slog.Warn("remote sensor CA", "err", err)
+				}
+			}
+			if publico != nil {
+				if err := publico.Aplicar(ctx); err != nil {
+					slog.Warn("public address", "err", err)
 				}
 			}
 			if pasarela != nil {
@@ -588,12 +633,12 @@ func vuelta(ctx context.Context, c *http.Client, base string, ru rutas, token st
 	// se avisa y se vuelve a mirar, por si la copia pública aún no la tiene.
 	if cfg.vigia != nil {
 		estado, detalle := cfg.vigia.ComprobarRegistro(ctx, edicion, p.Release.Release, ahora)
-		exigir := cfg.exigirRegistro()
-		if estado == actualizador.RegistroAusente || (estado == actualizador.RegistroSinPrueba && exigir) {
+		instalar, avisar := actualizador.DecidirRegistro(estado, cfg.exigirRegistro(edicion), cfg.vigia.GraciaRegistroHasta(), ahora)
+		if !instalar {
 			_ = cfg.vigia.Informar(ctx, ahora)
 			return nil, errors.New(detalle)
 		}
-		if estado == actualizador.RegistroSinPrueba {
+		if avisar {
 			slog.Warn("installing without a transparency log proof", "detalle", detalle)
 			_ = cfg.vigia.Informar(ctx, ahora)
 		}
@@ -712,18 +757,18 @@ func (c configDeAuxiliar) politicaLocal() actualizador.Politica {
 		actualizador.PoliticaDelEntorno(os.Getenv))
 }
 
-// exigirRegistro: REGISTRO_EXIGIR=1 en el .env de la carpeta del nodo (se lee en cada vuelta,
-// como la política de documentos) o en el entorno del proceso. Antes solo se miraba el entorno
-// del proceso y la variable del .env, que es donde la pone el diseño, no frenaba nada (C64).
-func (c configDeAuxiliar) exigirRegistro() bool {
-	if os.Getenv(actualizador.VariableExigirSinRed) == "1" {
-		return true
+// exigirRegistro: REGISTRO_EXIGIR del .env de la carpeta del nodo (se lee en cada vuelta,
+// como la política de documentos) o del entorno del proceso; un 1 en cualquiera de los dos
+// exige (C64). Sin ninguna, se exige en Cloud y no en Community (ExigirRegistro).
+func (c configDeAuxiliar) exigirRegistro(edicion string) bool {
+	valor := strings.TrimSpace(os.Getenv(actualizador.VariableExigirSinRed))
+	if valor != "1" && c.local != "" {
+		env, _ := actualizador.LeerEnv(filepath.Join(c.local, ".env"))
+		if x := strings.TrimSpace(env[actualizador.VariableExigirSinRed]); x != "" {
+			valor = x
+		}
 	}
-	if c.local == "" {
-		return false
-	}
-	env, _ := actualizador.LeerEnv(filepath.Join(c.local, ".env"))
-	return strings.TrimSpace(env[actualizador.VariableExigirSinRed]) == "1"
+	return actualizador.ExigirRegistro(valor, edicion)
 }
 
 // comprobarUmbral compara la versión con la carpeta del nodo (sus ficheros y su .env) y pide
@@ -939,10 +984,19 @@ func cortafuegosSimulador() int {
 			err = errors.Join(err, e)
 			alcance = append(alcance, p)
 		}
+		var rele []netip.Addr
+		for _, x := range strings.Split(os.Getenv("SIM_RELE"), ",") {
+			if x == "" {
+				continue
+			}
+			a, e := netip.ParseAddr(x)
+			err = errors.Join(err, e)
+			rele = append(rele, a)
+		}
 		if err != nil {
-			r = cortafuegos.Resultado{Estado: cortafuegos.ConError, Detalle: "SIM_ALCANCE: " + err.Error()}
+			r = cortafuegos.Resultado{Estado: cortafuegos.ConError, Detalle: "SIM_ALCANCE/SIM_RELE: " + err.Error()}
 		} else {
-			r = cortafuegos.AplicarSimulador(ctx, cortafuegos.Exec, puertos, alcance)
+			r = cortafuegos.AplicarSimulador(ctx, cortafuegos.Exec, puertos, alcance, rele)
 		}
 	}
 	b, _ := json.Marshal(r)

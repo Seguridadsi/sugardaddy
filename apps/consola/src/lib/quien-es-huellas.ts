@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las huellas conocidas de quien conecta, para quien-es.ts: cómo saluda por TLS
  * (JA4, JA3) y cómo negocia por SSH (HASSH). Una huella no dice quién es: dice con

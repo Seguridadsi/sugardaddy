@@ -1,0 +1,1 @@
+ALTER TABLE "simulacion_intune" ADD COLUMN "detectores" jsonb;

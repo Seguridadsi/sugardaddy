@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Entrada con Microsoft Entra ID, compartida por la consola y el panel
  * central: flujo de código de autorización con PKCE y el id_token verificado

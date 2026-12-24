@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Contrato entre el instalador y el compose del nodo: toda variable que instalar.sh deja
  * en el .env del nodo y que el código de la consola lee tiene que estar reenviada en el

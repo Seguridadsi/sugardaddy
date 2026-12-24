@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Los eventos en el contrato de eventos v1 (D9, docs/event-contract-v1.md).
  * ?since=<ISO>&until=<ISO>&min_severity=low|medium|high|critical&decoy=<id>

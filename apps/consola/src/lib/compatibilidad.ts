@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Compatibilidad entre la consola y sus agentes (sensores): lo que la API dice de versiones.
  *
@@ -14,7 +15,7 @@
 import { compararVersiones } from '@sugardaddy/canal';
 
 export const PROTOCOLO_SENSOR = 1;
-export const VERSION_MINIMA_AGENTE = '0.33.27';
+export const VERSION_MINIMA_AGENTE = '0.33.28';
 
 /* true si el agente no es anterior a la mínima; null si no se sabe (sin versión, dev…). */
 export function cumpleMinimo(agente: string | null | undefined): boolean | null {

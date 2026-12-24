@@ -1,4 +1,4 @@
-linea-base 9 7c4765ecbb49d438fbf07c86b48dbf5cfca021af922af8e5151e8c26b04eab77
+linea-base 12 f17e6c94fea0af2c2fb5524435628ee5ef4908f879c0af0c813cd81fa792c0a2
 hipervisor 0644 raiz /etc/aide/aide.conf.d/99_sugardaddy
 hipervisor 0644 raiz /etc/apt/apt.conf.d/52-sugardaddy-reinicio
 hipervisor 0644 raiz /etc/apt/apt.conf.d/53-sugardaddy-tmp
@@ -47,6 +47,7 @@ hipervisor 0755 raiz /usr/local/lib/sugardaddy/preparar
 hipervisor 0755 raiz /usr/local/lib/sugardaddy/proxy
 hipervisor 0644 raiz /usr/local/lib/sugardaddy/proxy.sh
 hipervisor 0755 raiz /usr/local/lib/sugardaddy/red
+hipervisor 0755 raiz /usr/local/lib/sugardaddy/reloj
 hipervisor 0755 raiz /usr/local/lib/sugardaddy/temprano
 hipervisor 0755 raiz /usr/local/lib/sugardaddy/userns
 hipervisor 0755 raiz /usr/local/lib/sugardaddy/verificar-version.sh
@@ -101,6 +102,7 @@ azure 0755 raiz /usr/local/lib/sugardaddy/preparar
 azure 0755 raiz /usr/local/lib/sugardaddy/proxy
 azure 0644 raiz /usr/local/lib/sugardaddy/proxy.sh
 azure 0755 raiz /usr/local/lib/sugardaddy/red
+azure 0755 raiz /usr/local/lib/sugardaddy/reloj
 azure 0755 raiz /usr/local/lib/sugardaddy/temprano
 azure 0755 raiz /usr/local/lib/sugardaddy/userns
 azure 0755 raiz /usr/local/lib/sugardaddy/verificar-version.sh
@@ -157,6 +159,7 @@ aws 0755 raiz /usr/local/lib/sugardaddy/preparar
 aws 0755 raiz /usr/local/lib/sugardaddy/proxy
 aws 0644 raiz /usr/local/lib/sugardaddy/proxy.sh
 aws 0755 raiz /usr/local/lib/sugardaddy/red
+aws 0755 raiz /usr/local/lib/sugardaddy/reloj
 aws 0755 raiz /usr/local/lib/sugardaddy/temprano
 aws 0755 raiz /usr/local/lib/sugardaddy/userns
 aws 0755 raiz /usr/local/lib/sugardaddy/verificar-version.sh

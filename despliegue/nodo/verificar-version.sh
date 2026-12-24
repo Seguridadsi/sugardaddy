@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Check by hand that a Sugardaddy Community version is signed by SeguridadSI.
 #
 #   despliegue/nodo/verificar-version.sh [ultima-community.json] [PUBLICACION_CLAVES] [PUBLICACION_CLAVE_PUBLICA]

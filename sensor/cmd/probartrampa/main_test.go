@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
@@ -50,6 +52,15 @@ func TestLegiblesPorTodos(t *testing.T) {
 	os.Remove(reg + ".semilla")
 	os.Chmod(reg, 0o640)
 	if legiblesPorTodos(reg) == nil {
-		t.Fatal("un registro 0640 tiene que fallar")
+		t.Fatal("un registro 0640 en una carpeta sin setgid tiene que fallar")
+	}
+	// Carpeta 3777 (setgid, como la deja sd-motor): el 0640 es del grupo del sensor y vale.
+	os.Chmod(d, 0o777|os.ModeSticky|os.ModeSetgid)
+	if err := legiblesPorTodos(reg); err != nil {
+		t.Fatalf("un registro 0640 del grupo de su carpeta con setgid: %v", err)
+	}
+	os.Chmod(reg, 0o600)
+	if legiblesPorTodos(reg) == nil {
+		t.Fatal("un registro 0600 tiene que fallar aunque la carpeta lleve setgid")
 	}
 }

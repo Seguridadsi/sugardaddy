@@ -39,7 +39,7 @@
 			"enum": ["trampa-propia", "alcance-autorizado"]
 		},
 		"forma": {
-			"description": "Lo que hace el simulador. Cada forma está programada en la imagen; un módulo solo elige una. Las de red (escaneo-puertos, enumerar-ldap, rociar-ldap, enumerar-smb, asrep-roasting, rociar-kerberos, kerberoasting) son de la fase 4.",
+			"description": "Lo que hace el simulador. Cada forma está programada en la imagen; un módulo solo elige una. Las de red (escaneo-puertos, enumerar-ldap, rociar-ldap, enumerar-smb, asrep-roasting, rociar-kerberos, kerberoasting, tunel-dns, baliza-c2) son de la fase 4.",
 			"enum": [
 				"descubrir-puertos",
 				"login-ssh",
@@ -50,7 +50,9 @@
 				"enumerar-smb",
 				"asrep-roasting",
 				"rociar-kerberos",
-				"kerberoasting"
+				"kerberoasting",
+				"tunel-dns",
+				"baliza-c2"
 			]
 		},
 		"parametros": {
@@ -83,6 +85,18 @@
 					"items": { "type": "string", "minLength": 1, "maxLength": 255 },
 					"minItems": 1,
 					"maxItems": 32
+				},
+				"jitterPct": {
+					"description": "Fase 4: el jitter de la baliza (baliza-c2), en por ciento.",
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 50
+				},
+				"latidos": {
+					"description": "Fase 4: cuántos latidos manda la baliza (baliza-c2).",
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 60
 				}
 			}
 		},
@@ -151,7 +165,9 @@
 							"enumerar-smb",
 							"asrep-roasting",
 							"rociar-kerberos",
-							"kerberoasting"
+							"kerberoasting",
+							"tunel-dns",
+							"baliza-c2"
 						]
 					}
 				}
@@ -171,12 +187,28 @@
 							"rociar-ldap",
 							"asrep-roasting",
 							"rociar-kerberos",
-							"kerberoasting"
+							"kerberoasting",
+							"tunel-dns"
 						]
 					}
 				}
 			},
 			"then": { "properties": { "parametros": { "type": "object", "required": ["dominio"] } } }
+		},
+		{
+			"if": { "properties": { "forma": { "const": "baliza-c2" } } },
+			"then": {
+				"properties": { "parametros": { "type": "object", "required": ["latidos"] } },
+				"required": ["parametros"]
+			},
+			"else": {
+				"properties": {
+					"parametros": {
+						"type": "object",
+						"not": { "anyOf": [{ "required": ["latidos"] }, { "required": ["jitterPct"] }] }
+					}
+				}
+			}
 		},
 		{
 			"if": { "properties": { "forma": { "const": "kerberoasting" } } },

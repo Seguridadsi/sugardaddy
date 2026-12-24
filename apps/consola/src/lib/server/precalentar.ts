@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Al arrancar (tras cada actualización), los cálculos caros de las pantallas se
  * hacen de uno en uno antes de que entre nadie. Medido en un nodo de 2 CPU con

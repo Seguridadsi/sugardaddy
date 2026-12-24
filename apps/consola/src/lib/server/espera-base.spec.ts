@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Una trampa fuera del plan queda en espera, contra una base de datos de
  * verdad (la de desarrollo, DATABASE_URL de .env). El catálogo es uno de prueba

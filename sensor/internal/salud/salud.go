@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package salud mide la máquina del sensor y el estado de sus trampas para la
 // pestaña «Health» de la consola y sus avisos (docs/diseno/salud.md).
 //

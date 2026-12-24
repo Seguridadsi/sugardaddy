@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * La tabla de comunidades autónomas: la escribe scripts/geo-espana.mjs (al
  * construir la imagen) y la lee geo.ts. Aquí se escribe desde un CSV pequeño

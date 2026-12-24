@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
 	El detalle de lo que se ha pinchado en el grafo: una trampa, su tipo de servicio,
 	un sensor, un sistema sin sensor o la salida a internet.

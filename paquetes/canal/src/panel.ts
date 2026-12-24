@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las claves del panel: con qué firma el panel lo que baja a los nodos (el estado deseado, la
  * lista común y la de Tor) y cómo las rotan los nodos sin reinstalar

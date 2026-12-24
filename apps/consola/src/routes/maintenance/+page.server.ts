@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { fail, type Cookies } from '@sveltejs/kit';
 import { asc, eq, isNull } from 'drizzle-orm';
 import { exigir } from '#lib/server/auth/permisos.ts';

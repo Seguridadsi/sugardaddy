@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createPrivateKey, sign } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { generarClaves, huellaFichaProducto } from '@sugardaddy/canal';

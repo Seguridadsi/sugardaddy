@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package copias
 
 // copia.sh y restaurar.sh de verdad, con la firma de las copias (auditoría

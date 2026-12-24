@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Decisión de Kino del 2026-12-02 (hallazgo C02 de la auditoría de código del
  * 2026-11-27 aceptado): la separación de credenciales del perfil bancario la

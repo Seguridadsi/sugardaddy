@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,8 @@ const motor = {
 	api: '1.47',
 	arquitectura: 'arm64'
 };
+/* Un motor al día: sin el aviso de piezas atrasadas, que tiene su prueba. */
+const aldia = { ...motor, version: '29.9.1', containerd: 'v2.4.2', runc: '1.5.2' };
 
 describe('lo que la consola enseña del motor de cada sensor', () => {
 	it('resume el motor en una línea', () => {
@@ -26,7 +29,7 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 
 	it('un sensor 0.12 o 0.13.0 no cuenta nada y no tiene avisos', () => {
 		expect(avisosSensor(null)).toEqual([]);
-		expect(avisosSensor({ motor, hechos: {} })).toEqual([]);
+		expect(avisosSensor({ motor: aldia, hechos: {} })).toEqual([]);
 	});
 
 	it('un fallo general del motor es un error con su código y el texto del sensor', () => {
@@ -57,7 +60,7 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 		['origen.otro-futuro', /container engine/]
 	])('avisa de que las trampas no ven la IP real (%s)', (motivo, explica) => {
 		const [a] = avisosSensor({
-			motor,
+			motor: aldia,
 			hechos: { 'red.ipOrigenReal': { valor: false, motivo } }
 		});
 		expect(a).toMatchObject({ codigo: motivo, gravedad: 'aviso' });
@@ -68,14 +71,14 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 	it('con la IP real no hay aviso', () => {
 		expect(
 			avisosSensor({
-				motor,
+				motor: aldia,
 				hechos: { 'red.ipOrigenReal': { valor: true, motivo: 'origen.real' } }
 			})
 		).toEqual([]);
 	});
 
 	it('un motor que ya no habla ninguna versión comprobada de la API se avisa', () => {
-		const [a] = avisosSensor({ motor: { ...motor, api: '1.60', sinGarantia: true }, hechos: {} });
+		const [a] = avisosSensor({ motor: { ...aldia, api: '1.60', sinGarantia: true }, hechos: {} });
 		expect(a).toMatchObject({ codigo: 'motor.sin-garantia', gravedad: 'aviso' });
 		expect(a.texto).toMatch(/1\.60/);
 	});
@@ -85,7 +88,7 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 			motor: { ...motor, version: '20.10.9' },
 			hechos: { 'motor.clone3': { valor: false, motivo: 'clone3.bloqueado' } }
 		});
-		expect(resto).toEqual([]);
+		expect(resto.map((r) => r.codigo)).toEqual(['motor.atrasado']);
 		expect(a).toMatchObject({ codigo: 'clone3.bloqueado', gravedad: 'aviso' });
 		expect(a.texto).toMatch(/clone3/);
 		expect(a.texto).toMatch(/Update Docker/);
@@ -93,7 +96,7 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 
 	it('un motor sin seccomp es un error que dice por qué no se pone ninguna trampa', () => {
 		const [a] = avisosSensor({
-			motor,
+			motor: aldia,
 			hechos: {
 				'motor.aislamiento': { valor: 'runc-perfiles', motivo: 'aislamiento.sin-seccomp' }
 			}
@@ -102,16 +105,42 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 		expect(a.texto).toMatch(/name=seccomp/);
 		expect(
 			avisosSensor({
-				motor,
+				motor: aldia,
 				hechos: { 'motor.aislamiento': { valor: 'runc-perfiles', motivo: 'aislamiento.sin-runsc' } }
 			})
 		).toEqual([]);
 	});
 
+	it('un Docker, containerd o runc por debajo del mínimo sin avisos conocidos se avisa', () => {
+		const [a, ...resto] = avisosSensor({
+			motor: { ...aldia, version: '28.2.2', containerd: '1.7.28', runc: '1.2.5' },
+			hechos: {}
+		});
+		expect(resto).toEqual([]);
+		expect(a).toMatchObject({ codigo: 'motor.atrasado', gravedad: 'aviso' });
+		expect(a.texto).toMatch(
+			/Docker Engine 28\.2\.2 is older than 29\.8\.2; containerd 1\.7\.28 is older than 2\.4\.2; runc 1\.2\.5 is older than 1\.3\.6\./
+		);
+		expect(avisosSensor({ motor: { ...aldia, runc: '1.2.5' }, hechos: {} })[0]?.texto).toMatch(
+			/^runc 1\.2\.5 /
+		);
+	});
+
+	it('sin containerd ni runc (un sensor anterior), con Podman o con el motor caído no se avisa de versiones', () => {
+		expect(avisosSensor({ motor: { ...motor, version: '29.9.1' }, hechos: {} })).toEqual([]);
+		expect(avisosSensor({ motor: { tipo: 'podman', version: '4.9.3' }, hechos: {} })).toEqual([]);
+		expect(
+			avisosSensor({
+				motor: { version: '20.10.5', codigo: 'motor.antiguo', error: 'x' },
+				hechos: {}
+			}).map((a) => a.codigo)
+		).toEqual(['motor.antiguo']);
+	});
+
 	it('con clone3 disponible no hay aviso', () => {
 		expect(
 			avisosSensor({
-				motor,
+				motor: aldia,
 				hechos: { 'motor.clone3': { valor: true, motivo: 'clone3.disponible' } }
 			})
 		).toEqual([]);
@@ -119,7 +148,7 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 
 	it('sin disco de tamaño fijo por trampa se avisa con su motivo, sin tumbar el sensor', () => {
 		const [a, ...resto] = avisosSensor({
-			motor,
+			motor: aldia,
 			hechos: { 'disco.trampas': { valor: false, motivo: 'disco.sin-loop' } }
 		});
 		expect(resto).toEqual([]);
@@ -127,7 +156,7 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 		expect(a.texto).toMatch(/loop devices/);
 		expect(a.texto).toMatch(/every 10 seconds/);
 		const [b] = avisosSensor({
-			motor,
+			motor: aldia,
 			hechos: { 'disco.trampas': { valor: false, motivo: 'disco.algo-nuevo' } }
 		});
 		expect(b).toMatchObject({ codigo: 'disco.algo-nuevo', gravedad: 'aviso' });
@@ -144,19 +173,25 @@ describe('lo que la consola enseña del motor de cada sensor', () => {
 			.filter((c) => c !== 'disco.fijo');
 		expect(codigos).toContain('disco.sin-espacio');
 		const generico = avisosSensor({
-			motor,
+			motor: aldia,
 			hechos: { 'disco.trampas': { valor: false, motivo: 'disco.error' } }
 		})[0].texto;
 		expect(generico).toMatch(/sensor log/);
 		for (const c of codigos.filter((c) => c !== 'disco.error')) {
-			const [a] = avisosSensor({ motor, hechos: { 'disco.trampas': { valor: false, motivo: c } } });
+			const [a] = avisosSensor({
+				motor: aldia,
+				hechos: { 'disco.trampas': { valor: false, motivo: c } }
+			});
 			expect(a.texto, c).not.toBe(generico);
 		}
 	});
 
 	it('con disco por trampa no hay aviso', () => {
 		expect(
-			avisosSensor({ motor, hechos: { 'disco.trampas': { valor: true, motivo: 'disco.fijo' } } })
+			avisosSensor({
+				motor: aldia,
+				hechos: { 'disco.trampas': { valor: true, motivo: 'disco.fijo' } }
+			})
 		).toEqual([]);
 	});
 

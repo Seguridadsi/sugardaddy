@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * El generador de QR. Las huellas de abajo son de códigos que se comprobaron
  * leyéndolos con un lector de verdad (zxing-cpp) al escribir qr.ts: si cambian,

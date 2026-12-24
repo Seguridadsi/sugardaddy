@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Detección de la red de la máquina para los scripts de instalación: el del
  * nodo (despliegue/nodo/instalar.sh, que lleva este mismo texto; lo vigila

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /*
  * Las tácticas de MITRE ATT&CK de lo que ha pasado en el nodo (/attack): la matriz
  * (cuántos eventos y direcciones en cada táctica, y quiénes) y el flujo

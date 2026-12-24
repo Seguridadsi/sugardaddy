@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { spawnSync } from 'node:child_process';
 import {
 	existsSync,
@@ -753,8 +754,7 @@ describe('exportar', () => {
 				manual(lenguaje, [
 					{
 						texto: 'Guarda la clave.',
-						orden:
-							lenguaje === 'sh' ? 'printf %s "$SD_BALIZA_CLAVE"' : 'Write-Host $sd.baliza_clave'
+						orden: lenguaje === 'sh' ? 'printf %s "$SD_BALIZA_ALTA"' : 'Write-Host $sd.baliza_alta'
 					}
 				]),
 				'eco',
@@ -763,8 +763,8 @@ describe('exportar', () => {
 
 		it('no se guarda con los pasos: solo su nombre, y el sha256 lo cubre', () => {
 			const p = conClave('powershell');
-			expect(p.secretos).toEqual(['baliza_clave']);
-			expect(Object.keys(p.variables)).not.toContain('baliza_clave');
+			expect(p.secretos).toEqual(['baliza_alta']);
+			expect(Object.keys(p.variables)).not.toContain('baliza_alta');
 			expect(sha256Pasos({ ...p, secretos: undefined })).not.toBe(p.sha256);
 			/* Sin secretos no está: el sha256 de unos pasos de antes no cambia. */
 			expect(linux.secretos).toBeUndefined();
@@ -772,27 +772,27 @@ describe('exportar', () => {
 
 		it('solo el script de colocar lo lleva, y sin él no se exporta', () => {
 			const p = conClave('powershell');
-			expect(() => exportar(p, 'ps1')).toThrow(/secreto baliza_clave/);
-			expect(() => exportar(p, 'ps1', { secretos: { baliza_clave: '' } })).toThrow(/secreto/);
-			expect(() => exportar(p, 'ps1', { secretos: { baliza_clave: 'a\nb' } })).toThrow(/secreto/);
-			const ps1 = texto(exportar(p, 'ps1', { secretos: { baliza_clave: CLAVE } }).contenido);
-			expect(ps1).toContain(`  'baliza_clave' = '${CLAVE}'\r\n`);
+			expect(() => exportar(p, 'ps1')).toThrow(/secreto baliza_alta/);
+			expect(() => exportar(p, 'ps1', { secretos: { baliza_alta: '' } })).toThrow(/secreto/);
+			expect(() => exportar(p, 'ps1', { secretos: { baliza_alta: 'a\nb' } })).toThrow(/secreto/);
+			const ps1 = texto(exportar(p, 'ps1', { secretos: { baliza_alta: CLAVE } }).contenido);
+			expect(ps1).toContain(`  'baliza_alta' = '${CLAVE}'\r\n`);
 			const sh = texto(
-				exportar(conClave('sh'), 'sh', { secretos: { baliza_clave: CLAVE } }).contenido
+				exportar(conClave('sh'), 'sh', { secretos: { baliza_alta: CLAVE } }).contenido
 			);
-			expect(sh).toContain(`SD_BALIZA_CLAVE='${CLAVE}'`);
+			expect(sh).toContain(`SD_BALIZA_ALTA='${CLAVE}'`);
 			for (const f of [
-				exportar(p, 'ps1', { parte: 'retirar', secretos: { baliza_clave: CLAVE } }),
-				exportar(p, 'md', { secretos: { baliza_clave: CLAVE } }),
-				exportar(p, 'txt', { secretos: { baliza_clave: CLAVE } })
+				exportar(p, 'ps1', { parte: 'retirar', secretos: { baliza_alta: CLAVE } }),
+				exportar(p, 'md', { secretos: { baliza_alta: CLAVE } }),
+				exportar(p, 'txt', { secretos: { baliza_alta: CLAVE } })
 			])
 				expect(texto(f.contenido), f.nombre).not.toContain(CLAVE);
 		});
 
 		it('la ficha y el documento de cambios lo enseñan tapado', () => {
 			const p = conClave('powershell');
-			expect(bloqueDeVariables(p)).toContain(`'baliza_clave' = '${SECRETO_TAPADO}'`);
-			expect(texto(exportar(p, 'md').contenido)).toContain(`'baliza_clave' = '${SECRETO_TAPADO}'`);
+			expect(bloqueDeVariables(p)).toContain(`'baliza_alta' = '${SECRETO_TAPADO}'`);
+			expect(texto(exportar(p, 'md').contenido)).toContain(`'baliza_alta' = '${SECRETO_TAPADO}'`);
 		});
 
 		it('solo vale en las órdenes de colocar: ni en un texto, ni en la prueba, ni al retirar', () => {
@@ -819,20 +819,20 @@ describe('exportar', () => {
 					]
 				});
 			expect(
-				vale({ carga: { lenguaje: 'powershell', pasos: [{ texto: 'La ${baliza_clave}.' }] } })
+				vale({ carga: { lenguaje: 'powershell', pasos: [{ texto: 'La ${baliza_alta}.' }] } })
 			).toMatchObject({ ok: false, errores: [expect.stringContaining('es un secreto')] });
 			expect(
 				vale({
 					retirada: {
 						tipo: 'manual',
-						pasos: [{ texto: 'Quita.', orden: 'Write-Host $sd.baliza_clave' }]
+						pasos: [{ texto: 'Quita.', orden: 'Write-Host $sd.baliza_alta' }]
 					}
 				})
 			).toMatchObject({ ok: false, errores: [expect.stringContaining('es un secreto')] });
 			expect(
 				vale({
 					comprobacion: {
-						prueba: { pasos: [{ texto: 'Prueba.', orden: 'Write-Host $sd.baliza_clave' }] }
+						prueba: { pasos: [{ texto: 'Prueba.', orden: 'Write-Host $sd.baliza_alta' }] }
 					}
 				})
 			).toMatchObject({ ok: false, errores: [expect.stringContaining('es un secreto')] });
@@ -1533,5 +1533,55 @@ describe('ayudantes Sdx-* de PowerShell: el registro no se sigue si es un enlace
 		expect(t).toMatch(/if \(Sdx-Ok\) \{ Add-Content/);
 		/* Una carpeta que sea enlace o unión no se vacía ni se quita. */
 		expect(t).toMatch(/Sdx-Limpiar[^]*ReparsePoint/);
+	});
+});
+
+/*
+ * La siembra de la cookie cebo en el navegador (cookie-sesion-cebo) lleva en «k» la clave de
+ * siembra de la consola de copias a la que apunta (su claveSiembra, SD_COPIAS_CLAVE_SIEMBRA):
+ * sin ella, la consola la apunta como ataque. Una consola puesta antes del parámetro no tiene
+ * clave (vale '' por defecto) y los pasos se siguen generando, con «k» vacía.
+ */
+describe('cookie-sesion-cebo: la clave de siembra de su consola de copias', () => {
+	const yaml = (m: string) => new URL(`../../../modulos/trampas/${m}/trampa.yaml`, import.meta.url);
+	const hay = existsSync(yaml('cookie-sesion-cebo')) && existsSync(yaml('consola-copias'));
+	const leer = (m: string) => {
+		const r = leerHoneycosa(readFileSync(yaml(m), 'utf8'));
+		if (!r.ok) throw new Error(r.errores.join('\n'));
+		return r.valor;
+	};
+	const pasosCon = (objetivo: Record<string, unknown>) => {
+		const copias = validarParametros(leer('consola-copias').parametros, objetivo);
+		if (!copias.ok) throw new Error(copias.errores.join('; '));
+		const r = renderizar(
+			leer('cookie-sesion-cebo'),
+			'navegador',
+			{
+				objetivo: 'copias-1',
+				valor: 'a3f1c90b7e12345678',
+				servidor: '',
+				tarea: 'BrowserProfileSync123'
+			},
+			{
+				trampa: { id: 'cookie-1', nombre: 'Cookie' },
+				destino: { id: 'pc-1', nombre: 'pc-1', direccion: '10.20.0.9' },
+				trampas: { 'copias-1': { direccion: '10.20.0.5', parametros: copias.valor } },
+				generado: '2026-12-20T10:00:00.000Z'
+			}
+		);
+		if (!r.ok) throw new Error(r.errores.join('; '));
+		return r.valor;
+	};
+
+	it.skipIf(!hay)('la URL de siembra lleva la clave de la consola en «k»', () => {
+		const p = pasosCon({ puerto: 9443, producto: 'veeam', claveSiembra: 'a7k3m9q2x8' });
+		expect(p.variables.objetivo_claveSiembra).toBe('a7k3m9q2x8');
+		expect(new TextDecoder().decode(exportar(p, 'ps1').contenido)).toContain(
+			"'/sso/callback?sid=' + [string]$sd.valor + '&k=' + [string]$sd.objetivo_claveSiembra"
+		);
+	});
+
+	it.skipIf(!hay)('con una consola de antes, sin clave: los pasos salen con «k» vacía', () => {
+		expect(pasosCon({ puerto: 9443, producto: 'veeam' }).variables.objetivo_claveSiembra).toBe('');
 	});
 });
