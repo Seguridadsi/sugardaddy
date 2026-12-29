@@ -34,7 +34,9 @@ default and needs no Microsoft or cloud account; you can add sign-in with your c
 
 Prefer a ready-made machine? The [Community virtual machine](distribucion/vm/README.md) imports
 into Proxmox, VMware, Hyper-V, TrueNAS, Synology and QNAP, and is in
-[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy).
+[AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-ha55cfeioztyy) and
+[Azure Marketplace](https://marketplace.microsoft.com/en-us/product/seguridadsi.sugardaddy).
+[Watch the Azure installation](https://youtu.be/Gm00FMsgR9Y) (4 minutes, in Spanish with English subtitles).
 
 On Azure, this button creates an Ubuntu VM in your subscription that installs the latest signed
 Community on first boot (about 5 minutes). It asks for your company name, your public IP (the only
